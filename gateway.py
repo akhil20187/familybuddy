@@ -10,14 +10,13 @@ import os
 import re
 import time
 
-import requests
 from dotenv import load_dotenv
 
 from agent import reply
 from model import ask_model
 from reminders import send_due_reminders, send_summary_if_due
 from review import check_in_if_due
-from telegram import allowed_ids, get_me, get_updates, send_message
+from telegram import TelegramError, allowed_ids, get_me, get_updates, send_message
 
 # One conversation per chat, kept in memory. Restarting the program forgets
 # these, but not the grocery list, which lives in its file.
@@ -86,26 +85,28 @@ def main():
     next_update = 0
     try:
         while True:
-            # Is it time for the morning summary? Checked every time round,
-            # which is at least every 30 seconds.
-            if send_summary_if_due():
-                print("Sent the morning summary.")
-            # Any timed reminders whose moment has arrived?
-            sent = send_due_reminders()
-            if sent:
-                print("Sent", sent, "reminder(s).")
-            # Is it time for the agent to look things over by itself?
             try:
+                # Is it time for the morning summary? Checked every time round,
+                # which is at least every 30 seconds.
+                if send_summary_if_due():
+                    print("Sent the morning summary.")
+                # Any timed reminders whose moment has arrived?
+                sent = send_due_reminders()
+                if sent:
+                    print("Sent", sent, "reminder(s).")
+                # Is it time for the agent to look things over by itself?
                 if check_in_if_due():
                     print("The agent checked in and had something to say.")
-            except Exception as problem:
-                print("The check-in failed:", problem)
 
-            try:
                 updates = get_updates(next_update)
-            except requests.RequestException as problem:
+            except TelegramError as problem:
                 # The internet dropped for a moment. Wait and try again.
-                print("Could not reach Telegram, retrying:", problem)
+                print("Retrying in 5 seconds:", problem)
+                time.sleep(5)
+                continue
+            except Exception as problem:
+                # Anything else going wrong in the scheduled jobs must not stop the bot.
+                print("A scheduled job failed:", type(problem).__name__)
                 time.sleep(5)
                 continue
 
@@ -117,10 +118,13 @@ def main():
                 try:
                     answer = handle_message(message, bot_username=bot_username)
                 except Exception as problem:
-                    print("Something went wrong:", problem)
+                    print("Something went wrong:", type(problem).__name__, problem)
                     answer = "Something went wrong on my side. Please try again."
                 if answer:
-                    send_message(message["chat"]["id"], answer)
+                    try:
+                        send_message(message["chat"]["id"], answer)
+                    except TelegramError as problem:
+                        print("Could not send the reply:", problem)
     except KeyboardInterrupt:
         print("\nStopped.")
 

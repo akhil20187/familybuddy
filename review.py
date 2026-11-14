@@ -15,11 +15,20 @@ import reminders
 from agent import reply
 from model import ask_model
 from telegram import allowed_ids, send_message
+from tools import TOOLS
 
 # Run the check-in at or after this hour of the day (24-hour clock).
 CHECK_IN_HOUR = 19
 # How many of its own past messages the agent is shown, so it does not repeat itself.
 REMEMBER_LAST = 10
+
+# Nobody is watching a check-in, so it may only look at things and set reminders.
+# It cannot add or remove list items, cancel reminders, or search the web.
+# That way a mistake, or misleading text from the internet, cannot damage the lists.
+CHECK_IN_TOOLS = [
+    tool for tool in TOOLS
+    if tool["name"] in {"show_lists", "show_list", "set_reminder", "show_reminders"}
+]
 
 INSTRUCTIONS = (
     "This is your scheduled check-in. Nobody has sent you a message. You have woken up by "
@@ -63,7 +72,9 @@ def check_in(now=None, ask=ask_model, send=send_message):
     # Start a fresh conversation whose first "message" is the briefing.
     # Reminders the model sets here go to the first person on the allowed list.
     messages = [{"role": "user", "content": briefing(now)}]
-    answer = reply(messages, ask=ask, context={"chat_id": people[0], "sender": "the family"})
+    answer = reply(
+        messages, ask=ask, context={"chat_id": people[0], "sender": "the family"}, tools=CHECK_IN_TOOLS
+    )
 
     if not answer or answer.strip().upper().startswith("NOTHING"):
         return 0

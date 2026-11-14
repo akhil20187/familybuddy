@@ -66,3 +66,14 @@ def test_tools_are_told_which_chat_and_person_asked(tmp_list):
     messages = [{"role": "user", "content": "Asha: remind me to call Ramesh"}]
     agent.reply(messages, ask=fake, context={"chat_id": 555, "sender": "Asha"})
     assert "call Ramesh (for Asha)" in reminders.show_reminders()
+
+
+def test_a_tool_that_was_not_offered_is_refused(tmp_list):
+    import lists
+    lists.add_items("groceries", [{"name": "milk"}])
+    only_looking = [{"name": "show_list"}]
+    fake = scripted([tool_calls(("remove_items", {"list": "groceries", "items": ["milk"]})), text("Ok.")])
+    messages = [{"role": "user", "content": "hi"}]
+    agent.reply(messages, ask=fake, tools=only_looking)
+    assert lists.names("groceries") == ["milk"]  # nothing was removed
+    assert messages[2]["content"][0]["content"].startswith("Error: that tool is not available")

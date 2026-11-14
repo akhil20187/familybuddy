@@ -10,15 +10,19 @@ from tools import TOOLS, run_tool
 MAX_ROUNDS = 10
 
 
-def reply(messages, ask=ask_model, context=None):
+def reply(messages, ask=ask_model, context=None, tools=None):
     """Take the conversation so far, run the loop, and return the agent's reply.
 
     `messages` is changed as we go, so the chat remembers earlier turns.
     `ask` is how we reach the model. The checks swap in a pretend one.
     `context` says which chat and person this is, for tools that need to know.
+    `tools` is which tools the model may use this time. Left out, it gets all of them.
     """
+    tools = TOOLS if tools is None else tools
+    offered = {tool["name"] for tool in tools}
+
     for round_number in range(MAX_ROUNDS):
-        response = ask(messages, tools=TOOLS)
+        response = ask(messages, tools=tools)
 
         # Two rare ways the model can stop without a usable answer.
         if response.stop_reason == "refusal":
@@ -43,6 +47,12 @@ def reply(messages, ask=ask_model, context=None):
             if block.type != "tool_use":
                 continue
             result = {"type": "tool_result", "tool_use_id": block.id}
+            if block.name not in offered:
+                # Never run a tool we did not offer this time, even if asked.
+                result["content"] = "Error: that tool is not available right now."
+                result["is_error"] = True
+                results.append(result)
+                continue
             try:
                 result["content"] = run_tool(block.name, block.input, context)
             except Exception as problem:

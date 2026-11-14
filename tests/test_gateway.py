@@ -73,3 +73,25 @@ def test_stranger_mentioning_the_bot_in_a_group_gets_silence(tmp_list, monkeypat
     gateway.conversations.clear()
     in_group = telegram_message(999, "@grocery_bot add caviar", chat_id=-500, chat_type="group")
     assert gateway.handle_message(in_group, ask=scripted([]), bot_username="grocery_bot") is None
+
+
+def test_a_network_failure_never_shows_the_bot_token(monkeypatch):
+    # The web address we call contains the secret token, and network errors
+    # quote that address. The error we pass on must not.
+    import requests
+    import telegram
+
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123456:SECRET-TOKEN")
+
+    def broken(url, **kwargs):
+        raise requests.ConnectionError("Max retries exceeded with url: " + url)
+
+    monkeypatch.setattr(requests, "get", broken)
+    monkeypatch.setattr(requests, "post", broken)
+    for attempt in (lambda: telegram.get_updates(0), lambda: telegram.send_message(1, "hi"), telegram.get_me):
+        try:
+            attempt()
+            assert False, "expected a TelegramError"
+        except telegram.TelegramError as problem:
+            assert "SECRET-TOKEN" not in str(problem)
+            assert problem.__cause__ is None and problem.__suppress_context__

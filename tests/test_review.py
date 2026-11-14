@@ -101,3 +101,16 @@ def test_the_morning_summary_and_the_check_in_do_not_wipe_each_others_notes(tmp_
     review.check_in_if_due(EVENING, ask=ask, send=quiet)
     # The summary must still know it already went out today.
     assert reminders.send_summary_if_due(datetime(2026, 11, 15, 20, 0), send=quiet) == 0
+
+
+def test_the_unattended_check_in_cannot_change_lists_or_search_the_web(tmp_list, monkeypatch):
+    # Nobody is watching a check-in, so it gets a smaller, safer set of tools.
+    monkeypatch.setenv("TELEGRAM_ALLOWED_IDS", "111")
+    offered = []
+
+    def ask(messages, tools=None):
+        offered.append({tool["name"] for tool in tools})
+        return text("NOTHING")
+
+    review.check_in(EVENING, ask=ask, send=lambda chat_id, words: None)
+    assert offered[0] == {"show_lists", "show_list", "set_reminder", "show_reminders"}
