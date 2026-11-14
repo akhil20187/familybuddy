@@ -1,0 +1,199 @@
+"""Describes the tools to the model, and runs the one it asks for.
+
+TOOLS is what the model reads. run_tool is what our program does when
+the model asks.
+"""
+
+import lists
+import reminders
+
+LIST_NAME = {
+    "type": "string",
+    "description": (
+        "Which list, as one or two plain lowercase words. For example 'groceries', "
+        "'repairs', 'bills', 'contacts'. Reuse an existing list name when one fits."
+    ),
+}
+
+TOOLS = [
+    {
+        "name": "show_lists",
+        "description": (
+            "Return the names of all the family's lists, how many items each has, and the "
+            "field labels each one uses. "
+            "Use when unsure which lists exist, or when asked what is being tracked."
+        ),
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "show_list",
+        "description": (
+            "Return everything on one list, with each item's fields and due date, and the "
+            "field labels that list uses. Use before "
+            "answering any question about what is on a list."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"list": LIST_NAME},
+            "required": ["list"],
+        },
+    },
+    {
+        "name": "add_items",
+        "description": (
+            "Add one or more items to a list, or change an item's fields or due date. "
+            "The list is created if it does not exist yet. Use for anything the family "
+            "wants remembered: shopping, jobs to do, bills to pay, people to call. "
+            "If the item is already on the list, new fields are added to it and a changed "
+            "field or due date replaces the old value."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "list": LIST_NAME,
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "description": (
+                                    "The item only, short and plain, with no quantity, amount "
+                                    "or date in it. For example 'eggs', 'fix kitchen tap', "
+                                    "'electricity bill', 'ramesh plumber'."
+                                ),
+                            },
+                            "due": {
+                                "type": "string",
+                                "description": (
+                                    "The date it is needed by, as YYYY-MM-DD. Work it out from "
+                                    "today's date if the person says 'Friday' or 'the 20th'. "
+                                    "Leave out if no date was given."
+                                ),
+                            },
+                            "fields": {
+                                "type": "object",
+                                "additionalProperties": {"type": "string"},
+                                "description": (
+                                    "Any other facts about the item, each one under its own short lowercase "
+                                    "label. One fact per label: never pack several facts into one "
+                                    "field. For a contact: {'phone': '98450 12345', 'area': 'HSR Layout', "
+                                    "'availability': 'weekends'}. For a bill: {'amount': 'Rs 999', "
+                                    "'account': '4455'}. For groceries: {'quantity': '2 kg'}. "
+                                    "Different lists use different labels, and an item can have none. "
+                                    "Reuse a label the list already uses when it means the same thing; "
+                                    "show_list and show_lists report them. Use 'note' only for a "
+                                    "leftover remark that fits no label. If you see an older item with "
+                                    "several facts inside a note, split them into proper labels when "
+                                    "you next change that item. To remove a field, send it with an "
+                                    "empty value."
+                                ),
+                            },
+                        },
+                        "required": ["name"],
+                    },
+                },
+            },
+            "required": ["list", "items"],
+        },
+    },
+    {
+        "name": "remove_items",
+        "description": (
+            "Remove one or more items from a list. Use when something is bought, done, "
+            "paid or no longer needed. Give item names only. Names must match the saved "
+            "names, so call show_list first unless you have already seen that list in "
+            "this conversation."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "list": LIST_NAME,
+                "items": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Item names to remove, for example ['milk', 'eggs'].",
+                },
+            },
+            "required": ["list", "items"],
+        },
+    },
+    {
+        "name": "set_reminder",
+        "description": (
+            "Set a reminder. At the given time the bot sends a message, by itself, into "
+            "the current chat. Use when someone says 'remind me', and also on your own "
+            "judgement when someone mentions something dated that a nudge would help with. "
+            "A dated item such as a bill still goes on its list with a due date as well."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "text": {
+                    "type": "string",
+                    "description": "What to remind them of, as a short phrase. For example 'call Ramesh'.",
+                },
+                "when": {
+                    "type": "string",
+                    "description": (
+                        "The date and time to send it, as YYYY-MM-DD HH:MM on the 24-hour clock. "
+                        "Work it out from the current date and time you were given. If the person "
+                        "asked for a reminder but gave no time of day, ask them. When you are "
+                        "setting one on your own judgement, choose a sensible time yourself."
+                    ),
+                },
+            },
+            "required": ["text", "when"],
+        },
+    },
+    {
+        "name": "show_reminders",
+        "description": "Return all reminders that are set and still waiting, with their numbers.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "cancel_reminder",
+        "description": (
+            "Cancel one waiting reminder by its number. Call show_reminders first to find the number."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"number": {"type": "integer", "description": "The reminder's number."}},
+            "required": ["number"],
+        },
+    },
+    # Web search is built into Claude's API. Claude's side runs the search
+    # and reads the results, so there is nothing for run_tool to do for it.
+    {"type": "web_search_20260209", "name": "web_search", "max_uses": 5},
+]
+
+
+def run_tool(name, tool_input, context=None):
+    """Run the tool the model asked for and return what happened, as a sentence.
+
+    `context` holds things the program knows but the model should not have to
+    supply, such as which chat the request came from and who sent it.
+    """
+    context = context or {}
+    list_name = tool_input.get("list", "groceries")
+    if name == "show_lists":
+        return lists.show_lists()
+    if name == "show_list":
+        return lists.show_list(list_name)
+    if name == "add_items":
+        return lists.add_items(list_name, tool_input.get("items", []))
+    if name == "remove_items":
+        return lists.remove_items(list_name, tool_input.get("items", []))
+    if name == "set_reminder":
+        return reminders.set_reminder(
+            tool_input.get("text", ""),
+            tool_input.get("when", ""),
+            chat_id=context.get("chat_id"),
+            by=context.get("sender", "you"),
+        )
+    if name == "show_reminders":
+        return reminders.show_reminders()
+    if name == "cancel_reminder":
+        return reminders.cancel_reminder(tool_input.get("number"))
+    return "Error: no tool called " + name + "."

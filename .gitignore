@@ -1,0 +1,7 @@
+.env
+groceries.json
+lists.json
+__pycache__/
+.venv/
+state.json
+reminders.json

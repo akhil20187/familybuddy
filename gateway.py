@@ -1,0 +1,129 @@
+"""The gateway: connects Telegram to the agent loop.
+
+For every message that arrives it decides whether to answer, hands the
+text to the same reply() the terminal chat uses, and sends the answer back.
+
+Run it with:  .venv/bin/python gateway.py     (stop with Ctrl+C)
+"""
+
+import os
+import re
+import time
+
+import requests
+from dotenv import load_dotenv
+
+from agent import reply
+from model import ask_model
+from reminders import send_due_reminders, send_summary_if_due
+from review import check_in_if_due
+from telegram import allowed_ids, get_me, get_updates, send_message
+
+# One conversation per chat, kept in memory. Restarting the program forgets
+# these, but not the grocery list, which lives in its file.
+conversations = {}
+
+
+def addressed_to_bot(message, bot_username):
+    """In a group: was this message meant for the bot?
+
+    Yes if it mentions the bot by @name, or is a reply to something the bot said.
+    """
+    if not bot_username:
+        return False
+    if "@" + bot_username.lower() in message["text"].lower():
+        return True
+    replied_to = message.get("reply_to_message", {}).get("from", {}).get("username", "")
+    return replied_to.lower() == bot_username.lower()
+
+
+def handle_message(message, ask=ask_model, bot_username=None):
+    """Decide what to say back to one incoming message. None means stay silent."""
+    if "text" not in message:
+        return None  # photos, stickers and voice notes come in a later slice
+
+    sender = message["from"]
+    chat = message["chat"]
+    name = sender.get("first_name", "Someone")
+    text = message["text"]
+
+    # Only answer people on the allowed list. Strangers get silence,
+    # and the model is never called for them, so they cost nothing.
+    if str(sender["id"]) not in allowed_ids():
+        print("Ignored", name, "(ID " + str(sender["id"]) + "). "
+              "To allow them, add that ID to TELEGRAM_ALLOWED_IDS in .env and restart.")
+        return None
+
+    # In a group, stay quiet unless spoken to. Otherwise every bit of family
+    # chatter would be sent to the model.
+    if chat["type"] != "private":
+        if not addressed_to_bot(message, bot_username):
+            return None
+        # Take the @name out, so the model just sees the request.
+        text = re.sub("@" + re.escape(bot_username), "", text, flags=re.IGNORECASE).strip()
+
+    # Telegram sends "/start" when someone first opens the bot.
+    if text.strip().startswith("/start"):
+        return "Hi " + name + "! I keep the family's lists. Tell me what to remember, or ask what's on a list."
+
+    # Add the message to this chat's conversation, with the speaker's name,
+    # then run the agent loop exactly as the terminal chat does.
+    messages = conversations.setdefault(chat["id"], [])
+    messages.append({"role": "user", "content": name + ": " + text})
+    return reply(messages, ask=ask, context={"chat_id": chat["id"], "sender": name})
+
+
+def main():
+    load_dotenv()
+    print("Gateway running. Message your bot in Telegram. Press Ctrl+C to stop.")
+    if not allowed_ids():
+        print("Nobody is on the allowed list yet, so the bot will stay silent.")
+
+    # Ask Telegram what our bot is called, so we can spot mentions in groups.
+    bot_username = get_me()["username"]
+    print("Bot name: @" + bot_username)
+
+    next_update = 0
+    try:
+        while True:
+            # Is it time for the morning summary? Checked every time round,
+            # which is at least every 30 seconds.
+            if send_summary_if_due():
+                print("Sent the morning summary.")
+            # Any timed reminders whose moment has arrived?
+            sent = send_due_reminders()
+            if sent:
+                print("Sent", sent, "reminder(s).")
+            # Is it time for the agent to look things over by itself?
+            try:
+                if check_in_if_due():
+                    print("The agent checked in and had something to say.")
+            except Exception as problem:
+                print("The check-in failed:", problem)
+
+            try:
+                updates = get_updates(next_update)
+            except requests.RequestException as problem:
+                # The internet dropped for a moment. Wait and try again.
+                print("Could not reach Telegram, retrying:", problem)
+                time.sleep(5)
+                continue
+
+            for update in updates:
+                next_update = update["update_id"] + 1
+                message = update.get("message")
+                if not message:
+                    continue
+                try:
+                    answer = handle_message(message, bot_username=bot_username)
+                except Exception as problem:
+                    print("Something went wrong:", problem)
+                    answer = "Something went wrong on my side. Please try again."
+                if answer:
+                    send_message(message["chat"]["id"], answer)
+    except KeyboardInterrupt:
+        print("\nStopped.")
+
+
+if __name__ == "__main__":
+    main()
