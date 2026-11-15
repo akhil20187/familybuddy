@@ -76,4 +76,4 @@ def test_a_tool_that_was_not_offered_is_refused(tmp_list):
     messages = [{"role": "user", "content": "hi"}]
     agent.reply(messages, ask=fake, tools=only_looking)
     assert lists.names("groceries") == ["milk"]  # nothing was removed
-    assert messages[2]["content"][0]["content"].startswith("Error: that tool is not available")
+    assert messages[3]["content"][0]["content"].startswith("Error: that tool is not available")

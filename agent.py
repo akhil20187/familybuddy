@@ -3,7 +3,7 @@
 Run it with:  .venv/bin/python agent.py
 """
 
-from model import ask_model
+from model import ask_model, briefing
 from tools import TOOLS, run_tool
 
 # A safety limit, so a confused model can never go round forever.
@@ -20,6 +20,9 @@ def reply(messages, ask=ask_model, context=None, tools=None):
     """
     tools = TOOLS if tools is None else tools
     offered = {tool["name"] for tool in tools}
+
+    # Tell the model the time and the family notes, right after the person's message.
+    messages.append(briefing(messages))
 
     for round_number in range(MAX_ROUNDS):
         response = ask(messages, tools=tools)

@@ -3,6 +3,7 @@
 import pytest
 
 import lists
+import memory
 import reminders
 
 
@@ -14,6 +15,7 @@ def tmp_list(tmp_path, monkeypatch):
     monkeypatch.setattr(lists, "OLD_GROCERY_FILE", str(tmp_path / "groceries.json"))
     monkeypatch.setattr(reminders, "STATE_FILE", str(tmp_path / "state.json"))
     monkeypatch.setattr(reminders, "REMINDERS_FILE", str(tmp_path / "reminders.json"))
+    monkeypatch.setattr(memory, "MEMORY_FILE", str(tmp_path / "memory.md"))
     return lists_file
 
 
