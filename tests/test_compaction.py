@@ -180,6 +180,7 @@ def test_requests_ask_the_provider_to_cache(monkeypatch):
             self.messages = SimpleNamespace(create=lambda **request: sent.update(request) or "reply")
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-real-key")
+    monkeypatch.setenv("MODEL_PROVIDER", "claude")
     monkeypatch.setattr(model.anthropic, "Anthropic", FakeClient)
     model.ask_model([{"role": "user", "content": "hello"}])
 

@@ -113,6 +113,13 @@ def ask_model(messages, tools=None):
     """Send the conversation so far to the model and return its reply."""
     # Read the .env file so the secret key becomes available to this program.
     load_dotenv()
+
+    # The switch. MODEL_PROVIDER=sarvam in .env sends everything to Sarvam instead.
+    # Leave it out, or set it to claude, for Claude.
+    if os.environ.get("MODEL_PROVIDER", "claude").strip().lower() == "sarvam":
+        import sarvam_model
+        return sarvam_model.ask(messages, tools=tools)
+
     if not os.environ.get("ANTHROPIC_API_KEY"):
         sys.exit("No API key found. Paste your key into the .env file after ANTHROPIC_API_KEY=")
 

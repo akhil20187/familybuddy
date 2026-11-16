@@ -181,7 +181,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
     <div class="meta">
       <span><b>Started</b> 15 Nov 2026</span>
       <span><b>Last entry</b> 16 Nov 2026</span>
-      <span><b>Automatic checks</b> 6 at first, 90 now</span>
+      <span><b>Automatic checks</b> 6 at first, 102 now</span>
       <span><b>Reached from</b> Telegram</span>
     </div>
   </header>
@@ -427,6 +427,17 @@ footer { color: var(--muted); font-size: 0.875rem; }
           </dl>
         </div>
       </li>
+      <li>
+        <span class="num">16</span>
+        <div class="body">
+          <h3>A second model: Sarvam</h3>
+          <dl>
+            <dt>Tried</dt><dd>One new file that translates between our format and Sarvam's, plus a one-line switch. Nothing else in the program changed. Then the same five tries on both models, on throwaway copies.</dd>
+            <dt>Happened</dt><dd>Both passed all four scored tries: add to a list, save a fact unprompted, set a reminder unprompted, two steps in one message. Sarvam took 9 seconds in total, Claude 17. Sarvam also said things that were not true or not asked for: it claimed it had "noted" facts that were already in the notes, and it added a repairs list entry nobody requested.</dd>
+            <dt>Learned</dt><dd class="learned">Keeping all model talk in one place made the swap a translation job, not a rewrite. Passing the tries is not the same as behaving well: read the replies, not only the score. Five tries, run once, prove very little.</dd>
+          </dl>
+        </div>
+      </li>
     </ol>
   </section>
 
@@ -450,6 +461,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <li>A second family member using the bot.</li>
         <li>A group chat, where the bot answers only when mentioned.</li>
         <li>The notes lock, tried from the phone.</li>
+        <li>Sarvam running the real bot from the phone, and Sarvam writing a chat summary.</li>
         <li>A real 40-line chat compacting on the phone. So far it has only run with the limit turned down.</li>
         <li>Whether a summary of a summary of a summary slowly drifts from what was said.</li>
         <li>The memory trap is only half closed. The lock covers one message, so web text from an earlier message, or from before a restart, could still be saved by a later "save that".</li>
@@ -463,7 +475,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <li>Put the bot's own reminders and check-ins into the chat, so a reply like "done" makes sense to it.</li>
         <li>An always-on computer, so it runs with the laptop closed.</li>
         <li>WhatsApp as a second doorway.</li>
-        <li>Swapping in a different AI model.</li>
+        <li>Harder tries for the model comparison: long chats, tricky web pages, each run several times.</li>
       </ul>
     </div>
   </section>
@@ -478,6 +490,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <tr><td><code>lists.py</code></td><td>The family's lists. Knows nothing about AI.</td></tr>
         <tr><td><code>memory.py</code></td><td>The family notes: read, remember, forget.</td></tr>
         <tr><td><code>chatlog.py</code></td><td>The record of what was said, so a chat survives a restart.</td></tr>
+        <tr><td><code>sarvam_model.py</code></td><td>The translator that lets the Sarvam model stand in for Claude.</td></tr>
         <tr><td><code>compaction.py</code></td><td>Swaps the old part of a long chat for a summary.</td></tr>
         <tr><td><code>reminders.py</code></td><td>Morning summary and timed reminders.</td></tr>
         <tr><td><code>review.py</code></td><td>The daily check-in where the agent starts itself.</td></tr>

@@ -1,0 +1,146 @@
+"""Automatic checks for the Sarvam translator.
+
+The rest of the program speaks one "house" format (the one Claude uses).
+sarvam_model.py turns that into Sarvam's format on the way out, and turns
+Sarvam's reply back on the way in. These checks use a pretend Sarvam.
+"""
+
+from types import SimpleNamespace
+
+import agent
+import model
+import sarvam_model
+from tests.test_agent import text, tool_calls
+
+
+def sarvam_reply(words=None, calls=(), finish="stop", sent=0, cached=0):
+    """A reply shaped the way Sarvam sends one."""
+    tool_requests = [
+        SimpleNamespace(id="call_" + str(i), function=SimpleNamespace(name=name, arguments=arguments))
+        for i, (name, arguments) in enumerate(calls)
+    ]
+    message = SimpleNamespace(content=words, tool_calls=tool_requests or None)
+    usage = SimpleNamespace(prompt_tokens=sent, prompt_tokens_details=SimpleNamespace(cached_tokens=cached))
+    return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason=finish)], usage=usage)
+
+
+def pretend_sarvam(monkeypatch, replies):
+    """Swap the real Sarvam for one that gives prepared replies. Returns what it was sent."""
+    sent = []
+    replies = list(replies)
+
+    def completions(**request):
+        sent.append(request)
+        return replies.pop(0)
+
+    monkeypatch.setattr(sarvam_model, "connect", lambda: SimpleNamespace(chat=SimpleNamespace(completions=completions)))
+    return sent
+
+
+# --- on the way out ---
+
+def test_tools_are_rewritten_in_sarvams_format(monkeypatch):
+    sent = pretend_sarvam(monkeypatch, [sarvam_reply("Hi.")])
+    ours = [{"name": "add_items", "description": "Add things.", "input_schema": {"type": "object", "properties": {}}}]
+    sarvam_model.ask([{"role": "user", "content": "hello"}], tools=ours)
+    assert sent[0]["tools"] == [{"type": "function", "function": {
+        "name": "add_items", "description": "Add things.", "parameters": {"type": "object", "properties": {}}}}]
+
+
+def test_web_search_is_left_out_because_only_claude_has_it(monkeypatch):
+    sent = pretend_sarvam(monkeypatch, [sarvam_reply("Hi.")])
+    sarvam_model.ask([{"role": "user", "content": "hello"}], tools=[{"type": "web_search_20260209", "name": "web_search"}])
+    assert "tools" not in sent[0]
+    assert "Web search is not available" in sent[0]["messages"][0]["content"]
+
+
+def test_the_standing_instructions_go_first(monkeypatch):
+    sent = pretend_sarvam(monkeypatch, [sarvam_reply("Hi.")])
+    sarvam_model.ask([{"role": "user", "content": "hello"}])
+    first = sent[0]["messages"][0]
+    assert first["role"] == "system"
+    assert first["content"].startswith(model.SYSTEM_PROMPT)
+    assert sent[0]["messages"][1] == {"role": "user", "content": "hello"}
+
+
+def test_a_whole_tool_round_is_translated(monkeypatch):
+    sent = pretend_sarvam(monkeypatch, [sarvam_reply("Added.")])
+    asked = tool_calls(("add_items", {"list": "groceries"}))
+    messages = [
+        {"role": "user", "content": "we need milk"},
+        {"role": "system", "content": "It is now Monday."},
+        {"role": "assistant", "content": asked.content},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call_0", "content": "Added milk."}]},
+    ]
+    sarvam_model.ask(messages)
+    assert sent[0]["messages"][1:] == [
+        {"role": "user", "content": "we need milk"},
+        {"role": "system", "content": "It is now Monday."},
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "call_0", "type": "function", "function": {"name": "add_items", "arguments": '{"list": "groceries"}'}}]},
+        {"role": "tool", "tool_call_id": "call_0", "content": "Added milk."},
+    ]
+
+
+def test_claudes_working_out_is_not_sent_to_sarvam(monkeypatch):
+    """If a chat started on Claude, its private thinking pieces are skipped."""
+    sent = pretend_sarvam(monkeypatch, [sarvam_reply("Hi.")])
+    said = [SimpleNamespace(type="thinking", thinking="hmm"), SimpleNamespace(type="text", text="Hello Asha.")]
+    sarvam_model.ask([{"role": "user", "content": "hi"}, {"role": "assistant", "content": said},
+                      {"role": "user", "content": "again"}])
+    assert sent[0]["messages"][2] == {"role": "assistant", "content": "Hello Asha."}
+
+
+# --- on the way back ---
+
+def test_a_plain_reply_comes_back_in_the_house_format(monkeypatch):
+    pretend_sarvam(monkeypatch, [sarvam_reply("Hello there.")])
+    response = sarvam_model.ask([{"role": "user", "content": "hello"}])
+    assert response.stop_reason == "end_turn"
+    assert [(b.type, b.text) for b in response.content] == [("text", "Hello there.")]
+
+
+def test_a_tool_request_comes_back_in_the_house_format(monkeypatch):
+    pretend_sarvam(monkeypatch, [sarvam_reply(calls=[("add_items", '{"list": "groceries"}')], finish="tool_calls")])
+    response = sarvam_model.ask([{"role": "user", "content": "milk"}])
+    assert response.stop_reason == "tool_use"
+    block = response.content[0]
+    assert (block.type, block.id, block.name, block.input) == ("tool_use", "call_0", "add_items", {"list": "groceries"})
+
+
+def test_garbled_tool_details_do_not_crash(monkeypatch):
+    pretend_sarvam(monkeypatch, [sarvam_reply(calls=[("add_items", "{not valid")], finish="tool_calls")])
+    response = sarvam_model.ask([{"role": "user", "content": "milk"}])
+    assert response.content[0].input == {}
+
+
+def test_a_cut_off_reply_is_reported_as_cut_off(monkeypatch):
+    pretend_sarvam(monkeypatch, [sarvam_reply("Once upon a", finish="length")])
+    assert sarvam_model.ask([{"role": "user", "content": "story"}]).stop_reason == "max_tokens"
+
+
+def test_sizes_are_reported_the_same_way_as_for_claude(monkeypatch):
+    pretend_sarvam(monkeypatch, [sarvam_reply("Hi.", sent=500, cached=400)])
+    response = sarvam_model.ask([{"role": "user", "content": "hello"}])
+    assert model.prompt_size(response) == {"sent": 500, "from_cache": 400}
+
+
+# --- the whole loop, and the switch ---
+
+def test_the_agent_loop_runs_on_sarvam_unchanged(tmp_list, monkeypatch):
+    sent = pretend_sarvam(monkeypatch, [
+        sarvam_reply(calls=[("add_items", '{"list": "groceries", "items": [{"name": "milk"}]}')], finish="tool_calls"),
+        sarvam_reply("Added milk."),
+    ])
+    answer = agent.reply([{"role": "user", "content": "we need milk"}], ask=sarvam_model.ask)
+    assert answer == "Added milk."
+    assert "milk" in open(tmp_list).read()
+    # Second time round, Sarvam was shown its own request and the tool's result.
+    assert [m["role"] for m in sent[1]["messages"]] == ["system", "user", "system", "assistant", "tool"]
+
+
+def test_one_setting_switches_the_whole_program_to_sarvam(monkeypatch):
+    pretend_sarvam(monkeypatch, [sarvam_reply("Hello from Sarvam.")])
+    monkeypatch.setenv("MODEL_PROVIDER", "sarvam")
+    response = model.ask_model([{"role": "user", "content": "hello"}])
+    assert response.content[0].text == "Hello from Sarvam."
