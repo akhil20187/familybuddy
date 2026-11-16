@@ -4,10 +4,12 @@ Run it with:  .venv/bin/python agent.py
 """
 
 from model import ask_model, briefing
-from tools import TOOLS, run_tool
+from tools import NOTE_TOOLS, TOOLS, run_tool
 
 # A safety limit, so a confused model can never go round forever.
 MAX_ROUNDS = 10
+# The kinds of reply pieces that mean the model used web search.
+WEB_BLOCKS = {"server_tool_use", "web_search_tool_result"}
 
 
 def reply(messages, ask=ask_model, context=None, tools=None):
@@ -24,8 +26,13 @@ def reply(messages, ask=ask_model, context=None, tools=None):
     # Tell the model the time and the family notes, right after the person's message.
     messages.append(briefing(messages))
 
+    # Becomes True once the model has read anything from the web during this turn.
+    searched_web = False
+
     for round_number in range(MAX_ROUNDS):
         response = ask(messages, tools=tools)
+        if any(getattr(block, "type", "") in WEB_BLOCKS for block in response.content or []):
+            searched_web = True
 
         # Two rare ways the model can stop without a usable answer.
         if response.stop_reason == "refusal":
@@ -53,6 +60,16 @@ def reply(messages, ask=ask_model, context=None, tools=None):
             if block.name not in offered:
                 # Never run a tool we did not offer this time, even if asked.
                 result["content"] = "Error: that tool is not available right now."
+                result["is_error"] = True
+                results.append(result)
+                continue
+            if block.name in NOTE_TOOLS and searched_web:
+                # Notes are trusted in every later chat, so a web page must never be
+                # able to plant one. After a web search, the notes are locked for this turn.
+                result["content"] = (
+                    "Error: the family notes cannot be changed in a turn that used web search. "
+                    "If a family member asked for this, tell them to send it again as its own message."
+                )
                 result["is_error"] = True
                 results.append(result)
                 continue

@@ -2,6 +2,7 @@
 
 import pytest
 
+import chatlog
 import lists
 import memory
 import reminders
@@ -16,6 +17,7 @@ def tmp_list(tmp_path, monkeypatch):
     monkeypatch.setattr(reminders, "STATE_FILE", str(tmp_path / "state.json"))
     monkeypatch.setattr(reminders, "REMINDERS_FILE", str(tmp_path / "reminders.json"))
     monkeypatch.setattr(memory, "MEMORY_FILE", str(tmp_path / "memory.md"))
+    monkeypatch.setattr(chatlog, "CHATS_FILE", str(tmp_path / "chats.json"))
     return lists_file
 
 

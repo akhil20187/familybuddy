@@ -214,6 +214,10 @@ TOOLS = [
 ]
 
 
+# The tools that change the family notes. The loop locks these after a web search.
+NOTE_TOOLS = {"remember", "forget"}
+
+
 def run_tool(name, tool_input, context=None):
     """Run the tool the model asked for and return what happened, as a sentence.
 

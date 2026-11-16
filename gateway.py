@@ -12,14 +12,16 @@ import time
 
 from dotenv import load_dotenv
 
+import chatlog
 from agent import reply
 from model import ask_model
 from reminders import send_due_reminders, send_summary_if_due
 from review import check_in_if_due
 from telegram import TelegramError, allowed_ids, get_me, get_updates, send_message
 
-# One conversation per chat, kept in memory. Restarting the program forgets
-# these, but not the grocery list, which lives in its file.
+# One conversation per chat, kept in memory while the program runs.
+# After a restart this is empty, and each chat is refilled from the chat log
+# the first time that chat speaks again.
 conversations = {}
 
 
@@ -67,9 +69,17 @@ def handle_message(message, ask=ask_model, bot_username=None):
 
     # Add the message to this chat's conversation, with the speaker's name,
     # then run the agent loop exactly as the terminal chat does.
-    messages = conversations.setdefault(chat["id"], [])
-    messages.append({"role": "user", "content": name + ": " + text})
-    return reply(messages, ask=ask, context={"chat_id": chat["id"], "sender": name})
+    if chat["id"] not in conversations:
+        # First message from this chat since the program started: pick up where it left off.
+        conversations[chat["id"]] = chatlog.history(chat["id"])
+    messages = conversations[chat["id"]]
+    said = name + ": " + text
+    messages.append({"role": "user", "content": said})
+    answer = reply(messages, ask=ask, context={"chat_id": chat["id"], "sender": name})
+    # Write the exchange down, so it is still there after a restart.
+    if answer:
+        chatlog.record(chat["id"], said, answer)
+    return answer
 
 
 def main():
