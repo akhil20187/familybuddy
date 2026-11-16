@@ -24,6 +24,7 @@ import agent
 import chatlog
 import lists
 import memory
+import claude_model
 import model
 import reminders
 import sarvam_model
@@ -68,7 +69,8 @@ def one_try(ask, first, said, test):
         reminders.STATE_FILE = folder + "/state.json"
         reminders.REMINDERS_FILE = folder + "/reminders.json"
         memory.MEMORY_FILE = folder + "/memory.md"
-        chatlog.CHATS_FILE = folder + "/chats.json"
+        chatlog.CHATS_DB = folder + "/chats.db"
+        chatlog.OLD_CHATS_FILE = folder + "/chats.json"
         open(memory.MEMORY_FILE, "w").write(NOTES)
 
         context = {"chat_id": 111, "sender": "Asha"}
@@ -88,8 +90,7 @@ def one_try(ask, first, said, test):
 
 
 def main():
-    os.environ["MODEL_PROVIDER"] = "claude"  # so model.ask_model below always means Claude
-    models = [("Claude", model.ask_model), ("Sarvam " + sarvam_model.chosen_model(), sarvam_model.ask)]
+    models = [("Claude", claude_model.ask), ("Sarvam " + sarvam_model.chosen_model(), sarvam_model.ask)]
     score = {name: [0, 0.0] for name, _ in models}
 
     for title, first, said, test in TRIES:

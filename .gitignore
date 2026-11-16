@@ -7,3 +7,5 @@ state.json
 reminders.json
 memory.md
 chats.json
+chats-backup*.json
+chats.db*

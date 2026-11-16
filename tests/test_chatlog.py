@@ -1,6 +1,7 @@
 """Automatic checks for the chat log: what lets a chat survive a restart."""
 
 import json
+import sqlite3
 
 import chatlog
 import gateway
@@ -54,7 +55,7 @@ def test_only_the_words_are_saved_not_tool_calls(tmp_list, monkeypatch):
     fake = scripted([tool_calls(("add_items", {"list": "groceries", "items": [{"name": "milk"}]})), text("Added milk.")])
     gateway.handle_message(telegram_message(111, "we need milk"), ask=fake)
     assert [line["text"] for line in chatlog.read_all()["111"]] == ["Asha: we need milk", "Added milk."]
-    assert "add_items" not in open(chatlog.CHATS_FILE).read()
+    assert "add_items" not in str(chatlog.read_all())
 
 
 def test_each_chat_gets_back_only_its_own_history(tmp_list, monkeypatch):
@@ -95,8 +96,54 @@ def test_a_failed_reply_leaves_no_half_finished_exchange(tmp_list, monkeypatch):
     assert chatlog.read_all() == {}
 
 
-def test_a_damaged_log_file_means_a_fresh_start_not_a_crash(tmp_list):
-    open(chatlog.CHATS_FILE, "w").write("{ this is not valid")
+# --- the database ---
+
+def test_the_chats_are_kept_in_a_database(tmp_list):
+    chatlog.record(111, "hello", "Hi.")
+    db = sqlite3.connect(chatlog.CHATS_DB)
+    assert db.execute("SELECT chat, who, text FROM lines ORDER BY id").fetchall() == [
+        ("111", "user", "hello"), ("111", "bot", "Hi."),
+    ]
+    db.close()
+
+
+def test_a_damaged_database_is_set_aside_never_overwritten(tmp_list, tmp_path):
+    open(chatlog.CHATS_DB, "w").write("this is not a database")
+    # The bot carries on with a fresh start instead of crashing...
     assert chatlog.history(111) == []
     chatlog.record(111, "hello", "Hi.")
-    assert json.load(open(chatlog.CHATS_FILE))["111"][0]["text"] == "hello"
+    assert chatlog.read_all()["111"][0]["text"] == "hello"
+    # ...and the unreadable file is still there under another name, untouched.
+    kept = [path for path in tmp_path.iterdir() if "damaged" in path.name]
+    assert len(kept) == 1
+    assert kept[0].read_text() == "this is not a database"
+
+
+def test_the_old_json_log_is_brought_across_once(tmp_list):
+    old = {"111": [
+        {"who": "user", "text": "Asha: feeling tired", "at": "2026-11-15T02:07:00"},
+        {"who": "bot", "text": "Get some rest.", "at": "2026-11-15T02:07:05"},
+        {"who": "summary", "text": "Asha was tired.", "at": "2026-11-15T15:57:00"},
+        {"who": "user", "text": "Asha: add milk", "at": "2026-11-16T09:00:00"},
+        {"who": "bot", "text": "Added milk.", "at": "2026-11-16T09:00:04"},
+    ]}
+    json.dump(old, open(chatlog.OLD_CHATS_FILE, "w"))
+
+    # Every line arrives, in the same order, with the time it was said.
+    assert chatlog.read_all() == old
+    # The summary still stands in for the lines before it.
+    assert "Asha was tired." in chatlog.history(111)[0]["content"]
+    assert [m["content"] for m in chatlog.history(111)[1:]] == ["Asha: add milk", "Added milk."]
+
+    # New lines go to the database. The old file is left exactly as it was, and is not read again.
+    chatlog.record(111, "thanks", "Welcome.")
+    assert json.load(open(chatlog.OLD_CHATS_FILE)) == old
+    assert len(chatlog.read_all()["111"]) == 7
+
+
+def test_an_unreadable_old_file_is_left_alone(tmp_list):
+    open(chatlog.OLD_CHATS_FILE, "w").write("{ this is not valid")
+    assert chatlog.history(111) == []
+    chatlog.record(111, "hello", "Hi.")
+    assert open(chatlog.OLD_CHATS_FILE).read() == "{ this is not valid"
+    assert chatlog.read_all()["111"][0]["text"] == "hello"

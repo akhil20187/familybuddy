@@ -181,7 +181,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
     <div class="meta">
       <span><b>Started</b> 15 Nov 2026</span>
       <span><b>Last entry</b> 16 Nov 2026</span>
-      <span><b>Automatic checks</b> 6 at first, 123 now</span>
+      <span><b>Automatic checks</b> 6 at first, 171 now</span>
       <span><b>Reached from</b> Telegram</span>
     </div>
   </header>
@@ -471,6 +471,61 @@ footer { color: var(--muted); font-size: 0.875rem; }
           </dl>
         </div>
       </li>
+      <li>
+        <span class="num">20</span>
+        <div class="body">
+          <h3>Does thinking first help Gemma 4?</h3>
+          <dl>
+            <dt>Tried</dt><dd>Gemma 4 with its reasoning setting off, low and high, three runs of every test. First the leak had to be found: with reasoning on, the model's private working-out sometimes came back as the reply.</dd>
+            <dt>Happened</dt><dd>The leak only happens in the round right after a tool result, where the service glues the working-out onto the answer. So we ask for thinking everywhere except there: 0 leaks in 42 tries. On results, reasoning changed nothing. Every test already passed with it off. It costs about half a second a reply.</dd>
+            <dt>Learned</dt><dd class="learned">Measure before believing a setting helps. "Thinking" is not automatically better, and it cannot improve a test that already passes. When two things cannot be told apart after the fact, do not try to cut them apart: avoid the situation that mixes them.</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">21</span>
+        <div class="body">
+          <h3>A guess that sounded like a fact</h3>
+          <dl>
+            <dt>Tried</dt><dd>The bot named the "nearest" theatre with no distances at all, then switched its answer when given a hint. In a fresh chat it never guessed, so we replayed the real conversation to reproduce it. Then one new paragraph in the instructions, explaining why a guess is risky.</dd>
+            <dt>Happened</dt><dd>Before: Gemma 4 guessed 3 times in 3 and switched to agree 3 times in 3. After: it said it had no distances 3 times in 3 and did not switch. Claude had been guessing too, with convincing made-up figures, and after the change it searched every time. Lists, notes, reminders and food ideas still worked.</dd>
+            <dt>Learned</dt><dd class="learned">A problem that only shows inside a conversation must be tested inside that conversation. Words in the prompt fixed this one at the first try, where they had failed to make a model use a tool: "say when you do not know" is easier to teach than "decide to look". Explaining the reason worked better than a list of rules. The stronger model's guesses were harder to spot.</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">22</span>
+        <div class="body">
+          <h3>A web search of our own</h3>
+          <dl>
+            <dt>Tried</dt><dd>Only Claude could search, because its maker runs that search. So we built our own search tool on a search service (Firecrawl) that any model can call. It returns five short results, marked as information and never instructions. It locks the family notes for that turn, like every other source of outside text.</dd>
+            <dt>Happened</dt><dd>With the real service, Gemma 4 called the search every time and kept names out of its queries. But the snippets held no distances, and it did not stop: 3 searches, then 3, then 12 in one message until the loop gave up with "I got stuck". Twice it then named a nearest theatre anyway ("typically the nearest"). The notes lock held: asked to search and remember in one message, the note was refused.</dd>
+            <dt>Learned</dt><dd class="learned">Every new way for outside text to get in must go through the same lock. That was one line here because the lock is a list of tools, not a special case. The docs page for the service itself held a line telling AI agents to go and sign up for a key: outside text giving orders, exactly the thing the lock is for. A tool that can fail quietly needs a limit: with nothing to tell it "enough", the model kept asking the same question. And having a search tool does not end guessing. When the search comes back empty, the pull to answer anyway is still there.</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">23</span>
+        <div class="body">
+          <h3>The chat log moves into a small database</h3>
+          <dl>
+            <dt>Tried</dt><dd>The chat log was one text file that was rewritten in full on every message. A hand edit once left it unreadable, the code treated "unreadable" as "empty", and the next message wrote over 116 lines. So the log moved into SQLite, a database that is one file and comes with Python. Each line of chat is a row. A summary is a row that notes the last line it stands in for.</dd>
+            <dt>Happened</dt><dd>Only <code>chatlog.py</code> changed. The gateway, the tools and compaction still call the same functions, so they did not need to know. On a copy of the real log, every line came across identical. The old file is copied once into an empty database and then left alone. A database file that cannot be read is renamed and kept, and a fresh one is started.</dd>
+            <dt>Learned</dt><dd class="learned">Keeping storage behind a few functions is what made this a one-file change. A database saves a change fully or not at all, which a rewritten text file cannot promise. And "could not read it" must never be treated as "there was nothing": set the file aside, never write over it. The cost is that the log is no longer something to open in a text editor, so <code>chatlog.py</code> can now print what it holds.</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">24</span>
+        <div class="body">
+          <h3>The instructions move out of the code</h3>
+          <dl>
+            <dt>Tried</dt><dd>The bot's standing instructions were one long block of text inside <code>model.py</code>. Changing how the bot behaves meant editing code. Open agents such as Hermes and OpenClaw keep these in a plain file instead, so we moved ours into <code>AGENTS.md</code>, with a heading for each topic. A script proved that every word was kept.</dd>
+            <dt>Happened</dt><dd>The file is read once when the bot starts, so an edit needs a restart. That keeps the instructions fixed for a whole conversation, which the cache depends on. A missing or empty file stops the bot with a plain reason. Real calls to Claude and Gemma 4 gave plain replies and used the right tool, the same as before the move.</dd>
+            <dt>Learned</dt><dd class="learned">Editing that file is editing the bot's behaviour, with no code in the way to slow a mistake down. So the checks now look for the few sentences the bot depends on, such as never obeying a web page, and fail if one disappears. The real locks still live in code: the file can ask the model to behave, only code can make it.</dd>
+          </dl>
+        </div>
+      </li>
     </ol>
   </section>
 
@@ -494,6 +549,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <li>A second family member using the bot.</li>
         <li>A group chat, where the bot answers only when mentioned.</li>
         <li>The notes lock, tried from the phone.</li>
+        <li>A limit on searches per message, and whether the bot then admits what it could not find.</li>
         <li>Sarvam running the real bot from the phone, and Sarvam writing a chat summary.</li>
         <li>A real 40-line chat compacting on the phone. So far it has only run with the limit turned down.</li>
         <li>Whether a summary of a summary of a summary slowly drifts from what was said.</li>
@@ -518,13 +574,16 @@ footer { color: var(--muted); font-size: 0.875rem; }
     <h2>Where each idea lives in the code</h2>
     <div class="scroll">
       <table class="files">
-        <tr><td><code>model.py</code></td><td>The only file that talks to the AI model. Holds the standing instructions.</td></tr>
+        <tr><td><code>model.py</code></td><td>The front door to the AI model. Reads the standing instructions from <code>AGENTS.md</code>.</td></tr>
         <tr><td><code>agent.py</code></td><td>The loop. Also the notes lock and the refusal of tools not offered.</td></tr>
         <tr><td><code>tools.py</code></td><td>The tool descriptions the model reads, and the switch that runs them.</td></tr>
         <tr><td><code>lists.py</code></td><td>The family's lists. Knows nothing about AI.</td></tr>
         <tr><td><code>memory.py</code></td><td>The family notes: read, remember, forget.</td></tr>
-        <tr><td><code>chatlog.py</code></td><td>The record of what was said, so a chat survives a restart.</td></tr>
+        <tr><td><code>AGENTS.md</code></td><td>The bot's standing instructions, in plain words. Edit it, then restart the bot.</td></tr>
+        <tr><td><code>chatlog.py</code></td><td>The record of what was said, kept in a small database (<code>chats.db</code>), so a chat survives a restart.</td></tr>
+        <tr><td><code>claude_model.py</code></td><td>Talks to Claude. <code>model.py</code> is now only the instructions and the switch between models.</td></tr>
         <tr><td><code>sarvam_model.py</code></td><td>The translator that lets the Sarvam model stand in for Claude.</td></tr>
+        <tr><td><code>websearch.py</code></td><td>Our own web search, usable by any model.</td></tr>
         <tr><td><code>compaction.py</code></td><td>Swaps the old part of a long chat for a summary.</td></tr>
         <tr><td><code>reminders.py</code></td><td>Morning summary and timed reminders.</td></tr>
         <tr><td><code>review.py</code></td><td>The daily check-in where the agent starts itself.</td></tr>

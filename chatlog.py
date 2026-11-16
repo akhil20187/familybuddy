@@ -5,29 +5,115 @@ tool calls, tool results and the model's working-out. None of that is saved.
 Only the words are: what the person said and what the bot replied. The lists,
 reminders and notes live in their own files, so nothing important is lost.
 
-The file keeps every line, like a diary. After a restart the bot is handed
+The log keeps every line, like a diary. After a restart the bot is handed
 only the most recent part.
+
+It lives in a small database, a single file called chats.db. SQLite, the
+database, comes with Python, so there is nothing to install. A database
+writes each change completely or not at all, so a crash or a careless edit
+can no longer leave half a file behind.
+
+To look inside:  .venv/bin/python chatlog.py
 
 This file knows nothing about AI or Telegram.
 """
 
 import json
+import os
+import sqlite3
+from contextlib import closing
 from datetime import datetime
 
 # Where the log is saved.
-CHATS_FILE = "chats.json"
+CHATS_DB = "chats.db"
+# Where it used to be saved. Its lines are brought across once, then it is left alone.
+OLD_CHATS_FILE = "chats.json"
 # How many recent lines a chat gets back after a restart.
 KEEP_ON_RESTART = 40
 
+# One row per line of chat. `covers` is only filled in for a summary: it is the
+# number of the last line the summary stands in for.
+TABLE = """
+CREATE TABLE IF NOT EXISTS lines (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat   TEXT NOT NULL,
+    who    TEXT NOT NULL,
+    text   TEXT NOT NULL,
+    at     TEXT,
+    covers INTEGER
+)
+"""
+# Reading order: a summary sits right after the last line it covers.
+IN_ORDER = " ORDER BY COALESCE(covers, id), who = 'summary', id"
+
+
+def connect():
+    """Open the database, making it ready the first time.
+
+    If the file cannot be read as a database, it is set aside under another
+    name and a fresh one is started. It is never overwritten.
+    """
+    db = sqlite3.connect(CHATS_DB)
+    try:
+        db.execute(TABLE)
+    except sqlite3.DatabaseError as problem:
+        db.close()
+        if "not a database" not in str(problem) and "malformed" not in str(problem):
+            raise
+        os.replace(CHATS_DB, CHATS_DB + ".damaged-" + datetime.now().strftime("%Y%m%d-%H%M%S"))
+        db = sqlite3.connect(CHATS_DB)
+        db.execute(TABLE)
+    bring_across_old_file(db)
+    return db
+
+
+def add_line(db, chat_id, who, text, at, covers=None):
+    """Write one line. Returns the number the database gave it."""
+    return db.execute(
+        "INSERT INTO lines (chat, who, text, at, covers) VALUES (?, ?, ?, ?, ?)",
+        (str(chat_id), who, text, at, covers),
+    ).lastrowid
+
+
+def bring_across_old_file(db):
+    """Copy the lines of the old chats.json into an empty database. The old file is not changed."""
+    if db.execute("SELECT 1 FROM lines LIMIT 1").fetchone():
+        return
+    try:
+        with open(OLD_CHATS_FILE) as f:
+            old = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return
+    if not isinstance(old, dict):
+        return
+    with db:
+        for chat_id, lines in old.items():
+            last_line = 0
+            for line in lines if isinstance(lines, list) else []:
+                who, text = line.get("who"), line.get("text")
+                if not isinstance(who, str) or not isinstance(text, str):
+                    continue
+                if who == "summary":
+                    add_line(db, chat_id, who, text, line.get("at"), covers=last_line)
+                else:
+                    last_line = add_line(db, chat_id, who, text, line.get("at"))
+
+
+def lines_of(chat_id):
+    """Every line of one chat, oldest first, with summaries in their places."""
+    with closing(connect()) as db:
+        rows = db.execute("SELECT who, text, at FROM lines WHERE chat = ?" + IN_ORDER, (str(chat_id),)).fetchall()
+    return [{"who": who, "text": text, "at": at} for who, text, at in rows]
+
 
 def read_all():
-    """Every chat's log: {"chat id": [{"who": ..., "text": ..., "at": ...}]}. Empty if none or damaged."""
-    try:
-        with open(CHATS_FILE) as f:
-            saved = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return {}
-    return saved if isinstance(saved, dict) else {}
+    """Every chat's log: {"chat id": [{"who": ..., "text": ..., "at": ...}]}."""
+    with closing(connect()) as db:
+        rows = db.execute("SELECT chat, who, text, at FROM lines" + IN_ORDER).fetchall()
+    chats = {}
+    for chat, who, text, at in rows:
+        chats.setdefault(chat, []).append({"who": who, "text": text, "at": at})
+    return chats
 
 
 def record(chat_id, said, answer):
@@ -36,13 +122,11 @@ def record(chat_id, said, answer):
     Both lines are saved together, after the reply exists, so the log never
     holds a question with no answer.
     """
-    chats = read_all()
-    lines = chats.setdefault(str(chat_id), [])
     now = datetime.now().isoformat(timespec="seconds")
-    lines.append({"who": "user", "text": said, "at": now})
-    lines.append({"who": "bot", "text": answer, "at": now})
-    with open(CHATS_FILE, "w") as f:
-        json.dump(chats, f, indent=2, ensure_ascii=False)
+    # `with db` saves both lines as one change: both arrive, or neither does.
+    with closing(connect()) as db, db:
+        add_line(db, chat_id, "user", said, now)
+        add_line(db, chat_id, "bot", answer, now)
 
 
 # The most lines one look back hands over, and the most letters of each line.
@@ -74,7 +158,7 @@ def look_back(chat_id, words="", day=""):
         except ValueError:
             return "Error: write the day as YYYY-MM-DD, for example 2026-11-15."
 
-    everything = [line for line in read_all().get(str(chat_id), []) if line.get("who") in ("user", "bot")]
+    everything = [line for line in lines_of(chat_id) if line.get("who") in ("user", "bot")]
 
     def said_on(line):
         return str(line.get("at", ""))[:10]
@@ -137,7 +221,7 @@ def look_back(chat_id, words="", day=""):
 
 def since_summary(chat_id):
     """The latest summary of one chat (or None), and the lines said after it."""
-    lines = read_all().get(str(chat_id), [])
+    lines = lines_of(chat_id)
     summary = None
     for position, line in enumerate(lines):
         if line.get("who") == "summary":
@@ -151,15 +235,16 @@ def since_summary(chat_id):
 def add_summary(chat_id, text, keep):
     """Mark everything except the last `keep` lines as covered by this summary.
 
-    Nothing is deleted. The summary is slipped into the diary just before the
-    lines that stay word for word, and history() starts reading from there.
+    Nothing is deleted. The summary notes the last line it stands in for, so it
+    reads as sitting just before the lines that stay word for word, and
+    history() starts reading from there.
     """
-    chats = read_all()
-    lines = chats.setdefault(str(chat_id), [])
-    summary = {"who": "summary", "text": text, "at": datetime.now().isoformat(timespec="seconds")}
-    lines.insert(max(len(lines) - keep, 0), summary)
-    with open(CHATS_FILE, "w") as f:
-        json.dump(chats, f, indent=2, ensure_ascii=False)
+    now = datetime.now().isoformat(timespec="seconds")
+    with closing(connect()) as db, db:
+        said = [number for (number,) in db.execute(
+            "SELECT id FROM lines WHERE chat = ? AND who != 'summary' ORDER BY id", (str(chat_id),))]
+        covered = said[:max(len(said) - keep, 0)]
+        add_line(db, chat_id, "summary", text, now, covers=covered[-1] if covered else 0)
 
 
 def history(chat_id, last=KEEP_ON_RESTART):
@@ -185,3 +270,19 @@ def history(chat_id, last=KEEP_ON_RESTART):
             "<earlier_chat_summary>\n" + summary + "\n</earlier_chat_summary>"
         )})
     return messages
+
+
+def main():
+    """Show what is in the database: how much each chat holds, and its latest lines."""
+    chats = read_all()
+    if not chats:
+        print("No chats saved yet.")
+    for chat_id, lines in chats.items():
+        summaries = len([line for line in lines if line["who"] == "summary"])
+        print("\nChat " + chat_id + ": " + str(len(lines) - summaries) + " lines, " + str(summaries) + " summaries.")
+        for line in lines[-10:]:
+            print("  [" + when(line) + "] " + line["who"] + ": " + line["text"][:120].replace("\n", " "))
+
+
+if __name__ == "__main__":
+    main()

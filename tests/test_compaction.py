@@ -6,6 +6,7 @@ import agent
 import chatlog
 import compaction
 import gateway
+import claude_model
 import model
 from tests.test_agent import scripted, text, tool_calls
 from tests.test_chatlog import restart, watching
@@ -181,7 +182,7 @@ def test_requests_ask_the_provider_to_cache(monkeypatch):
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-real-key")
     monkeypatch.setenv("MODEL_PROVIDER", "claude")
-    monkeypatch.setattr(model.anthropic, "Anthropic", FakeClient)
+    monkeypatch.setattr(claude_model.anthropic, "Anthropic", FakeClient)
     model.ask_model([{"role": "user", "content": "hello"}])
 
     # The whole conversation so far is cached as it grows.

@@ -16,12 +16,15 @@ from tools import TOOLS, run_tool
 
 
 def write_log(chats):
-    """Put some chat lines on disk, each with the moment it was said."""
+    """Put some chat lines in the log, each with the moment it was said.
+
+    They are written as an old-style file, which the database brings across the first time it is opened.
+    """
     saved = {
         chat: [{"who": who, "text": words, "at": at} for at, who, words in lines]
         for chat, lines in chats.items()
     }
-    json.dump(saved, open(chatlog.CHATS_FILE, "w"))
+    json.dump(saved, open(chatlog.OLD_CHATS_FILE, "w"))
 
 
 TWO_DAYS = {"111": [

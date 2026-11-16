@@ -13,13 +13,13 @@ import sarvam_model
 from tests.test_agent import text, tool_calls
 
 
-def sarvam_reply(words=None, calls=(), finish="stop", sent=0, cached=0):
-    """A reply shaped the way Sarvam sends one."""
+def sarvam_reply(words=None, calls=(), finish="stop", sent=0, cached=0, working_out=None):
+    """A reply shaped the way Sarvam sends one. `working_out` is the model's private thinking."""
     tool_requests = [
         SimpleNamespace(id="call_" + str(i), function=SimpleNamespace(name=name, arguments=arguments))
         for i, (name, arguments) in enumerate(calls)
     ]
-    message = SimpleNamespace(content=words, tool_calls=tool_requests or None)
+    message = SimpleNamespace(content=words, tool_calls=tool_requests or None, reasoning_content=working_out)
     usage = SimpleNamespace(prompt_tokens=sent, prompt_tokens_details=SimpleNamespace(cached_tokens=cached))
     return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason=finish)], usage=usage)
 
@@ -99,6 +99,54 @@ def test_gemma_4_is_used_unless_another_model_is_chosen(monkeypatch):
     monkeypatch.setenv("SARVAM_MODEL", "sarvam-105b")
     sarvam_model.ask([{"role": "user", "content": "hello"}])
     assert sent[1]["model"] == "sarvam-105b"
+
+
+# --- thinking before answering ---
+
+def test_thinking_is_asked_for_at_the_chosen_level(monkeypatch):
+    sent = pretend_sarvam(monkeypatch, [sarvam_reply("Hi.")])
+    monkeypatch.setenv("SARVAM_REASONING", "high")
+    sarvam_model.ask([{"role": "user", "content": "hello"}])
+    assert sent[0]["reasoning_effort"] == "high"
+
+
+def test_thinking_is_not_asked_for_when_switched_off(monkeypatch):
+    sent = pretend_sarvam(monkeypatch, [sarvam_reply("Hi."), sarvam_reply("Hi.")])
+    monkeypatch.setenv("SARVAM_REASONING", "off")
+    sarvam_model.ask([{"role": "user", "content": "hello"}])
+    assert "reasoning_effort" not in sent[0]
+    # A word we do not know counts as off, the safe choice.
+    monkeypatch.setenv("SARVAM_REASONING", "lots")
+    sarvam_model.ask([{"role": "user", "content": "hello"}])
+    assert "reasoning_effort" not in sent[1]
+
+
+def test_thinking_is_on_unless_the_setting_says_otherwise(monkeypatch):
+    sent = pretend_sarvam(monkeypatch, [sarvam_reply("Hi.")])
+    monkeypatch.delenv("SARVAM_REASONING", raising=False)
+    sarvam_model.ask([{"role": "user", "content": "hello"}])
+    assert sent[0]["reasoning_effort"] == sarvam_model.DEFAULT_REASONING == "low"
+
+
+def test_thinking_is_not_asked_for_right_after_a_tool_result(monkeypatch):
+    """Sarvam mixes the working-out into the answer there, so we must not ask for it."""
+    sent = pretend_sarvam(monkeypatch, [
+        sarvam_reply(calls=[("show_lists", "{}")], finish="tool_calls", working_out="I should look at the lists."),
+        sarvam_reply("You have no lists yet."),
+    ])
+    monkeypatch.setenv("SARVAM_REASONING", "high")
+    agent.reply([{"role": "user", "content": "what lists do we have?"}], ask=sarvam_model.ask)
+    assert sent[0]["reasoning_effort"] == "high"
+    assert sent[1]["messages"][-1]["role"] == "tool"
+    assert "reasoning_effort" not in sent[1]
+
+
+def test_the_working_out_is_never_part_of_the_reply(monkeypatch):
+    pretend_sarvam(monkeypatch, [sarvam_reply("Hello Asha.", working_out="The user is saying hello. I should greet her.")])
+    monkeypatch.setenv("SARVAM_REASONING", "high")
+    messages = [{"role": "user", "content": "Asha: hello"}]
+    assert agent.reply(messages, ask=sarvam_model.ask) == "Hello Asha."
+    assert "The user is saying" not in str(messages)
 
 
 # --- on the way back ---

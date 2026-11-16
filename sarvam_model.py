@@ -10,7 +10,8 @@ Sarvam speaks a different one (the same style OpenAI uses). So this file:
 Nothing else in the program knows or cares which model answered.
 To use it, put MODEL_PROVIDER=sarvam in the .env file (see model.py).
 
-What Sarvam does not get here: web search, which in this project is run by Claude's maker.
+Web search: Claude's own search is run by Claude's maker, so Sarvam cannot have it.
+Sarvam gets our search_web tool instead (see websearch.py), whenever it is on offer.
 """
 
 import json
@@ -34,6 +35,20 @@ def chosen_model():
     """The model named in .env, or Gemma 4 if none is named."""
     load_dotenv()
     return os.environ.get("SARVAM_MODEL", "").strip() or DEFAULT_MODEL
+
+
+# Thinking before answering ("reasoning"). Gemma 4 can work a problem out in private
+# before it replies. The choices are off, low, high and max: more thinking is slower.
+# To change it, put a line like SARVAM_REASONING=off in the .env file.
+DEFAULT_REASONING = "low"
+REASONING_LEVELS = ("low", "high", "max")
+
+
+def chosen_reasoning():
+    """How hard the model should think: the level named in .env, or the default. Anything else means off."""
+    load_dotenv()
+    level = os.environ.get("SARVAM_REASONING", "").strip().lower() or DEFAULT_REASONING
+    return level if level in REASONING_LEVELS else "off"
 
 
 def connect():
@@ -66,11 +81,17 @@ def tools_for_sarvam(tools):
     return rewritten
 
 
-def messages_for_sarvam(messages):
-    """Our conversation, rewritten in Sarvam's format."""
+def messages_for_sarvam(messages, can_search=False):
+    """Our conversation, rewritten in Sarvam's format.
+
+    `can_search` says whether a search tool is on offer this time. When it is not
+    (the check-in, or a request with no tools), the model is told so, because the
+    standing instructions talk about web search as if it were always there.
+    """
     from model import SYSTEM_PROMPT  # here, not at the top, because model.py also uses this file
 
-    rewritten = [{"role": "system", "content": SYSTEM_PROMPT + " Web search is not available right now."}]
+    instructions = SYSTEM_PROMPT if can_search else SYSTEM_PROMPT + " Web search is not available right now."
+    rewritten = [{"role": "system", "content": instructions}]
     for message in messages:
         role, content = message["role"], message["content"]
         if isinstance(content, str):
@@ -105,6 +126,8 @@ def reply_in_house_format(response):
     """Sarvam's reply, rewritten to look like the replies the rest of the program expects."""
     choice = response.choices[0]
     pieces = []
+    # Only the answer is taken. The working-out arrives beside it, in its own field
+    # (reasoning_content), and is left behind here so the family never sees it.
     if choice.message.content:
         pieces.append(SimpleNamespace(type="text", text=choice.message.content))
     for request in choice.message.tool_calls or []:
@@ -130,9 +153,16 @@ def reply_in_house_format(response):
 
 def ask(messages, tools=None):
     """Send the conversation so far to Sarvam and return its reply in the house format."""
-    request = {"model": chosen_model(), "messages": messages_for_sarvam(messages)}
     rewritten_tools = tools_for_sarvam(tools)
+    can_search = any(tool["function"]["name"] == "search_web" for tool in rewritten_tools)
+    request = {"model": chosen_model(), "messages": messages_for_sarvam(messages, can_search)}
     if rewritten_tools:
         request["tools"] = rewritten_tools
+    # Ask for thinking, except right after a tool result. We found that there Sarvam
+    # writes the working-out into the answer itself, with nothing to tell the two apart.
+    # So the model thinks before choosing a tool, and not while reading what the tool said.
+    level = chosen_reasoning()
+    if level != "off" and request["messages"][-1]["role"] != "tool":
+        request["reasoning_effort"] = level
     # completions_v2 is Sarvam's newer chat call. It is the one that offers Gemma 4.
     return reply_in_house_format(connect().chat.completions_v2(**request))

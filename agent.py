@@ -80,7 +80,8 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                 results.append(result)
                 continue
             if block.name in OUTSIDE_TEXT_TOOLS:
-                # Old chat can hold text that first came from a web page, so it locks the notes too.
+                # Our own web search brings in a web page's words, and old chat can hold text
+                # that first came from one. So these lock the notes too.
                 searched_web = True
             try:
                 result["content"] = run_tool(block.name, block.input, context)
