@@ -3,7 +3,7 @@
 Run it with:  .venv/bin/python agent.py
 """
 
-from model import ask_model, briefing
+from model import ask_model, briefing, prompt_size
 from tools import NOTE_TOOLS, TOOLS, run_tool
 
 # A safety limit, so a confused model can never go round forever.
@@ -12,14 +12,18 @@ MAX_ROUNDS = 10
 WEB_BLOCKS = {"server_tool_use", "web_search_tool_result"}
 
 
-def reply(messages, ask=ask_model, context=None, tools=None):
+def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
     """Take the conversation so far, run the loop, and return the agent's reply.
 
     `messages` is changed as we go, so the chat remembers earlier turns.
     `ask` is how we reach the model. The checks swap in a pretend one.
     `context` says which chat and person this is, for tools that need to know.
     `tools` is which tools the model may use this time. Left out, it gets all of them.
+    `stats`, if given, is filled in with how the turn went: how many round trips
+    to the model, how much was sent on the last one, and how much came from the cache.
     """
+    stats = {} if stats is None else stats
+    stats.update({"rounds": 0, "sent": 0, "from_cache": 0})
     tools = TOOLS if tools is None else tools
     offered = {tool["name"] for tool in tools}
 
@@ -31,6 +35,8 @@ def reply(messages, ask=ask_model, context=None, tools=None):
 
     for round_number in range(MAX_ROUNDS):
         response = ask(messages, tools=tools)
+        stats["rounds"] += 1
+        stats.update(prompt_size(response))
         if any(getattr(block, "type", "") in WEB_BLOCKS for block in response.content or []):
             searched_web = True
 

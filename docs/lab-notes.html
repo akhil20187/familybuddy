@@ -181,7 +181,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
     <div class="meta">
       <span><b>Started</b> 15 Nov 2026</span>
       <span><b>Last entry</b> 16 Nov 2026</span>
-      <span><b>Automatic checks</b> 6 at first, 76 now</span>
+      <span><b>Automatic checks</b> 6 at first, 90 now</span>
       <span><b>Reached from</b> Telegram</span>
     </div>
   </header>
@@ -400,8 +400,30 @@ footer { color: var(--muted); font-size: 0.875rem; }
           <h3>Chats that survive a restart</h3>
           <dl>
             <dt>Tried</dt><dd>A chat log that saves only the words: what the person said and what the bot replied. Tool calls and the model's working-out are left out.</dd>
-            <dt>Happened</dt><dd>We wiped everything in memory mid-chat. The bot still knew about a trip mentioned earlier and could still edit the list.</dd>
+            <dt>Happened</dt><dd>We wiped everything in memory mid-chat. The bot still knew about a trip mentioned earlier and could still edit the list. A real restart, with the chat carried on from the phone, worked too.</dd>
             <dt>Learned</dt><dd class="learned">A chat holds two kinds of things: what was said, and how the bot got there. Only the first is worth keeping. The file keeps every line, and the bot is handed the last 40.</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">14</span>
+        <div class="body">
+          <h3>A timer, and the provider's cache</h3>
+          <dl>
+            <dt>Tried</dt><dd>Printing, for every reply, how long it took, how many round trips to the model it needed, and how much text was sent. Then asking the provider to keep the unchanged start of each request ready for 5 minutes (prompt caching).</dd>
+            <dt>Happened</dt><dd>Even "hello" sends about 8,800 tokens (word-pieces): the instructions and the tool descriptions. On the second message, about 9,100 of 9,250 came from the cache.</dd>
+            <dt>Learned</dt><dd class="learned">Caching only works while the start of the request stays the same, letter for letter. It is the same rule that caused the 400 error while building memory. Freezing the instructions paid off twice.</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">15</span>
+        <div class="body">
+          <h3>Compaction: a summary in place of the old chat</h3>
+          <dl>
+            <dt>Tried</dt><dd>Once a chat passes 40 lines, or one request passes 30,000 tokens, the model writes a summary of the old part. The last 10 lines stay word for word. Tool calls and working-out are dropped. The log file still keeps every line.</dd>
+            <dt>Happened</dt><dd>With the limit turned down to 6 lines, the bot was asked "where were we going and what was the disagreement?" right after a compaction. It answered correctly from the summary: Coorg in December, drive or train.</dd>
+            <dt>Learned</dt><dd class="learned">Compaction and caching pull against each other. A summary rewrites the start of the chat, so the cache for the chat is lost. That is why you compact rarely, at a limit, and not after every message. The instructions and tools stayed cached through it.</dd>
           </dl>
         </div>
       </li>
@@ -428,13 +450,16 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <li>A second family member using the bot.</li>
         <li>A group chat, where the bot answers only when mentioned.</li>
         <li>The notes lock, tried from the phone.</li>
-        <li>A real restart of the gateway, then carrying on the chat from the phone.</li>
+        <li>A real 40-line chat compacting on the phone. So far it has only run with the limit turned down.</li>
+        <li>Whether a summary of a summary of a summary slowly drifts from what was said.</li>
+        <li>The memory trap is only half closed. The lock covers one message, so web text from an earlier message, or from before a restart, could still be saved by a later "save that".</li>
       </ul>
     </div>
     <div class="stack">
       <h2>Next experiments</h2>
       <ul class="plain">
-        <li>Stop long chats growing forever.</li>
+        <li>A model that runs on the laptop itself, scored against the same tries.</li>
+        <li>Find out what really makes replies slow, using the new timer.</li>
         <li>Put the bot's own reminders and check-ins into the chat, so a reply like "done" makes sense to it.</li>
         <li>An always-on computer, so it runs with the laptop closed.</li>
         <li>WhatsApp as a second doorway.</li>
@@ -453,6 +478,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <tr><td><code>lists.py</code></td><td>The family's lists. Knows nothing about AI.</td></tr>
         <tr><td><code>memory.py</code></td><td>The family notes: read, remember, forget.</td></tr>
         <tr><td><code>chatlog.py</code></td><td>The record of what was said, so a chat survives a restart.</td></tr>
+        <tr><td><code>compaction.py</code></td><td>Swaps the old part of a long chat for a summary.</td></tr>
         <tr><td><code>reminders.py</code></td><td>Morning summary and timed reminders.</td></tr>
         <tr><td><code>review.py</code></td><td>The daily check-in where the agent starts itself.</td></tr>
         <tr><td><code>gateway.py</code></td><td>Carries messages between Telegram and the loop.</td></tr>

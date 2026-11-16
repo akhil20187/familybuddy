@@ -91,6 +91,24 @@ def briefing(messages):
     return {"role": "system", "content": words}
 
 
+# Ask the provider to remember the start of each request for 5 minutes.
+CACHE = {"type": "ephemeral"}
+
+
+def prompt_size(response):
+    """How much text one request carried, counted in tokens (word-pieces).
+
+    `sent` is everything the model had to take in. `from_cache` is the part
+    the provider already had ready, which is cheaper and quicker.
+    A reply with no counts (the pretend model in the checks) gives zeros.
+    """
+    usage = getattr(response, "usage", None)
+    fresh = getattr(usage, "input_tokens", 0) or 0
+    read = getattr(usage, "cache_read_input_tokens", 0) or 0
+    written = getattr(usage, "cache_creation_input_tokens", 0) or 0
+    return {"sent": fresh + read + written, "from_cache": read}
+
+
 def ask_model(messages, tools=None):
     """Send the conversation so far to the model and return its reply."""
     # Read the .env file so the secret key becomes available to this program.
@@ -104,8 +122,14 @@ def ask_model(messages, tools=None):
     request = {
         "model": MODEL,
         "max_tokens": MAX_TOKENS,
-        "system": SYSTEM_PROMPT,
+        # Caching: the provider keeps the unchanged beginning of a request ready
+        # for 5 minutes, so it is not read again at full price. It only works
+        # while the beginning stays exactly the same, letter for letter.
+        # This marker covers the tools and the standing instructions...
+        "system": [{"type": "text", "text": SYSTEM_PROMPT, "cache_control": CACHE}],
         "messages": messages,
+        # ...and this one covers the conversation, moving along as it grows.
+        "cache_control": CACHE,
     }
     # Only mention tools when we have some to offer.
     if tools:

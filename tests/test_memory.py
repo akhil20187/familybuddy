@@ -34,7 +34,7 @@ def test_the_standing_instructions_never_change(tmp_list, tmp_path):
     (tmp_path / "memory.md").write_text("Family of 4.\n")
     assert "Family of 4." not in model.SYSTEM_PROMPT
     assert "system_prompt" not in dir(model)
-    assert '"system": SYSTEM_PROMPT,' in inspect.getsource(model.ask_model)
+    assert '"text": SYSTEM_PROMPT,' in inspect.getsource(model.ask_model)
 
 
 def test_every_turn_gets_the_time_and_the_notes_placed_after_the_persons_message(tmp_list, tmp_path):

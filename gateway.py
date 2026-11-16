@@ -13,6 +13,7 @@ import time
 from dotenv import load_dotenv
 
 import chatlog
+import compaction
 from agent import reply
 from model import ask_model
 from reminders import send_due_reminders, send_summary_if_due
@@ -75,11 +76,34 @@ def handle_message(message, ask=ask_model, bot_username=None):
     messages = conversations[chat["id"]]
     said = name + ": " + text
     messages.append({"role": "user", "content": said})
-    answer = reply(messages, ask=ask, context={"chat_id": chat["id"], "sender": name})
+    stats = {}
+    started = time.time()
+    answer = reply(messages, ask=ask, context={"chat_id": chat["id"], "sender": name}, stats=stats)
+    print("Replied in {:.1f}s: {} round trip(s) to the model, {:,} tokens sent on the last one, {:,} of them from the cache.".format(
+        time.time() - started, stats["rounds"], stats["sent"], stats["from_cache"]))
     # Write the exchange down, so it is still there after a restart.
     if answer:
         chatlog.record(chat["id"], said, answer)
+        tidy_up(chat["id"], messages, stats["sent"], ask)
     return answer
+
+
+def tidy_up(chat_id, messages, sent, ask):
+    """If the chat has grown long, swap its old part for a summary.
+
+    The live chat is then rebuilt from the chat log: the summary plus the
+    recent lines, words only. Tool calls and the model's working-out are dropped.
+    """
+    if not compaction.is_due(chat_id, sent):
+        return
+    try:
+        if compaction.compact(chat_id, ask):
+            print("Chat was getting long, so the old part is now a summary.")
+    except Exception as problem:
+        # The family already has their answer. A failed summary can wait for next time.
+        print("Could not summarise the chat this time:", type(problem).__name__)
+        return
+    messages[:] = chatlog.history(chat_id)
 
 
 def main():
