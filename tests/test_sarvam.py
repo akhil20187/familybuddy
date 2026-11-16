@@ -33,7 +33,7 @@ def pretend_sarvam(monkeypatch, replies):
         sent.append(request)
         return replies.pop(0)
 
-    monkeypatch.setattr(sarvam_model, "connect", lambda: SimpleNamespace(chat=SimpleNamespace(completions=completions)))
+    monkeypatch.setattr(sarvam_model, "connect", lambda: SimpleNamespace(chat=SimpleNamespace(completions_v2=completions)))
     return sent
 
 
@@ -89,6 +89,16 @@ def test_claudes_working_out_is_not_sent_to_sarvam(monkeypatch):
     sarvam_model.ask([{"role": "user", "content": "hi"}, {"role": "assistant", "content": said},
                       {"role": "user", "content": "again"}])
     assert sent[0]["messages"][2] == {"role": "assistant", "content": "Hello Asha."}
+
+
+def test_gemma_4_is_used_unless_another_model_is_chosen(monkeypatch):
+    sent = pretend_sarvam(monkeypatch, [sarvam_reply("Hi."), sarvam_reply("Hi.")])
+    monkeypatch.delenv("SARVAM_MODEL", raising=False)
+    sarvam_model.ask([{"role": "user", "content": "hello"}])
+    assert sent[0]["model"] == "gemma4"
+    monkeypatch.setenv("SARVAM_MODEL", "sarvam-105b")
+    sarvam_model.ask([{"role": "user", "content": "hello"}])
+    assert sent[1]["model"] == "sarvam-105b"
 
 
 # --- on the way back ---

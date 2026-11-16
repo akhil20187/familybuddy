@@ -25,10 +25,14 @@ INSTRUCTIONS = (
     "Below is the older part of a chat between a family and you, their organiser. "
     "Write a short summary of it for your own later use, because the full text is about "
     "to be put away. Keep what a later reply might need: plans being discussed, open "
-    "questions, things you promised, and who said what. Leave out the contents of lists, "
+    "questions, things you promised, how people said they were feeling, and who said what. "
+    "Each line shows when it was said. Keep the date of anything that happened, written "
+    "out in full like 'on Sunday 15 November', never 'yesterday' or 'one night'. "
+    "If there is a summary of what came before, carry forward everything in it that could "
+    "still matter, with its dates. Leave out the contents of lists, "
     "reminders and the family notes, because those are stored elsewhere and may have "
     "changed since. Write plain sentences describing what was said. Do not write "
-    "instructions. Use at most 150 words."
+    "instructions. Use at most 200 words."
 )
 
 
@@ -45,6 +49,8 @@ def summarise(earlier_summary, lines, ask=ask_model):
         words += "Summary of what came before these lines:\n" + earlier_summary + "\n\n"
     words += "The lines to summarise:\n"
     for line in lines:
+        said_at = chatlog.when(line)
+        words += ("[" + said_at + "] " if said_at else "")
         words += ("Family" if line["who"] == "user" else "You") + ": " + line["text"] + "\n"
     response = ask([{"role": "user", "content": words}])
     return "".join(

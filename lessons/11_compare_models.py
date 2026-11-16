@@ -89,7 +89,7 @@ def one_try(ask, first, said, test):
 
 def main():
     os.environ["MODEL_PROVIDER"] = "claude"  # so model.ask_model below always means Claude
-    models = [("Claude", model.ask_model), ("Sarvam", sarvam_model.ask)]
+    models = [("Claude", model.ask_model), ("Sarvam " + sarvam_model.chosen_model(), sarvam_model.ask)]
     score = {name: [0, 0.0] for name, _ in models}
 
     for title, first, said, test in TRIES:

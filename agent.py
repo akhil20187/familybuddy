@@ -4,7 +4,7 @@ Run it with:  .venv/bin/python agent.py
 """
 
 from model import ask_model, briefing, prompt_size
-from tools import NOTE_TOOLS, TOOLS, run_tool
+from tools import NOTE_TOOLS, OUTSIDE_TEXT_TOOLS, TOOLS, run_tool
 
 # A safety limit, so a confused model can never go round forever.
 MAX_ROUNDS = 10
@@ -73,12 +73,15 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                 # Notes are trusted in every later chat, so a web page must never be
                 # able to plant one. After a web search, the notes are locked for this turn.
                 result["content"] = (
-                    "Error: the family notes cannot be changed in a turn that used web search. "
+                    "Error: the family notes cannot be changed in a turn that used web search or read old chat. "
                     "If a family member asked for this, tell them to send it again as its own message."
                 )
                 result["is_error"] = True
                 results.append(result)
                 continue
+            if block.name in OUTSIDE_TEXT_TOOLS:
+                # Old chat can hold text that first came from a web page, so it locks the notes too.
+                searched_web = True
             try:
                 result["content"] = run_tool(block.name, block.input, context)
             except Exception as problem:

@@ -22,8 +22,8 @@ if not key:
 
 client = SarvamAI(api_subscription_key=key)
 
-response = client.chat.completions(
-    model="sarvam-105b-conversations",
+response = client.chat.completions_v2(
+    model="gemma4",
     messages=[{"role": "user", "content": "Say hello to a family in one short sentence."}],
 )
 print(response.choices[0].message.content)

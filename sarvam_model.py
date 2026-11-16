@@ -21,7 +21,19 @@ from types import SimpleNamespace
 from dotenv import load_dotenv
 from sarvamai import SarvamAI
 
-MODEL = "sarvam-105b-conversations"
+# Which model Sarvam should run. Gemma 4 is the default because, in our tries, it was
+# the one that reliably used the look_back tool. To pick another, put a line like
+# SARVAM_MODEL=sarvam-105b in the .env file. The choices we know of:
+#   gemma4                      looks things up, quick
+#   sarvam-105b                 looks things up when thinking is on, slower
+#   sarvam-105b-conversations   quickest, but in our tries it did not look things up
+DEFAULT_MODEL = "gemma4"
+
+
+def chosen_model():
+    """The model named in .env, or Gemma 4 if none is named."""
+    load_dotenv()
+    return os.environ.get("SARVAM_MODEL", "").strip() or DEFAULT_MODEL
 
 
 def connect():
@@ -118,8 +130,9 @@ def reply_in_house_format(response):
 
 def ask(messages, tools=None):
     """Send the conversation so far to Sarvam and return its reply in the house format."""
-    request = {"model": MODEL, "messages": messages_for_sarvam(messages)}
+    request = {"model": chosen_model(), "messages": messages_for_sarvam(messages)}
     rewritten_tools = tools_for_sarvam(tools)
     if rewritten_tools:
         request["tools"] = rewritten_tools
-    return reply_in_house_format(connect().chat.completions(**request))
+    # completions_v2 is Sarvam's newer chat call. It is the one that offers Gemma 4.
+    return reply_in_house_format(connect().chat.completions_v2(**request))

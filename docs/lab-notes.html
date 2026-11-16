@@ -181,7 +181,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
     <div class="meta">
       <span><b>Started</b> 15 Nov 2026</span>
       <span><b>Last entry</b> 16 Nov 2026</span>
-      <span><b>Automatic checks</b> 6 at first, 102 now</span>
+      <span><b>Automatic checks</b> 6 at first, 123 now</span>
       <span><b>Reached from</b> Telegram</span>
     </div>
   </header>
@@ -438,6 +438,39 @@ footer { color: var(--muted); font-size: 0.875rem; }
           </dl>
         </div>
       </li>
+      <li>
+        <span class="num">17</span>
+        <div class="body">
+          <h3>The summary forgot, so the bot learned to look back</h3>
+          <dl>
+            <dt>Tried</dt><dd>The bot was asked "how was I feeling yesterday?" and said it had no idea. The answer was in the chat log, but the sixth summary of the day had dropped it. So we gave the bot a look-back tool that reads the full log by day or by words, and told the summariser to keep dates.</dd>
+            <dt>Happened</dt><dd>On a copy of the real log, Claude looked back twice (the day, then feeling words) and found it. It also noticed the line was from 2am today, not yesterday. Sarvam did not look at all and repeated "I have no record", copying its own earlier refusals in the chat. For an easier question about malls, both looked back and answered.</dd>
+            <dt>Learned</dt><dd class="learned">A summary is a lossy copy, and every rewrite can lose more. Keep the full record and give the bot a way to read it, so a bad summary costs a look-up and not the fact. A tool only helps if the model decides to use it, and models differ a lot on that. Earlier wrong answers left in the chat pull a weaker model towards repeating them.</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">18</span>
+        <div class="body">
+          <h3>Rules in the prompt, or a tool that does the next step?</h3>
+          <dl>
+            <dt>Tried</dt><dd>Two ways to get Sarvam to find the "tired" line. First, blunt rules in the instructions: you MUST look back, try again if a day is empty. Then a change to the tool itself: when a day is empty, its reply hands over the nearest day's lines.</dd>
+            <dt>Happened</dt><dd>Blunt rules: Sarvam's fast model looked 1 time in 3, its thinking model looked every time but gave up after one empty day. Nobody found the line. With the tool doing the next step, the thinking model found it 3 times in 3, and Claude needed one look where it had needed two. The fast model still never called the tool, 0 in 3.</dd>
+            <dt>Learned</dt><dd class="learned">Do not ask a model to plan a second step if the tool can hand it over. A helpful tool reply beat a page of rules, for every model that called the tool. Nothing in a tool's reply can help a model that never calls it.</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">19</span>
+        <div class="body">
+          <h3>Gemma 4, through the same doorway</h3>
+          <dl>
+            <dt>Tried</dt><dd>Gemma 4, an open model that Sarvam also hosts. At first the name was rejected, because it sits behind a newer call than the one we were using. The docs page settled it. The change was two lines in the translator.</dd>
+            <dt>Happened</dt><dd>With thinking off, Gemma 4 looked back and found the "tired" line 3 times in 3, in about 2 seconds. It also passed all four scored tries, in 9 seconds against Claude's 17. With thinking on, its private working-out came back as the reply itself. Its answers were shorter and plainer than Claude's, and it left out half of one answer.</dd>
+            <dt>Learned</dt><dd class="learned">"The service rejected it" is not the same as "it does not exist": read the docs before concluding. The model matters more than the prompt for whether tools get used. Because all model talk sits in one file, trying a third model cost two lines.</dd>
+          </dl>
+        </div>
+      </li>
     </ol>
   </section>
 
@@ -457,7 +490,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
     <div class="stack">
       <h2>Not proven yet</h2>
       <ul class="plain">
-        <li>The 8am summary and 7pm check-in firing by themselves.</li>
+        <li>The 7pm check-in firing by itself. (The 8am summary has now been seen to fire.)</li>
         <li>A second family member using the bot.</li>
         <li>A group chat, where the bot answers only when mentioned.</li>
         <li>The notes lock, tried from the phone.</li>
@@ -475,6 +508,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <li>Put the bot's own reminders and check-ins into the chat, so a reply like "done" makes sense to it.</li>
         <li>An always-on computer, so it runs with the laptop closed.</li>
         <li>WhatsApp as a second doorway.</li>
+        <li>Looking back by meaning, for when the question and the old chat use different words and the day is unknown.</li>
         <li>Harder tries for the model comparison: long chats, tricky web pages, each run several times.</li>
       </ul>
     </div>
