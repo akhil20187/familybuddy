@@ -8,6 +8,7 @@ import chatlog
 import lists
 import memory
 import reminders
+import skills
 import websearch
 
 LIST_NAME = {
@@ -262,6 +263,9 @@ TOOLS = [
             "required": ["query"],
         },
     },
+    # The skill tools (see skills.py). There are none when the skills folder is empty.
+    # They are worked out once, here, so the tool list stays the same until a restart.
+    *skills.tool_definitions(skills.find()[0]),
     # Web search is built into Claude's API. Claude's side runs the search
     # and reads the results, so there is nothing for run_tool to do for it.
     # Claude uses this one and is not shown search_web (see model.py). Other models
@@ -312,4 +316,8 @@ def run_tool(name, tool_input, context=None):
         return chatlog.look_back(context.get("chat_id"), tool_input.get("words", ""), tool_input.get("day", ""))
     if name == "search_web":
         return websearch.search(tool_input.get("query", ""))
+    if name == "activate_skill":
+        return skills.activate(tool_input.get("name", ""))
+    if name == "read_skill_file":
+        return skills.read_file(tool_input.get("skill", ""), tool_input.get("path", ""))
     return "Error: no tool called " + name + "."

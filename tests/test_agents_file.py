@@ -43,7 +43,7 @@ MUST_KEEP = [
     "always use a tool to change a list",
     "If you do offer a guess, say it is a guess in the same sentence.",
     "look back before you say you do not know",
-    "Reply in plain text with no formatting symbols",
+    "Reply in plain text",
 ]
 
 

@@ -170,6 +170,21 @@ code {
 .files td:first-child { white-space: nowrap; }
 .scroll { overflow-x: auto; }
 footer { color: var(--muted); font-size: 0.875rem; }
+.flow { margin: 16px 0 0; display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.flow .phase { font-family: var(--display); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.flow .phase + .step { margin-top: 0; }
+.flow .step { background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 14px; font-size: 0.9375rem; line-height: 1.45; }
+.flow .step b { font-family: var(--display); font-weight: 600; }
+.flow .step.ask { border-color: var(--accent); background: var(--accent-soft); }
+.flow .step.end { border-color: var(--safe); background: var(--safe-soft); }
+.flow .down { align-self: center; color: var(--muted); font-size: 1.125rem; line-height: 1; padding: 6px 0; }
+.flow .gap { height: 24px; }
+.flow .branch { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.flow .branch > div { display: flex; flex-direction: column; }
+.flow .tag { align-self: center; font-size: 0.8125rem; font-weight: 600; color: var(--muted); padding: 6px 0 2px; }
+.flow figcaption { margin-top: 14px; font-size: 0.875rem; color: var(--muted); }
 </style>
 
 <main class="page">
@@ -181,7 +196,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
     <div class="meta">
       <span><b>Started</b> 15 Nov 2026</span>
       <span><b>Last entry</b> 16 Nov 2026</span>
-      <span><b>Automatic checks</b> 6 at first, 171 now</span>
+      <span><b>Automatic checks</b> 6 at first, 198 now</span>
       <span><b>Reached from</b> Telegram</span>
     </div>
   </header>
@@ -526,6 +541,45 @@ footer { color: var(--muted); font-size: 0.875rem; }
           </dl>
         </div>
       </li>
+      <li>
+        <span class="num">25</span>
+        <div class="body">
+          <h3>Skills: how-to cards read only when needed</h3>
+          <dl>
+            <dt>Tried</dt><dd>Every word of <code>AGENTS.md</code> is sent with every message. A skill is a how-to card for one kind of job, and the model always sees only each card's name and one-line description. It asks for the full card through a new tool, <code>activate_skill</code>, when a message needs it. We followed the open Agent Skills format (a folder holding a <code>SKILL.md</code> file), read from its own pages, so a card written for other agents can be dropped in. The first card plans a week of meals.</dd>
+            <dt>Happened</dt><dd>Asked to plan a week of dinners, Claude and Gemma 4 both loaded the card, kept to every made-up family note, wrote one line per day and offered to add the shopping without touching the list. Asked for one snack, neither loaded it. The list of cards sits in the tool's description, so <code>AGENTS.md</code> stayed word for word the same. A card with faults in its name still loads with a warning, and one with no description is skipped, as the standard advises.</dd>
+            <dt>Learned</dt><dd class="learned">A skill gives the bot no new powers, only instructions for the powers it has. That makes it as trusted as <code>AGENTS.md</code>, so a card must be read by a person before it goes in the folder. Supporting the format is not the same as running every skill: many cards written for coding agents expect scripts to be run, and this bot will not run them. It can read a card's extra files, but only from inside that card's own folder.</dd>
+          </dl>
+          <figure class="flow" aria-label="How a skill gets loaded">
+            <p class="phase">Once, when the bot starts</p>
+            <div class="step"><b>1.</b> <code>skills.py</code> looks in the <code>skills/</code> folder for folders that hold a <code>SKILL.md</code> file.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step"><b>2.</b> It keeps only the top of each card: the name and the one-line description.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step"><b>3.</b> It builds the <code>activate_skill</code> tool. The list of cards is written into that tool's description.</div>
+            <div class="gap"></div>
+            <p class="phase">Every time a message arrives</p>
+            <div class="step"><b>4.</b> The model gets <code>AGENTS.md</code>, the message and the tools. So it sees each card's name and one line, and nothing more.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step ask"><b>5.</b> The model decides: does this message match a card's description?</div>
+            <div class="branch">
+              <div>
+                <span class="tag">No</span>
+                <div class="step end">It answers as usual. The card is never read, so it costs nothing.</div>
+              </div>
+              <div>
+                <span class="tag">Yes</span>
+                <div class="step"><b>6.</b> It calls <code>activate_skill</code> with the card's name.</div>
+                <div class="down" aria-hidden="true">&darr;</div>
+                <div class="step"><b>7.</b> <code>skills.py</code> hands back the card's full steps.</div>
+                <div class="down" aria-hidden="true">&darr;</div>
+                <div class="step end"><b>8.</b> The model follows the steps with its usual tools, then replies.</div>
+              </div>
+            </div>
+            <figcaption>None of this is written in <code>AGENTS.md</code>. The list of cards lives in the tool description that <code>skills.py</code> builds, and the steps live in each card's own <code>SKILL.md</code>. Adding a card means adding a folder and restarting the bot.</figcaption>
+          </figure>
+        </div>
+      </li>
     </ol>
   </section>
 
@@ -553,6 +607,8 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <li>Sarvam running the real bot from the phone, and Sarvam writing a chat summary.</li>
         <li>A real 40-line chat compacting on the phone. So far it has only run with the limit turned down.</li>
         <li>Whether a summary of a summary of a summary slowly drifts from what was said.</li>
+        <li>Skills from the phone, and a card that brings extra files. Reading extra files has only been tried by the automatic checks.</li>
+        <li>A long chat after a summary: the loaded card is dropped with the other tool results, and the bot has to load it again.</li>
         <li>The memory trap is only half closed. The lock covers one message, so web text from an earlier message, or from before a restart, could still be saved by a later "save that".</li>
       </ul>
     </div>
@@ -580,6 +636,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <tr><td><code>lists.py</code></td><td>The family's lists. Knows nothing about AI.</td></tr>
         <tr><td><code>memory.py</code></td><td>The family notes: read, remember, forget.</td></tr>
         <tr><td><code>AGENTS.md</code></td><td>The bot's standing instructions, in plain words. Edit it, then restart the bot.</td></tr>
+        <tr><td><code>skills.py</code></td><td>Finds the how-to cards in <code>skills/</code> and hands one over when the model asks.</td></tr>
         <tr><td><code>chatlog.py</code></td><td>The record of what was said, kept in a small database (<code>chats.db</code>), so a chat survives a restart.</td></tr>
         <tr><td><code>claude_model.py</code></td><td>Talks to Claude. <code>model.py</code> is now only the instructions and the switch between models.</td></tr>
         <tr><td><code>sarvam_model.py</code></td><td>The translator that lets the Sarvam model stand in for Claude.</td></tr>
