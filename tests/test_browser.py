@@ -695,8 +695,8 @@ def test_only_so_many_pictures_can_be_taken_in_one_message(tmp_list, sent, monke
     seen = []
     step = lambda number: tool_calls(("browser", {"action": "see", "note": number}))
     messages = [{"role": "user", "content": "Asha: look at the page"}]
-    agent.reply(messages, ask=watching([step(n) for n in range(7)] + [text("Seen.")], seen))
-    assert max(seen) == agent.MAX_PICTURES == 4
+    agent.reply(messages, ask=watching([step(n) for n in range(15)] + [text("Seen.")], seen))
+    assert max(seen) == agent.MAX_PICTURES == 12
     # The model is told why it got no picture, so it can carry on with the written list.
     assert "limit" in str(messages[-2]["content"])
 
@@ -1009,3 +1009,11 @@ def test_type_is_refused_when_the_cursor_is_inside_a_sealed_part_of_the_page(sen
 
 def test_the_question_about_the_cursor_looks_inside_open_parts_of_the_page():
     assert "shadowRoot" in browser.CURSOR
+
+
+def test_a_drag_hands_back_a_picture_of_the_result_without_being_asked(sent):
+    # Tried with Gemma: told to use 'see' after drawing, it never did, drew blind, and
+    # reported one half-hidden box as a finished chart. So looking is no longer optional.
+    pieces = browser.use({"action": "drag", "x1": 250, "y1": 500, "x2": 750, "y2": 900})
+    assert [piece["type"] for piece in pieces] == ["text", "image"]
+    assert "Dragged" in pieces[0]["text"] and "picture" in pieces[0]["text"]

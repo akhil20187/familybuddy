@@ -108,8 +108,14 @@ TOOL = {
         "when 'fill' does not change a box, or to write into a shape you just drew. 'drag' "
         "presses the mouse at x1,y1, moves to x2,y2 and lets go, which is how a shape or line is "
         "drawn on a drawing site once its tool is chosen. Each number is out of 1000 across or "
-        "down what is on screen. A drag is not a click: to press something, use 'click'. After "
-        "drawing, use 'see' to check what is really there before you say it is done. If a cookie box or pop-up "
+        "down what is on screen. A drag is not a click: to press something, use 'click'. Each "
+        "drag hands you back a picture of the result: look at it, and fix what is wrong before "
+        "going on. Never say a drawing is done unless the last picture shows it. "
+        "On a drawing site, work on one shape at a time: choose the shape's tool (the site "
+        "goes back to its pointer after each shape, so choose the tool again every time), "
+        "drag to draw it, then to write inside it press Enter, 'type' the words, and press "
+        "Escape. Only then start the next shape. Keep shapes clear of the site's own panels "
+        "and toolbars, and leave space between shapes for arrows. If a cookie box or pop-up "
         "covers the page, close it first: press the option that declines or rejects, never one "
         "that agrees or accepts. 'screenshot' sends a "
         "picture of the page to the person's chat. You do not see the picture yourself, so use "
@@ -461,7 +467,12 @@ def drag(tool_input):
         run_command(["mouse", "move", str(end[0]), str(end[1]), "--steps", "8"])
     finally:
         run_command(["mouse", "up"])
-    return with_the_list("✓ Dragged. The list below does not show drawings: use 'see' to check the result.")
+    # A drawing does not show up in the written list, so the result comes back as a picture.
+    pieces = see()
+    pieces[0]["text"] = ("✓ Dragged. Here is a picture of the page now. Look at it before your next step: "
+                         "is what you drew really there, in the place and at the size you meant? "
+                         "If not, fix that first.\n" + pieces[0]["text"])
+    return pieces
 
 
 def words_of_the_page():

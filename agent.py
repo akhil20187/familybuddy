@@ -31,7 +31,7 @@ WEB_BLOCKS = {"server_tool_use", "web_search_tool_result"}
 
 
 # The most pictures of a page the model may be given while working on one message.
-MAX_PICTURES = 4
+MAX_PICTURES = 12
 # What an old picture is replaced with, once a newer one arrives or the turn is over.
 PICTURE_GONE = "(A picture of the page was here. It is no longer shown.)"
 
