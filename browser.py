@@ -375,7 +375,10 @@ def ask_the_page(script):
 
 
 # Which thing on the page has the typing cursor: its kind, and for a box its type and hint.
+# A site can build a box as a part of its own, with the real box tucked inside it. So the
+# question follows the cursor inwards as far as the page allows.
 CURSOR = ("(function(){var e=document.activeElement||document.body;"
+          "while(e.shadowRoot&&e.shadowRoot.activeElement){e=e.shadowRoot.activeElement}"
           "return JSON.stringify([e.tagName,e.type||'',e.autocomplete||''])})()")
 WINDOW = "JSON.stringify([innerWidth, innerHeight])"
 PRESSABLE = "a,button,input,select,textarea,label,summary,[role=button],[role=link],[role=menuitem],[role=checkbox],[role=tab]"
@@ -394,7 +397,16 @@ def type_keys(words):
         raise ValueError("text that starts with two dashes cannot be typed with this tool.")
     ensure_public()
     cursor = ask_the_page(CURSOR)
-    kind, box_type, hint = (list(cursor) + ["", "", ""])[:3] if isinstance(cursor, list) else ("", "", "")
+    if not (isinstance(cursor, list) and len(cursor) == 3 and all(isinstance(piece, str) for piece in cursor)
+            and cursor[0]):
+        # No clear answer is not the same as a safe answer.
+        raise ValueError("could not tell what the typing cursor is in, so nothing was typed. "
+                         "Use 'fill' with a tag instead.")
+    kind, box_type, hint = cursor
+    if "-" in kind:
+        # A part the site built itself and sealed. A password box could be inside it.
+        raise ValueError("the typing cursor is inside a part of the page this tool cannot see into, "
+                         "so nothing was typed. Use 'fill' with a tag instead.")
     if str(kind).upper() in ("IFRAME", "FRAME"):
         # A frame is a page inside the page. We cannot tell what kind of box the cursor is in.
         raise ValueError("the typing cursor is inside a frame this tool cannot see into, so nothing "

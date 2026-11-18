@@ -987,3 +987,25 @@ def test_type_and_drag_tell_nothing_about_a_page_that_is_not_public(sent):
         with pytest.raises(ValueError):
             browser.use(step)
     assert not any(command[0] in ("mouse", "keyboard") for command in sent)
+
+
+def test_type_is_refused_when_the_page_does_not_say_what_has_the_cursor(sent):
+    # If our question to the page comes back as anything but a clear answer, nothing is typed.
+    for unclear in ["", None, ["INPUT"], {"kind": "INPUT"}, "✓ Done"]:
+        sent.focus = unclear
+        with pytest.raises(ValueError, match="could not tell"):
+            browser.use({"action": "type", "text": "hello"})
+    assert not any(command[0] == "keyboard" for command in sent)
+
+
+def test_type_is_refused_when_the_cursor_is_inside_a_sealed_part_of_the_page(sent):
+    # Some sites build their boxes as sealed parts of their own (names with a dash, such as
+    # 'secure-input'). A password box can sit inside one, where our question cannot reach.
+    sent.focus = ["SECURE-INPUT", "", ""]
+    with pytest.raises(ValueError, match="cannot see into"):
+        browser.use({"action": "type", "text": "hello"})
+    assert not any(command[0] == "keyboard" for command in sent)
+
+
+def test_the_question_about_the_cursor_looks_inside_open_parts_of_the_page():
+    assert "shadowRoot" in browser.CURSOR
