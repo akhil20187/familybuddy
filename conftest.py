@@ -1,5 +1,12 @@
 """Shared setup for the automatic checks."""
 
+import os
+
+# The checks use their own small list of MCP servers (only the practice one), so a
+# server added to mcp.json later is never contacted by a check. This has to be set
+# before anything loads tools.py.
+os.environ["MCP_SETTINGS"] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests", "mcp-for-checks.json")
+
 import pytest
 
 import chatlog

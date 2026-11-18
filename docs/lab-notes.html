@@ -185,6 +185,9 @@ footer { color: var(--muted); font-size: 0.875rem; }
 .flow .branch > div { display: flex; flex-direction: column; }
 .flow .tag { align-self: center; font-size: 0.8125rem; font-weight: 600; color: var(--muted); padding: 6px 0 2px; }
 .flow figcaption { margin-top: 14px; font-size: 0.875rem; color: var(--muted); }
+.shot { margin: 18px 0 0; }
+.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.shot figcaption { margin-top: 8px; font-size: 0.875rem; color: var(--muted); }
 </style>
 
 <main class="page">
@@ -196,7 +199,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
     <div class="meta">
       <span><b>Started</b> 15 Nov 2026</span>
       <span><b>Last entry</b> 16 Nov 2026</span>
-      <span><b>Automatic checks</b> 6 at first, 198 now</span>
+      <span><b>Automatic checks</b> 6 at first, 295 now</span>
       <span><b>Reached from</b> Telegram</span>
     </div>
   </header>
@@ -580,6 +583,237 @@ footer { color: var(--muted); font-size: 0.875rem; }
           </figure>
         </div>
       </li>
+      <li>
+        <span class="num">26</span>
+        <div class="body">
+          <h3>MCP: borrowing tools from outside programs</h3>
+          <dl>
+            <dt>Tried</dt><dd>Until now every tool was written inside this project. MCP (the Model Context Protocol) is an open standard for borrowing tools somebody else wrote. A <b>server</b> is a small separate program that offers tools. Our bot is the <b>client</b>: the side that connects and uses them. We read the standard's own pages for the version dated 28 July 2026 before writing anything, and used the official Python library, <code>mcp</code> version 2.3.0, instead of writing the wire format by hand. Three new pieces: a settings file <code>mcp.json</code> naming the servers, a file <code>mcp_tools.py</code> that asks each server for its tools when the bot starts, and a pass-through so a call from the model reaches the server. To learn the plumbing safely, the first server is one we wrote ourselves, <code>practice_server.py</code>, with two harmless tools: roll a dice, and count the days between two dates.</dd>
+            <dt>Happened</dt><dd>The library and the practice server agreed on version 2026-07-28. Starting the server and getting its tool list took about 0.7 seconds. Each tool arrived with a name, a description and its inputs, which is the same three things our own tools have, so they slotted into the list with almost no translating. With a made-up family, Claude and Gemma 4 both rolled the dice when asked who washes up (about 4 to 5 seconds, 2 round trips), both counted 38 days to 25 December using the server instead of guessing, and neither touched the server for a breakfast question. Asked to "roll a dice and also remember that Ravi does not eat mushrooms", both rolled, both had the note refused by the lock, and both told the person to send it again as its own message. The checks went from 198 to 219, and the whole run now takes 20 to 30 seconds instead of a few, because some checks start a real pretend server.</dd>
+            <dt>Learned</dt><dd class="learned">This version of the standard dropped the opening "hello" between client and server: every request now says which version it speaks, so a server does not have to remember you. That let us pick the simplest design: start the server, ask, close it, every time. Nothing is left running, and a server that takes too long is shut down (tried with a pretend slow one). The cost is that a server which must stay open between calls, such as one driving a browser, will not work yet. A server is somebody else's program, so its answers are treated like a web page: information, never instructions, and the notes lock for the rest of that message. The mushroom try shows the price of that lock: an honest request was refused because it shared a message with a dice roll. A server also writes its own tool descriptions, which the model reads with every message, so adding a server is a matter of trust in a way a web search is not. We cut long descriptions short, and <code>.venv/bin/python mcp_tools.py</code> prints what each server says about itself so it can be read first. The library gives a started server only a few harmless settings, so it does not see the keys in <code>.env</code>. Two things are deliberately not built yet: asking a person before a tool that acts in the world, and servers that need a key or a sign-in. Until the first exists, only servers that just look things up should go in <code>mcp.json</code>.</dd>
+          </dl>
+          <figure class="flow" aria-label="How a tool from an MCP server gets used">
+            <p class="phase">Once, when the bot starts</p>
+            <div class="step"><b>1.</b> <code>mcp_tools.py</code> reads <code>mcp.json</code>, the list of servers this bot may use.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step"><b>2.</b> For each one it starts the server, asks "which tools do you have?", and closes it again.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step"><b>3.</b> Each tool is renamed <code>server__tool</code>, for example <code>practice__roll_dice</code>, and added to the bot's own tool list. A server that will not start is reported and skipped; the bot still starts.</div>
+            <div class="gap"></div>
+            <p class="phase">Every time a message arrives</p>
+            <div class="step"><b>4.</b> The model gets <code>AGENTS.md</code>, the message and all the tools. It cannot tell a borrowed tool from one of ours, except that the description says where it came from.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step ask"><b>5.</b> The model decides: does this message need a borrowed tool?</div>
+            <div class="branch">
+              <div>
+                <span class="tag">No</span>
+                <div class="step end">It answers as usual. No server is started.</div>
+              </div>
+              <div>
+                <span class="tag">Yes</span>
+                <div class="step"><b>6.</b> It calls the tool. The loop locks the family notes for the rest of this message.</div>
+                <div class="down" aria-hidden="true">&darr;</div>
+                <div class="step"><b>7.</b> <code>mcp_tools.py</code> starts the server, passes the call through, waits up to 30 seconds, and closes it.</div>
+                <div class="down" aria-hidden="true">&darr;</div>
+                <div class="step end"><b>8.</b> The answer comes back as plain words, cut short if very long. The model reads it and replies.</div>
+              </div>
+            </div>
+            <figcaption>None of this is written in <code>AGENTS.md</code>. Which servers exist is in <code>mcp.json</code>, and what each tool does is in the description the server itself sends. Adding a server means adding a few lines to <code>mcp.json</code> and restarting the bot.</figcaption>
+          </figure>
+        </div>
+      </li>
+      <li>
+        <span class="num">27</span>
+        <div class="body">
+          <h3>The notes lock was stricter than it needed to be</h3>
+          <dl>
+            <dt>Tried</dt><dd>"Roll a dice and remember Ravi avoids mushrooms" had the note refused in entry 26, where Claude's own apps would have done both. The cause was our rule in <code>agent.py</code>: the moment any tool brought in outside text, the notes locked, even for a note the model had asked for in the same reply. We asked what the lock is really for. It exists so that words from outside (a web page, old chat, a server's answer) can never talk the model into saving a note. When the model asks for several tools in one reply, it has chosen all of them before seeing any of their answers. So a note in that same batch cannot have been caused by the dice result. We moved the lock: it now starts after the whole batch has run, not part-way through it.</dd>
+            <dt>Happened</dt><dd>Three new checks were written first and failed, then passed after the change: a note asked for together with a search is saved, a note asked for together with a server tool is saved, and a note asked for one round later, after the model has read the answer, is still refused. One older check had said the opposite on purpose ("locked even when both are asked for in one reply"). It was rewritten, because the rule it guarded was the mistake. With the real models and a made-up family, Claude and Gemma 4 both rolled the dice and saved "Ravi: avoids mushrooms." in the same message (about 3 to 5 seconds, 2 round trips, nothing refused). 221 checks pass.</dd>
+            <dt>Learned</dt><dd class="learned">A safety rule should be aimed at the exact danger, or people pay for it in everyday use and start to distrust it. The danger here was never "a note in a message that also used a server". It was "a note chosen after reading outside text". Asking when the model made its choice gave a rule that is both safer to live with and no weaker. One case stays strict: Claude's built-in web search searches and reads inside a single reply, so there a page really could shape a note in the same breath, and that still locks at once. The lock is also still only for one message, so the older gap stays open: outside text from an earlier message could be saved by a later "save that".</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">28</span>
+        <div class="body">
+          <h3>Browser use: can Gemma 4 drive a website?</h3>
+          <dl>
+            <dt>Tried</dt><dd>"Computer use" means a model operating a screen by itself: opening pages, typing, pressing buttons. We looked up how Gemma 4 scores at it and found no official number, only Google's claim that it understands screens, and a third-party figure for the smallest Gemma 4 (right about 6 to 16 times in 100 at pointing to the correct spot on a picture of a screen). So we tested it ourselves. We also looked at how open agents do it. Almost none write browser control themselves. They stack three layers: a driver that controls a real browser (usually Playwright), a translator that turns a page into something a model can read, and the agent loop. And most avoid pictures. They hand the model the page as a short list, taken from the same description of a page that screen readers for blind people use, where each thing has a tag: <code>textbox "Email" [ref=e3]</code>, <code>button "Sign in" [ref=e5]</code>. The model answers "fill e3" or "click e5". We used <code>agent-browser</code> from Vercel Labs, a command-line program that works this way and keeps the browser open by itself between steps, so our start-ask-close design did not need changing. Two new files: <code>practice_site.py</code>, a pretend electricity-bill website on the laptop with a made-up email and password, and <code>browser.py</code>, one tool with eight allowed steps (open, look, read, click, fill, press, back, close). The browser tool was added for the tries only. It is not joined to the bot on the phone.</dd>
+            <dt>Happened</dt><dd>Three messages each, in a visible browser window. "What is 15% of 2480?": both models answered 372 without touching the browser. "Open the site, sign in, tell me the bill and when it is due": Gemma 4 did open, fill email, fill password, click, read, and reported Rs 2,480 due 28 November, in 11.6 seconds and 5 round trips. Claude took the same steps in 17 seconds and 6 round trips. Both then, unasked, put the bill on the bills list and set a reminder for the evening before, and both closed the browser. With a wrong password, Gemma read "That email or password is not right", reported it and invented nothing, but left the browser open. Claude tried the same wrong password a second time before stopping, then closed the browser and explained it had stopped so the account would not get locked. Trying the tool by hand first found a real fault: text that exactly matches one of agent-browser's own options, such as <code>--json</code>, is swallowed as an option and nothing is typed. Our tool now refuses text that starts with two dashes. 232 checks pass; the 11 browser checks use a pretend agent-browser, so no window opens during checks.</dd>
+            <dt>Learned</dt><dd class="learned">How the page is shown to the model matters more than which model it is. Picking a tag from a short list is the same skill as calling any other tool, which Gemma already does well, so a model with poor published pointing scores drove a sign-in without one wrong step. The bot uses the browser only when a message needs it for the same reason it uses any tool only when needed: the browser is one more entry in the tool list and the model decides each time. Three things this try showed are not right yet. First, the password travelled through the model: it was in the message, in the model's reply and in our step log, which is what a vault is meant to prevent (agent-browser has one built in, untried). Second, both models changed a list and set a reminder using words read from a web page. Here that was what the person wanted, but only the notes are locked after outside text; lists and reminders are not. Third, retrying a wrong password is how accounts get locked, and nothing in our code limits it. Our own safety here is narrow on purpose: the browser may visit only the pretend site, a tag must look like a tag, only a few keys can be pressed, and each command is passed as separate words so nothing the model writes can become a second command.</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">29</span>
+        <div class="body">
+          <h3>The browser joins the bot, for public pages only</h3>
+          <dl>
+            <dt>Tried</dt><dd>The browser tool from entry 28 was joined to the real tool list, so the bot on the phone can open a website when a message needs one. Before that, two limits were put into <code>browser.py</code>, as code and not as wording. First, public pages only: an address on this laptop or the home network (such as <code>localhost</code> or <code>192.168.1.1</code>) is refused, and after every step the tool checks where the browser has ended up and closes it if a page has passed it on to such an address. The bot takes orders from a chat app, so it must not be steered to the router's settings page. Second, no sign-ins: before typing into a box, the tool asks the browser what kind of box it is, and refuses a password box, a one-time-code box or a card-number box. The browser also joined the list of tools that lock the family notes, and it shuts itself after five minutes with nothing to do.</dd>
+            <dt>Happened</dt><dd>Ten new checks were written first and failed, then passed: 242 in all. Against the real program on the pretend site, the email box was typed into, the password box was refused, and it was confirmed empty afterwards. With a made-up family and the full tool list, both models answered "what should we cook for dinner tonight?" without the browser. Both opened example.com and reported what it says (Gemma 4 in 10 seconds, Claude in 9). Asked to go to Wikipedia, search for Hampi and say in two lines what it is, both got there: Gemma 4 in 17 seconds and 7 steps, Claude in 15 seconds and 7 steps. Neither path was clean. Wikipedia's list had hundreds of tags (the search box was <code>e29</code>, a result link <code>e279</code>), one step came back as "no interactive elements", Gemma gave up on clicking and opened the article's address directly, and Claude typed the search twice. Gemma's read of the article began with a fundraising banner, and only the first 4,000 letters of a page are handed over, so it is not certain its answer came from the page and not from what it already knew.</dd>
+            <dt>Learned</dt><dd class="learned">The pretend site flattered both models. A real page is long, crowded and changes under the browser's feet, and a task that took 5 steps on our site took 7 on Wikipedia with some fumbling. The loop stops after 10 round trips, so a slightly harder task will end in "I got stuck" before it ends in an answer; that limit was chosen for list-keeping, not browsing. Refusing by the kind of box, and not by what the box is called, is what makes the no-sign-in rule hold: a page can label a password box anything it likes, but the browser knows its type. An automated security review then caught a gap we had only written down: the private-address check judged an address by how it was written, so a public-looking name that secretly pointed at a home address would have passed, and so would odd spellings such as <code>2130706433</code>, which a browser reads as <code>127.0.0.1</code>. The tool now looks up where a name really leads, before opening it and after every step, and refuses if even one answer is private or if the name cannot be looked up at all. Four more checks cover this: 246 in all. Two gaps remain and are written at the top of <code>browser.py</code>. A name can answer with a public address when we look and a private one a moment later when the browser asks; a check inside our program cannot close that, only a rule at the network level can. And lists and reminders are still not locked after a page is read.</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">30</span>
+        <div class="body">
+          <h3>More steps for browsing, and what Gemma did with them</h3>
+          <dl>
+            <dt>Tried</dt><dd>The loop gave up after 10 round trips to the model, a limit chosen for list-keeping. A simple Wikipedia search had used 7, so a slightly harder task would have ended in "I got stuck". We kept 10 for ordinary messages and allowed 25, counted from the start of the message, only once the browser has been used in it. The daily check-in has no browser, so it stays at 10. Then a harder task for both models, with a made-up family: go to Wikipedia, search for Hampi, open the article, follow the link to the Vijayanagara Empire, then to its founder Harihara I, and say the year he died.</dd>
+            <dt>Happened</dt><dd>Four checks were written first and failed, then passed: 15 browser steps now finish, 80 stop at 25, a message with no browser still stops at 10, and using the browser late does not hand out 25 fresh round trips. 250 checks pass. Claude finished the task in 8 steps and 20 seconds and answered 1355, also pointing out that two Wikipedia pages disagree by a year. Its steps show two clicks after the search, so it may have skipped a page while saying it followed every link. Gemma 4 opened Wikipedia, typed the search, pressed Enter, and then asked to read the page 22 times in a row. Every read came back the same, beginning with a fundraising banner, and it used all 25 round trips and 47 seconds before the loop said "I got stuck".</dd>
+            <dt>Learned</dt><dd class="learned">A higher limit gives a capable model room to finish and a struggling model room to loop. The limit did its job as a backstop, but the loop should have been caught at the third identical step, not the twenty-fifth. Two causes sit in our own tool, not in Gemma. "read" hands over the first 4,000 letters of the whole page, and on Wikipedia those are a banner and menus, so the model never saw the search results it was looking for. And after a click the list sometimes came back as "no interactive elements", which means we looked before the new page had loaded. Entry 28's conclusion needs a caveat: Gemma drove our tidy pretend site without a wrong step, and that says little about a crowded real one. How the page is shown to the model matters more than the model, and right now we show real pages badly.</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">31</span>
+        <div class="body">
+          <h3>Gemma on a real newsletter site</h3>
+          <dl>
+            <dt>Tried</dt><dd>After Gemma 4 got stuck on Wikipedia, a second real task on a different kind of site: go to a newsletter site, open the latest article, and say which tools it mentions. Nothing in the code was changed first, so this was the same tool that had just failed. The answer was then checked by hand, by opening the site's archive page and the article separately and counting how often each tool name appears.</dd>
+            <dt>Happened</dt><dd>The first address given had a word missing and belonged to a different site with no secure connection. The browser refused it at step 1, and Gemma said plainly that it could not reach the site and invented nothing (7 seconds, 2 round trips). With the right address it finished in 7 steps, 8 round trips and 16.5 seconds: open the home page, read, click, read, open the archive page directly, click the top article, read. It named 11 tools in four groups. The hand check agreed on all of it: the article it opened was the newest on the archive page, published nine hours earlier, its title says 11 tools, and all 11 names Gemma gave appear in the article, between 4 and 12 times each.</dd>
+            <dt>Learned</dt><dd class="learned">One failure and one success do not make a score. The same model with the same tool got stuck on one real site and was exactly right on another, within the hour. What differed was the page: this site puts its content at the top, so the first 4,000 letters that "read" hands over were the useful part, where Wikipedia's were a banner. That supports the earlier finding from the other side: fix how the page is shown and the model's result changes. It also showed why an answer has to be checked against the source and not judged by how sure it sounds. Gemma's list looked just as confident as a wrong one would have. A fair picture of Gemma at browsing needs a set of tasks across several kinds of site, each run more than once.</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">32</span>
+        <div class="body">
+          <h3>Showing a real page properly: clean text in parts, a stop on repeats, and a picture to the chat</h3>
+          <dl>
+            <dt>Tried</dt><dd>Entry 30 found that our "read" step handed the model the first 4,000 letters of a whole page, which on many sites is a banner and menus, and that nothing stopped a model from repeating a step. The 4,000 was a number picked without testing. There is a real reason for a limit: everything a tool hands back is sent to the model again on every later step, a model holds only so much text, and a small model loses the thread in a long page. But cutting blindly from the top was the wrong way to keep to it. Three changes. "read" now asks the browser for the page's main part first (the places sites mark as <code>main</code> or <code>article</code>) and falls back to the whole page only when there is none, or when the marked part has almost nothing in it. A long page now comes in parts of 4,000 letters: the model gets part 1 with a note saying how many there are, and asks for part 2 when it wants more. And the loop in <code>agent.py</code> now counts each exact step with its exact answer: on the third identical one the model is told that repeating will not help, and on the fifth the turn ends. This applies to every tool. A fourth piece was asked for at the same time: a "screenshot" step that sends a picture of the page to the family's chat. The picture goes to the person. The model does not see it and is only told it was sent, and the picture file is deleted from the laptop afterwards, also when sending fails.</dd>
+            <dt>Happened</dt><dd>Twelve checks were written first and failed, then passed: 262 in all. One check was itself wrong and was caught by failing: it counted the letter "A" in a page, and the new "Ask for part 2" note has an "A" in it. Three older checks that reached the round limits with 50 or 80 identical steps had to be changed to vary their steps, since identical steps are now stopped sooner. By hand, Wikipedia's Hampi article now begins with "Hampi" instead of a fundraising banner, though article tabs and display settings still come before the first sentence, and it is 17 parts long. Gemma 4 was given the Wikipedia task it had looped on. It finished in 5 steps and 13 seconds with the right year, 1355, but it never used "read" at all, so that run did not test the fix and the answer may have come from memory. A better test: find what a nine-hour-old newsletter article says about its eleventh and last tool. Gemma opened the site, found the article, read parts 1, 2, 3, 4 and 5 in turn, and answered from part 5: what the tool does, that it is free and open source, and that it costs about $5 a month as a team grows. All three were checked against the article by hand and are right. The same article has a different "$5 a month" in part 2, about another tool, and Gemma did not mix them up. That took 11 steps, 12 round trips and 24 seconds, so it needed the higher limit from entry 30. A real screenshot of a public page was sent to the one person on the allowed list, and Telegram accepted it.</dd>
+            <dt>Learned</dt><dd class="learned">A limit on how much a tool hands over should come with a way to get the rest. With parts, the model spends on a long page only when the question needs it: one read for the list of tools last time, five reads for a detail near the end this time. The old cut would have hidden that detail completely, and the model would have had no way to know anything was missing. A test only counts if it exercises the change. Gemma's second Wikipedia run looked like proof and was not, because it took a different path. Choosing a fact too new for any model to have memorised, and deep in the page, is what made the result mean something. The repeat stop was not triggered in any real run, so it is proven only by the checks. Cleaning the text helps but does not finish the job: "main part" still includes some clutter on Wikipedia. One cause from entry 30 was deliberately left alone: looking at a page before it has finished loading. The automated security review then caught a second gap in the public-pages rule, in the code just written. We checked where the browser was after a click, but not before "read", "look" or "screenshot". A page can move the browser to another address by itself, on a timer, with no step from us, so those three could have handed back the contents of a home-network page. The address is now checked before and after each of them, and a picture taken while the page was moving is thrown away. Three more checks cover this, 265 in all, and the extra checks add well under a tenth of a second to a real read. The lesson repeats entry 29: a rule about where the browser may be has to be enforced at every place content leaves it, not only at the place we first thought of.</dd>
+          </dl>
+        </div>
+      </li>
+      <li>
+        <span class="num">33</span>
+        <div class="body">
+          <h3>Letting the model see the page, and scroll</h3>
+          <dl>
+            <dt>Tried</dt><dd>Until now the model only ever got a page as words: the tagged list, and the text. Two new browser steps. "see" takes a picture of what is on screen, with each tag's number drawn in red on the thing it belongs to, and hands it to the model together with the same list in words. "scroll" moves the page up or down by about one screen. Before building, we checked that Gemma 4 on Sarvam accepts a picture at all, in three message shapes, with a question about which number sat on which button. A picture has to travel through each model's own file. Claude takes one inside a tool's answer as it is. Sarvam's format does not, so <code>sarvam_model.py</code> now puts the tool's words in the tool's answer and the picture in a message of ours straight after, marked as not coming from the person.</dd>
+            <dt>Happened</dt><dd>Gemma accepted the picture in all three shapes, but read the small red numbers correctly in one try (7, 41, 68) and wrongly in another (42, 41, 65), and printed its private working-out when the picture sat inside the tool's own message. That is why the picture comes with the list in words, and why it goes in a separate message. The home page of a real newsletter site turned out to be a perfect test: it opens covered by a subscribe screen and a cookie banner, and scrolling does nothing until they are closed. Asked to clear it without subscribing or accepting cookies and name the first article, Gemma pressed "Close" and answered correctly in 2 steps and 8 seconds, without looking at a picture at all. Claude looked first, rejected the cookies, closed the screen and answered correctly. Then Claude's request was refused outright by its own service. The cause was ours: when a second picture arrived we took the first one out of the conversation, and Claude ties its earlier private thinking to the conversation exactly as it stood, so changing the past made that thinking invalid. The official notes say what is allowed: only ever add to the end, or remove all the thinking at once at a natural break. So within one message nothing earlier is touched now, at most 4 pictures can be taken, and when the next message starts the old pictures are taken out and the old thinking is cleared in the same moment. A three-message conversation then ran clean on both models. Asked what colour the Subscribe button is, which only a picture can answer, Claude said blue, which is right. Gemma said bold red, which is wrong: the button is blue, and red is the colour of the boxes our own numbering draws around it. One picture-heavy message cost Claude about 33,000 word-pieces sent, against about 10,600 for Gemma. 280 checks pass.</dd>
+            <dt>Learned</dt><dd class="learned">Gemma can be handed a picture and does use it, but at low detail, and our own red numbering got in its way. For Gemma the written list is still the thing to trust, and the picture is a rough guide to layout at best. Claude sees accurately and pays several times more for it. Neither model chose to look unless told to: with a good list, both solved the covered page from words alone, which says the list was never the weak part there. A conversation with a thinking model cannot be tidied freely. Each cost-saving idea that edits the past, like keeping only the newest picture, has to wait for the boundary between messages. And a lesson about checking: partway through, the notes for this entry nearly recorded that Gemma had pressed "Subscribe" after being told not to. It had pressed "Close". The tag numbers had been compared against a different listing of the same page, because taking a picture renumbers the tags. A wrong accusation against the model is as much a false result as a wrong pass, and only reproducing the click by hand caught it.</dd>
+          </dl>
+          <figure class="shot">
+            <img src="images/33-numbered-page.jpg" alt="A Wikipedia article with small red numbers and red boxes drawn on every link and button." loading="lazy">
+            <figcaption>What "see" hands the model: the page as it looks, with each tag's number drawn in red on the thing it belongs to. The Search button is 7 and the Donate link is 41. Gemma read these small numbers right in one try and wrong in the next, which is why the same list is also sent in words.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="images/33-covered-page.jpg" alt="A newsletter home page hidden behind a subscribe screen, with a cookie banner along the bottom." loading="lazy">
+            <figcaption>The real test. This home page opens covered by a subscribe screen and a cookie banner, and scrolling does nothing until they are closed. The numbers here are from a different listing than the one the model was given, which is how "Close" was mistaken for "Subscribe" in our own checking.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="images/33-after-close.jpg" alt="The same home page with the subscribe screen gone: a site header, a menu and article titles are now visible." loading="lazy">
+            <figcaption>After Gemma pressed "Close". The articles are visible and the cookie banner is still there, neither accepted nor rejected. The Subscribe button at the top right is blue. Gemma called it red, which is the colour of our own boxes around it.</figcaption>
+          </figure>
+        </div>
+      </li>
+      <li>
+        <span class="num">34</span>
+        <div class="body">
+          <h3>A big news site, and a "Done!" that was not true</h3>
+          <dl>
+            <dt>Tried</dt><dd>A plain request, the way a family member would type it: go to a large newspaper's site, go to its business section, and send a screenshot of that page. Gemma 4 first, through the real loop, with the screenshot going to the real chat. Then the same request to Claude.</dd>
+            <dt>Happened</dt><dd>Gemma opened the front page, which loaded properly. Its click on the business link was refused because a privacy pop-up was covering it, and the refusal named the pop-up. Gemma pressed something on the pop-up, clicked the business link again, and this time the click went through. The list that came back said "no interactive elements". Gemma then sent a screenshot, closed the browser, and replied "Done! I've sent the screenshot of the Business page", all in 6 steps and 26 seconds. The picture that arrived in the chat was not the business page. It was the site's "please confirm that you are human" check. When we opened the site by hand afterwards, the human check came up on the very first page, so the site had by then decided our browser was a robot, and Gemma's steps could not be replayed to see what it pressed on the privacy pop-up. Claude, starting from that already-blocked state, was shown a list that named the check outright. It tried the business address directly, got the same check, closed the browser, sent no picture, and said plainly that it could not get past the check, offering to search for the headlines or try another news site.</dd>
+            <dt>Learned</dt><dd class="learned">The model does not see the picture it sends. Gemma was told only "sent a picture of the page", and the list after its click was empty, so nothing it was given said the page was wrong. It still should not have said "Done": an empty list right after a click is a reason to look again, and it reported success for something it had not checked. Part of that is ours to fix. After a click we do not wait for the new page to load, and neither a click nor a screenshot tells the model the title of the page it landed on, which here would have read as a robot check and not as a business section. This was not a fair race between the two models. Gemma met a real front page and a pop-up and was blocked in the middle of its task. Claude met a page that announced the check in words. What can be said is that Claude, told what was in front of it, stopped and was honest about it. A human check is a site saying it does not want automated visitors, and the bot must not try to get past one. Sites like this are simply out of reach for it, and the right behaviour is to say so and offer another route, as Claude did.</dd>
+          </dl>
+          <figure class="shot">
+            <img src="images/34-human-check.jpg" alt="A page reading: To continue, please confirm that you are human, with a slider below it." loading="lazy">
+            <figcaption>What actually arrived in the chat after Gemma said "Done! I've sent the screenshot of the Business page." The lower part of the picture, which showed the laptop's internet address, is cut off here.</figcaption>
+          </figure>
+        </div>
+      </li>
+      <li>
+        <span class="num">35</span>
+        <div class="body">
+          <h3>Telling the model which page it is on</h3>
+          <dl>
+            <dt>Tried</dt><dd>Entry 34 ended with Gemma sending a picture of a robot check and calling it the business page. Two causes were ours. We listed a page straight after a click, sometimes before it had loaded. And nothing we handed the model said which page it had landed on. Both are fixed in <code>browser.py</code>. After a step, the tool now waits for the page to finish loading before listing it, and if the list still comes back empty it pauses a second and a half and looks once more. Every step now also begins its answer with one line, "You are on:", giving the page's title and address. The message after a screenshot says which page the picture showed. The title is written by the page, so it is kept to one short line. The tool's description now tells the model that a human check or a sign-in wall means it has not reached the page, and that it should stop and say so.</dd>
+            <dt>Happened</dt><dd>Seven checks were written first and failed, then passed: 287 in all. The first attempt at the change saved nothing, because the edit expected one sentence of the tool's description to be split across lines differently than it was; it stopped itself before writing, and was redone. The same request as entry 34 was then given to Gemma 4 again. The newspaper's site was still showing its human check. Gemma opened it, saw the check, sent no picture, and said in 1 step and 10 seconds that it had hit a human check it could not get past. Then the same request for a different broadcaster's site, which had no human check. Gemma opened the home page, had its click on Business refused because something was covering the page, scrolled, then went to the business address directly. The step answered "You are on: Business", Gemma sent the screenshot, and the tool confirmed which page it showed. That took 5 steps and 16 seconds. The picture that arrived was the right page with a cookie box covering nearly all of it.</dd>
+            <dt>Learned</dt><dd class="learned">Saying where the model is turned a false "Done" into an honest "I am blocked", with no change to the model. A model can only be as truthful as what it is handed lets it be, so a tool should report what happened and where, not just "done". The same fix could not catch the second problem, because the title was correct: the page was the right one, just hidden. Gemma had even been told so, when its first click was refused for landing on something else, and it went round the obstacle instead of removing it. Going round works for reading a page and fails for taking a picture of one. The cookie box here sits in a frame of its own, and we have not checked whether our list can reach the buttons inside it. Declining cookies is the right choice for a bot acting for a family, and agreeing to them would be a decision made on the family's behalf, so that step needs care and has not been built.</dd>
+          </dl>
+          <figure class="shot">
+            <img src="images/35-covered-by-cookie-box.jpg" alt="A news site's business page almost entirely hidden behind a large box asking to agree to advertising cookies, with buttons reading I do not agree, I agree and Manage options." loading="lazy">
+            <figcaption>The screenshot Gemma sent of the business page. The address and title were right, so the model had no way to tell from words that the picture would be mostly a cookie box. One headline is just visible at the bottom left.</figcaption>
+          </figure>
+        </div>
+      </li>
+      <li>
+        <span class="num">36</span>
+        <div class="body">
+          <h3>Cookie boxes: decline, and never agree</h3>
+          <dl>
+            <dt>Tried</dt><dd>Entry 35 ended with a screenshot that was mostly a cookie box. Before changing anything we looked at that page by hand, and found the real cause. The page's list had 366 lines and 39,360 letters. The cookie box's buttons were lines 357 to 366, at the very end. Only the first 4,000 letters of a list are handed to the model, so Gemma had never been shown the buttons. It could not have closed a box it did not know about. Pressing "I do not agree" by hand worked, even though the box sits in a frame of its own. Three changes followed. The whole list is now fetched, and any buttons that look like a cookie box's (agree, accept, reject, decline and the like) are shown first, above the rest, with a line saying something may be covering the page and to press the declining option. A click on a button whose words mean agreeing is refused in code, because saying yes to cookies or terms is a decision made on the family's behalf. And after a screenshot, the tool checks whether such a box was still up and says so, since the model cannot see the picture.</dd>
+            <dt>Happened</dt><dd>Eight checks were written first; three failed and then passed, and five were already true and guard against overdoing it (a plain "Cookies" link at the foot of a page is not treated as a box, and declining buttons, "Manage options", "Sign in" and "Close" can still be pressed). 295 checks pass. The same request went to Gemma 4 again: go to the broadcaster's site, go to Business, send a screenshot. This time its first step after opening the page was to press a button on the cookie box, then Business, then the screenshot: 4 steps to the picture, 18 seconds in all. The picture shows the business page, with its headline and photographs. A thin second cookie bar remained along the bottom, so the tool's answer warned that a box might still be covering the page. Gemma's next move was to press "Yes, I agree" on that bar. The code refused it, with the reason, and Gemma stopped and reported the screenshot as sent.</dd>
+            <dt>Learned</dt><dd class="learned">The fault we set out to fix was not the one we assumed. It looked like Gemma choosing to go round an obstacle. It was our tool hiding the obstacle, by cutting a long list from the top when the important part was at the bottom. Entry 32 found the same thing with page text, and this is the list's turn: any fixed cut needs to ask what is being thrown away. Looking at the raw page before writing code is what found it. The refusal earned its place on the first real run. Told that a box was in the way, the model reached for the quickest way to remove it, which was to agree. Words in the tool's description said never to do that, and it tried anyway. The code is what stopped it, which is the rule from early in these notes again: words guide the model, only code can stop it. The warning after the screenshot was partly a false alarm here, since the page was clearly visible above a thin bar, and that false alarm is what pushed the model towards agreeing. A warning that fires when little is wrong has a cost too.</dd>
+          </dl>
+          <figure class="shot">
+            <img src="images/36-after-declining.jpg" alt="A news site's business page, fully visible, with a headline and three photographs. A thin dark bar about cookies runs along the bottom with the options Yes, I agree and No, take me to settings." loading="lazy">
+            <figcaption>The same request as the picture in entry 35, after the change. Gemma declined the cookie box first, so the business page is visible. The thin bar at the bottom is a second cookie notice; when Gemma then tried to press "Yes, I agree" on it, the code refused.</figcaption>
+          </figure>
+        </div>
+      </li>
+      <li>
+        <span class="num">37</span>
+        <div class="body">
+          <h3>The whole path of one message</h3>
+          <dl>
+            <dt>Tried</dt><dd>After two days of adding parts (skills, outside tool servers, a browser, pictures), a step back to trace what happens to a single message from the moment it is sent in the chat app to the moment the answer arrives. Nothing was built for this entry. It follows one real request from entry 36, "go to the broadcaster's site, go to Business and send me a screenshot", through the code as it stands.</dd>
+            <dt>Happened</dt><dd>The message passes through three files in order. <code>gateway.py</code> fetches it from the chat app and decides whether to answer at all. <code>agent.py</code> runs the loop: ask the model, run the tool it asks for, ask again. The model file (<code>sarvam_model.py</code> or <code>claude_model.py</code>) does the talking to the model. For the example request the loop went round five times: open the site, decline the cookie box, click Business, send the screenshot, then answer in words. Every one of those tool requests went through checks in our own code before anything happened.</dd>
+            <dt>Learned</dt><dd class="learned">The model never touches anything directly. It can only ask, in a fixed format, and our code decides whether and how to do it. That is why every safety rule in these notes could be added without changing the model: the public-pages rule, the refusal to type passwords or agree to cookies, the notes lock, the limits on steps. It is also why the same loop runs unchanged on two different models. The gateway is what makes it a chat bot and not a program in a terminal, and it has to be running on the laptop for anything to happen: the chat app holds a message until the gateway asks for it.</dd>
+          </dl>
+          <figure class="flow" aria-label="What happens to one message, from the chat app to the answer">
+            <p class="phase">Arriving</p>
+            <div class="step"><b>1.</b> You send a message in the chat app. It waits there until your laptop asks for it.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step"><b>2.</b> <code>gateway.py</code>, running on the laptop, keeps asking "anything new?" and receives it.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step ask"><b>3.</b> Should the bot answer? Is the sender on the allowed list, and in a group, was the bot mentioned?</div>
+            <div class="branch">
+              <div>
+                <span class="tag">No</span>
+                <div class="step end">Silence. The model is never called, so it costs nothing.</div>
+              </div>
+              <div>
+                <span class="tag">Yes</span>
+                <div class="step"><b>4.</b> The sender's name is put in front, and the message joins this chat's conversation.</div>
+              </div>
+            </div>
+            <div class="gap"></div>
+            <p class="phase">The loop, in <code>agent.py</code></p>
+            <div class="step"><b>5.</b> Old pictures from the last message are taken out. A short note is added with the time and the family notes.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step"><b>6.</b> The model is sent three things: <code>AGENTS.md</code>, the conversation so far, and the list of tools.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step ask"><b>7.</b> The model replies. Is it asking to use a tool?</div>
+            <div class="branch">
+              <div>
+                <span class="tag">Yes</span>
+                <div class="step"><b>8.</b> Our code checks the request: is this tool on offer, are the notes locked, is the address public, does this button agree to something?</div>
+                <div class="down" aria-hidden="true">&darr;</div>
+                <div class="step"><b>9.</b> If it passes, the tool runs: a list is changed, a page is opened, a picture is sent to the chat. If not, the model is told why.</div>
+                <div class="down" aria-hidden="true">&darr;</div>
+                <div class="step"><b>10.</b> The result goes back to the model, and the loop returns to step 6. At most 10 times, or 25 when the browser is used, and it stops early if the same step keeps giving the same answer.</div>
+              </div>
+              <div>
+                <span class="tag">No, just words</span>
+                <div class="step end">The words are the answer. The loop ends.</div>
+              </div>
+            </div>
+            <div class="gap"></div>
+            <p class="phase">Leaving</p>
+            <div class="step"><b>11.</b> <code>gateway.py</code> sends the answer to the chat.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step"><b>12.</b> The exchange is written into the chat database, so it is still there after a restart.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step end"><b>13.</b> If the chat has grown long, its old part is swapped for a summary.</div>
+            <figcaption>For "go to the broadcaster's site, go to Business and send me a screenshot", steps 6 to 10 ran five times: open the site, decline the cookie box, click Business, send the screenshot, then answer in words. Between messages the gateway also checks, each time round, whether it is time for the morning summary, a reminder or the evening check-in.</figcaption>
+          </figure>
+        </div>
+      </li>
     </ol>
   </section>
 
@@ -609,6 +843,25 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <li>Whether a summary of a summary of a summary slowly drifts from what was said.</li>
         <li>Skills from the phone, and a card that brings extra files. Reading extra files has only been tried by the automatic checks.</li>
         <li>A long chat after a summary: the loaded card is dropped with the other tool results, and the bot has to load it again.</li>
+        <li>MCP from the phone. So far the practice server has only been used in tries on the laptop.</li>
+        <li>A server we did not write. Ours uses the same library as our client, so it proves little about servers written by others, or older ones that still use the opening "hello".</li>
+        <li>A server reached over the internet by web address. The settings file accepts one, and no check has contacted one.</li>
+        <li>Whether a server's own tool description could talk the model into misbehaving. We cut long ones short, and nothing more.</li>
+        <li>Browser use on a real website. The pretend site is tiny and well labelled; real sites have pop-ups, cookie banners and buttons with no name.</li>
+        <li>Browser use from the phone. It is joined to the bot now, and has only been tried on the laptop.</li>
+        <li>Naming a human check for what it is, in code, and telling the model to stop there.</li>
+        <li>Cookie boxes on more than one site. The words we look for (agree, accept, reject, decline) were chosen from three sites, and other sites word theirs differently or in other languages.</li>
+        <li>A box with no declining option at all, where the only way on is to agree. The bot should stop and say so; this has not been tried.</li>
+        <li>Pop-ups that are not about cookies, such as "subscribe to continue". Nothing finds those yet.</li>
+        <li>Whether waiting for a page to load really removed the empty lists. No real run has shown one since, which is not proof.</li>
+        <li>The stop on repeated steps with a real model. It has only been triggered by the automatic checks.</li>
+        <li>A screenshot asked for from the phone. One was sent by hand from the laptop; the model has not yet chosen to send one.</li>
+        <li>The same tasks run both ways, words only and with pictures, to see which really does better. Still not done.</li>
+        <li>Gemma with a picture that has no red numbering on it, to learn how much of its misreading is our own doing.</li>
+        <li>A page where the list truly fails and only the picture can help, such as buttons that are only an icon.</li>
+        <li>The limit of 4 pictures being reached by a real model. Only the checks have reached it.</li>
+        <li>A web page that tries to give the bot orders while it is signed in somewhere.</li>
+        <li>A sign-in where the model never sees the password (a vault).</li>
         <li>The memory trap is only half closed. The lock covers one message, so web text from an earlier message, or from before a restart, could still be saved by a later "save that".</li>
       </ul>
     </div>
@@ -637,6 +890,10 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <tr><td><code>memory.py</code></td><td>The family notes: read, remember, forget.</td></tr>
         <tr><td><code>AGENTS.md</code></td><td>The bot's standing instructions, in plain words. Edit it, then restart the bot.</td></tr>
         <tr><td><code>skills.py</code></td><td>Finds the how-to cards in <code>skills/</code> and hands one over when the model asks.</td></tr>
+        <tr><td><code>mcp_tools.py</code></td><td>Connects to outside tool servers named in <code>mcp.json</code>, lists their tools at start and passes calls through.</td></tr>
+        <tr><td><code>practice_server.py</code></td><td>A tiny harmless server of our own, to practise on: a dice and a day counter.</td></tr>
+        <tr><td><code>browser.py</code></td><td>Passes a few allowed browser steps to the outside program <code>agent-browser</code>. Public pages only, and no typing into password or card boxes.</td></tr>
+        <tr><td><code>practice_site.py</code></td><td>A pretend bill website on the laptop, with a made-up sign-in, to practise browser use on.</td></tr>
         <tr><td><code>chatlog.py</code></td><td>The record of what was said, kept in a small database (<code>chats.db</code>), so a chat survives a restart.</td></tr>
         <tr><td><code>claude_model.py</code></td><td>Talks to Claude. <code>model.py</code> is now only the instructions and the switch between models.</td></tr>
         <tr><td><code>sarvam_model.py</code></td><td>The translator that lets the Sarvam model stand in for Claude.</td></tr>

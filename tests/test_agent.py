@@ -44,7 +44,8 @@ def test_two_tool_calls_in_one_reply_both_run(tmp_list):
 
 
 def test_loop_gives_up_after_10_rounds(tmp_list):
-    fake = scripted([tool_calls(("show_list", {}))] * 50)
+    # A different list each time. The very same step repeated is caught sooner, by another rule.
+    fake = scripted([tool_calls(("show_list", {"list": "list" + str(n)})) for n in range(50)])
     assert "stuck" in agent.reply([{"role": "user", "content": "hi"}], ask=fake)
 
 

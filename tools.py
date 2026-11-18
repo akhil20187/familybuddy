@@ -4,11 +4,17 @@ TOOLS is what the model reads. run_tool is what our program does when
 the model asks.
 """
 
+import os
+import tempfile
+
+import browser
 import chatlog
 import lists
+import mcp_tools
 import memory
 import reminders
 import skills
+import telegram
 import websearch
 
 LIST_NAME = {
@@ -266,6 +272,11 @@ TOOLS = [
     # The skill tools (see skills.py). There are none when the skills folder is empty.
     # They are worked out once, here, so the tool list stays the same until a restart.
     *skills.tool_definitions(skills.find()[0]),
+    # A real web browser, driven one step at a time (see browser.py). Public pages only.
+    browser.TOOL,
+    # Tools borrowed from outside programs, called MCP servers (see mcp_tools.py and mcp.json).
+    # Each server is asked once, here, which tools it has. There are none when no server is named.
+    *mcp_tools.load(),
     # Web search is built into Claude's API. Claude's side runs the search
     # and reads the results, so there is nothing for run_tool to do for it.
     # Claude uses this one and is not shown search_web (see model.py). Other models
@@ -277,8 +288,37 @@ TOOLS = [
 # The tools that change the family notes. The loop locks these after a web search.
 NOTE_TOOLS = {"remember", "forget"}
 # Tools that bring in text from a web page, or text which may first have come from one.
-# They lock the notes too.
-OUTSIDE_TEXT_TOOLS = {"look_back", "search_web"}
+# They lock the notes too. So does the browser, and every tool from an MCP server, which is an outside program.
+OUTSIDE_TEXT_TOOLS = {"look_back", "search_web", "browser"} | mcp_tools.names()
+
+
+def send_screenshot(context):
+    """Take a picture of the browser's page and send it to the chat that asked.
+
+    The picture goes to the person, not to the model. The model is only told it was sent.
+    """
+    chat_id = context.get("chat_id")
+    if chat_id is None:
+        raise ValueError("there is no chat to send a picture to.")
+    folder = tempfile.mkdtemp()
+    path = os.path.join(folder, "page.png")
+    try:
+        browser.take_screenshot(path)
+        # Which page the picture is of. The model cannot see the picture, so this is
+        # its only way to know whether it sent the page the person asked for.
+        page = browser.where()
+        telegram.send_photo(chat_id, path)
+    finally:
+        # The picture is not kept on this computer once it has been sent, or has failed to send.
+        if os.path.exists(path):
+            os.remove(path)
+        os.rmdir(folder)
+    said = "Sent a picture of the page to the chat. " + page.replace("You are on:", "It showed:")
+    # Was a cookie box up when the picture was taken? The model cannot see the picture to tell.
+    warning = browser.cover_note(browser.list_the_page())
+    if warning:
+        said += "\nBut the picture may be mostly a cookie box. " + warning.strip()
+    return said
 
 
 def run_tool(name, tool_input, context=None):
@@ -320,4 +360,10 @@ def run_tool(name, tool_input, context=None):
         return skills.activate(tool_input.get("name", ""))
     if name == "read_skill_file":
         return skills.read_file(tool_input.get("skill", ""), tool_input.get("path", ""))
+    if name == "browser":
+        if tool_input.get("action") == "screenshot":
+            return send_screenshot(context)
+        return browser.use(tool_input)
+    if name in mcp_tools.names():
+        return mcp_tools.call(name, tool_input)
     return "Error: no tool called " + name + "."

@@ -1,4 +1,5 @@
 anthropic
+mcp
 python-dotenv
 pytest
 pyyaml

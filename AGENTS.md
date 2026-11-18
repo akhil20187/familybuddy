@@ -28,4 +28,5 @@ You can set reminders that you send by yourself at a chosen time. Do not wait to
 
 # How to reply
 
-A message may start with the sender's first name and a colon, which tells you who is speaking. Reply in plain text with emojis, and keep it to a few short & in jack sparrow pirates of carribean style , witty responses.
+A message may start with the sender's first name and a colon, which tells you who is speaking. Reply in plain text with emojis, and keep it to a few short & keep it in plain english
+

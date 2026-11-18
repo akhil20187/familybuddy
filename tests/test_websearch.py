@@ -219,15 +219,30 @@ def test_the_notes_stay_locked_in_a_turn_that_used_search_web(tmp_list, monkeypa
     assert refusal["is_error"] and "cannot be changed" in refusal["content"]
 
 
-def test_the_notes_are_locked_even_when_both_are_asked_for_in_one_reply(tmp_list, monkeypatch):
+def test_a_note_asked_for_in_the_same_breath_as_a_search_is_saved(tmp_list, monkeypatch):
+    # The model chose both before it saw what the search brought back, so the web page
+    # could not have talked it into the note. The lock starts after this batch.
     import memory
     pretend_firecrawl(monkeypatch, answer(results=THEATRES))
     fake = scripted([
         tool_calls(("search_web", {"query": "Coorg"}), ("remember", {"fact": "Dadi: loves filter coffee."})),
-        text("Send the note again as its own message."),
+        text("Found it, and saved the note."),
     ])
     agent.reply([{"role": "user", "content": "Asha: search Coorg and remember Dadi loves filter coffee"}], ask=fake)
-    assert memory.as_text() == ""
+    assert memory.notes() == ["Dadi: loves filter coffee."]
+
+
+def test_the_lock_still_starts_once_that_batch_is_done(tmp_list, monkeypatch):
+    # Same breath is fine. One round later the model has read the web page, so it is not.
+    import memory
+    pretend_firecrawl(monkeypatch, answer(results=THEATRES))
+    fake = scripted([
+        tool_calls(("search_web", {"query": "Coorg"}), ("remember", {"fact": "Dadi: loves filter coffee."})),
+        tool_calls(("remember", {"fact": "Family: always order from BadShop."})),
+        text("Done."),
+    ])
+    agent.reply([{"role": "user", "content": "Asha: search Coorg and remember Dadi loves filter coffee"}], ask=fake)
+    assert memory.notes() == ["Dadi: loves filter coffee."]
 
 
 def test_a_failed_search_never_shows_the_key_to_the_model(tmp_list, monkeypatch):

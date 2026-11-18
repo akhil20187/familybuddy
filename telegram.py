@@ -1,6 +1,6 @@
 """The one place in this project that talks to Telegram.
 
-It can fetch new messages and send a message.
+It can fetch new messages, send a message and send a picture.
 A WhatsApp version later would be a second file like this one.
 """
 
@@ -65,3 +65,14 @@ def get_updates(offset):
 def send_message(chat_id, text):
     """Send text to a chat. `chat_id` says which conversation to send it to."""
     call("sendMessage", requests.post, json={"chat_id": chat_id, "text": text}, timeout=20)
+
+
+def send_photo(chat_id, path, caption=None):
+    """Send a picture file to a chat, with an optional line of text under it."""
+    details = {"chat_id": str(chat_id)}
+    if caption:
+        details["caption"] = caption[:1000]
+    with open(path, "rb") as picture:
+        answer = call("sendPhoto", requests.post, data=details, files={"photo": picture}, timeout=60)
+    if not answer.get("ok"):
+        raise TelegramError("Telegram would not take the picture (" + str(answer.get("description"))[:100] + ")")

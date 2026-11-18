@@ -60,6 +60,10 @@ def connect():
     return SarvamAI(api_subscription_key=key)
 
 
+# Goes with a picture, so the model does not take it for something the person sent.
+PICTURE_NOTE = "(This picture came from the browser tool. It is not a message from the person.)"
+
+
 def part(piece, name, default=None):
     """Read one field from a piece of a message, whether it is a dict or an object."""
     if isinstance(piece, dict):
@@ -113,13 +117,34 @@ def messages_for_sarvam(messages, can_search=False):
             continue
 
         # A message from our side: each tool result becomes its own message.
+        pictures = []
         for piece in content:
             if part(piece, "type") == "tool_result":
-                rewritten.append({"role": "tool", "tool_call_id": part(piece, "tool_use_id"),
-                                  "content": str(part(piece, "content", ""))})
+                said = part(piece, "content", "")
+                if isinstance(said, list):
+                    # Words and a picture, from the browser's 'see' step. The words stay here.
+                    pictures += [bit for bit in said if part(bit, "type") == "image"]
+                    said = "\n".join(part(bit, "text", "") for bit in said if part(bit, "type") == "text")
+                rewritten.append({"role": "tool", "tool_call_id": part(piece, "tool_use_id"), "content": str(said)})
+        if pictures:
+            # Tried with Sarvam: a picture inside the tool's own message made Gemma print its
+            # working-out. So pictures go in a message of ours, after every answer of the batch.
+            rewritten.append({"role": "user", "content": [{"type": "text", "text": PICTURE_NOTE}] + [
+                {"type": "image_url", "image_url": {
+                    "url": "data:" + part(picture, "source")["media_type"] + ";base64," + part(picture, "source")["data"]}}
+                for picture in pictures
+            ]})
         if words:
             rewritten.append({"role": role, "content": words})
     return rewritten
+
+
+def follows_a_tool(message):
+    """True if a message is a tool's answer, or the picture that came with one."""
+    if message["role"] == "tool":
+        return True
+    content = message.get("content")
+    return isinstance(content, list) and bool(content) and content[0].get("text") == PICTURE_NOTE
 
 
 def reply_in_house_format(response):
@@ -162,7 +187,7 @@ def ask(messages, tools=None):
     # writes the working-out into the answer itself, with nothing to tell the two apart.
     # So the model thinks before choosing a tool, and not while reading what the tool said.
     level = chosen_reasoning()
-    if level != "off" and request["messages"][-1]["role"] != "tool":
+    if level != "off" and not follows_a_tool(request["messages"][-1]):
         request["reasoning_effort"] = level
     # completions_v2 is Sarvam's newer chat call. It is the one that offers Gemma 4.
     return reply_in_house_format(connect().chat.completions_v2(**request))

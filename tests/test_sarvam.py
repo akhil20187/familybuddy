@@ -141,6 +141,56 @@ def test_thinking_is_not_asked_for_right_after_a_tool_result(monkeypatch):
     assert "reasoning_effort" not in sent[1]
 
 
+def picture_result(call_id="call_0"):
+    """A tool result that holds words and a picture, as the browser's 'see' step gives."""
+    return {"type": "tool_result", "tool_use_id": call_id, "content": [
+        {"type": "text", "text": "The page, with numbers."},
+        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "QUJD"}},
+    ]}
+
+
+def test_a_picture_from_a_tool_is_sent_in_a_message_of_its_own(monkeypatch):
+    # Tried with Sarvam: a picture inside the tool's own message made Gemma print its
+    # working-out. A picture in a message of ours straight after worked.
+    asked = SimpleNamespace(type="tool_use", id="call_0", name="browser", input={"action": "see"})
+    rewritten = sarvam_model.messages_for_sarvam([
+        {"role": "user", "content": "Asha: look at the page"},
+        {"role": "assistant", "content": [asked]},
+        {"role": "user", "content": [picture_result()]},
+    ])
+    assert rewritten[-2] == {"role": "tool", "tool_call_id": "call_0", "content": "The page, with numbers."}
+    assert rewritten[-1]["role"] == "user"
+    kinds = [piece["type"] for piece in rewritten[-1]["content"]]
+    assert kinds == ["text", "image_url"]
+    assert rewritten[-1]["content"][1]["image_url"]["url"] == "data:image/jpeg;base64,QUJD"
+    # The model must not take the picture message for something the person said.
+    assert "not a message from the person" in rewritten[-1]["content"][0]["text"]
+
+
+def test_every_tool_answer_comes_before_any_picture(monkeypatch):
+    # Sarvam's format wants all the answers to one batch of tool calls together.
+    calls = [SimpleNamespace(type="tool_use", id="call_" + str(n), name="browser", input={}) for n in range(2)]
+    rewritten = sarvam_model.messages_for_sarvam([
+        {"role": "user", "content": "Asha: look"},
+        {"role": "assistant", "content": calls},
+        {"role": "user", "content": [picture_result("call_0"),
+                                     {"type": "tool_result", "tool_use_id": "call_1", "content": "Done."}]},
+    ])
+    assert [message["role"] for message in rewritten[-3:]] == ["tool", "tool", "user"]
+
+
+def test_thinking_is_not_asked_for_right_after_a_picture_either(monkeypatch):
+    sent = pretend_sarvam(monkeypatch, [sarvam_reply("I see a sign-in page.")])
+    monkeypatch.setenv("SARVAM_REASONING", "high")
+    asked = SimpleNamespace(type="tool_use", id="call_0", name="browser", input={"action": "see"})
+    sarvam_model.ask([
+        {"role": "user", "content": "Asha: look at the page"},
+        {"role": "assistant", "content": [asked]},
+        {"role": "user", "content": [picture_result()]},
+    ])
+    assert "reasoning_effort" not in sent[0]
+
+
 def test_the_working_out_is_never_part_of_the_reply(monkeypatch):
     pretend_sarvam(monkeypatch, [sarvam_reply("Hello Asha.", working_out="The user is saying hello. I should greet her.")])
     monkeypatch.setenv("SARVAM_REASONING", "high")

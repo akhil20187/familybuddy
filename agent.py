@@ -3,13 +3,68 @@
 Run it with:  .venv/bin/python agent.py
 """
 
+import json
+
 from model import ask_model, briefing, prompt_size
 from tools import NOTE_TOOLS, OUTSIDE_TEXT_TOOLS, TOOLS, run_tool
 
 # A safety limit, so a confused model can never go round forever.
 MAX_ROUNDS = 10
+# A real website can need more steps than that. A message in which the browser is used
+# may take this many round trips in all, counted from its start.
+BROWSING_ROUNDS = 25
+# A model can get caught taking the same step and getting the same answer, over and over.
+# On the third time it is told so. On the fifth the turn is ended.
+SAME_STEP_WARNING = 3
+SAME_STEP_LIMIT = 5
 # The kinds of reply pieces that mean the model used web search.
 WEB_BLOCKS = {"server_tool_use", "web_search_tool_result"}
+
+
+# The most pictures of a page the model may be given while working on one message.
+MAX_PICTURES = 4
+# What an old picture is replaced with, once a newer one arrives or the turn is over.
+PICTURE_GONE = "(A picture of the page was here. It is no longer shown.)"
+
+
+def is_picture(piece):
+    return isinstance(piece, dict) and piece.get("type") == "image"
+
+
+def drop_pictures(messages):
+    """Take every picture out of the tool results in a conversation, leaving a short note.
+
+    A picture is sent to the model again on every later step, which costs each time, and
+    an old one shows a page that has since changed. Returns True if any were taken out.
+    """
+    dropped = False
+    for message in messages:
+        if not isinstance(message.get("content"), list):
+            continue
+        for result in message["content"]:
+            if isinstance(result, dict) and isinstance(result.get("content"), list):
+                if any(is_picture(piece) for piece in result["content"]):
+                    dropped = True
+                    result["content"] = [
+                        {"type": "text", "text": PICTURE_GONE} if is_picture(piece) else piece
+                        for piece in result["content"]
+                    ]
+    return dropped
+
+
+def clear_thinking(messages):
+    """Remove the model's private working-out from every earlier reply in a conversation.
+
+    Claude ties each piece of its working-out to the conversation exactly as it stood.
+    Change anything earlier and Claude's service refuses the request. Removing ALL of the
+    working-out at once is allowed, so that is what we do whenever we change the past.
+    """
+    for message in messages:
+        if message.get("role") == "assistant" and isinstance(message.get("content"), list):
+            kept = [piece for piece in message["content"]
+                    if getattr(piece, "type", None) not in ("thinking", "redacted_thinking")
+                    and not (isinstance(piece, dict) and piece.get("type") in ("thinking", "redacted_thinking"))]
+            message["content"] = kept or [{"type": "text", "text": "(no words)"}]
 
 
 def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
@@ -27,13 +82,27 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
     tools = TOOLS if tools is None else tools
     offered = {tool["name"] for tool in tools}
 
+    # Pictures from earlier messages show pages as they were then. Take them out now, at
+    # the start of a new message, which is the one moment it is safe to change the past.
+    if drop_pictures(messages):
+        clear_thinking(messages)
+    # How many pictures this message has been given so far.
+    pictures = 0
+
     # Tell the model the time and the family notes, right after the person's message.
     messages.append(briefing(messages))
 
     # Becomes True once the model has read anything from the web during this turn.
     searched_web = False
 
-    for round_number in range(MAX_ROUNDS):
+    # Becomes True once the browser has been used during this turn.
+    browsed = False
+    # How many times each exact step has given each exact answer during this turn.
+    times_seen = {}
+
+    for round_number in range(BROWSING_ROUNDS):
+        if round_number >= MAX_ROUNDS and not browsed:
+            break
         response = ask(messages, tools=tools)
         stats["rounds"] += 1
         stats.update(prompt_size(response))
@@ -59,6 +128,12 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
 
         # Run every tool the model asked for and collect the results.
         results = []
+        # Becomes True if a tool in this batch brings in outside text. The lock starts only
+        # after the whole batch has run: the model chose every tool in the batch before it saw
+        # any of their answers, so nothing that comes back could have talked it into a note.
+        # (Claude's own web search is different: it searches and reads inside one reply, so
+        # that case set the lock above, before this batch.)
+        read_outside_text = False
         for block in response.content:
             if block.type != "tool_use":
                 continue
@@ -73,23 +148,57 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                 # Notes are trusted in every later chat, so a web page must never be
                 # able to plant one. After a web search, the notes are locked for this turn.
                 result["content"] = (
-                    "Error: the family notes cannot be changed in a turn that used web search or read old chat. "
+                    "Error: the family notes cannot be changed in a turn that used web search or the browser, "
+                    "read old chat, or used a tool from an outside server. "
                     "If a family member asked for this, tell them to send it again as its own message."
                 )
                 result["is_error"] = True
                 results.append(result)
                 continue
+            if block.name == "browser":
+                browsed = True
             if block.name in OUTSIDE_TEXT_TOOLS:
-                # Our own web search brings in a web page's words, and old chat can hold text
-                # that first came from one. So these lock the notes too.
-                searched_web = True
+                # Our own web search brings in a web page's words, old chat can hold text that
+                # first came from one, and an MCP server is an outside program.
+                read_outside_text = True
             try:
                 result["content"] = run_tool(block.name, block.input, context)
             except Exception as problem:
                 # Tell the model the tool failed, so it can explain or try again.
                 result["content"] = "Error: " + str(problem)
                 result["is_error"] = True
+            # The same step with the same answer, again? Asking once more cannot help.
+            same = json.dumps([block.name, block.input, result["content"]], sort_keys=True, default=str)
+            times_seen[same] = times_seen.get(same, 0) + 1
+            if times_seen[same] >= SAME_STEP_LIMIT:
+                return ("I got stuck: I kept taking the same step and getting the same answer. "
+                        "Try asking in a different way.")
+            if times_seen[same] >= SAME_STEP_WARNING:
+                warning = (
+                    "(You have now taken this exact step " + str(times_seen[same]) + " times and got "
+                    "the same answer each time. Taking it again will not help. Take a different step, "
+                    "or tell the person what you found and what you could not do.)"
+                )
+                if isinstance(result["content"], list):
+                    result["content"] = result["content"] + [{"type": "text", "text": warning}]
+                else:
+                    result["content"] = str(result["content"]) + "\n\n" + warning
+            if isinstance(result["content"], list) and any(is_picture(piece) for piece in result["content"]):
+                # Earlier pictures cannot be taken out part-way through a message (see
+                # clear_thinking), so they pile up. A limit keeps the cost down.
+                if pictures >= MAX_PICTURES:
+                    result["content"] = [
+                        {"type": "text", "text": (
+                            "(No picture this time: " + str(MAX_PICTURES) + " is the limit for one "
+                            "message. Carry on with the written list, 'look' and 'read'.)")}
+                        if is_picture(piece) else piece for piece in result["content"]
+                    ]
+                else:
+                    pictures += 1
             results.append(result)
+
+        if read_outside_text:
+            searched_web = True
 
         # Send all the results back in one message, then go round again.
         messages.append({"role": "user", "content": results})

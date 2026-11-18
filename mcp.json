@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "practice": {
+      "command": ".venv/bin/python",
+      "args": ["practice_server.py"]
+    }
+  }
+}
