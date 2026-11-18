@@ -7,7 +7,7 @@ import json
 
 from model import ask_model, briefing, prompt_size
 from plan import Plan
-from tools import NOTE_TOOLS, OUTSIDE_TEXT_TOOLS, TOOLS, run_tool
+from tools import NOTE_TOOLS, OUTSIDE_TEXT_TOOLS, PRIVATE_TEXT_TOOLS, TOOLS, WAYS_OUT, run_tool
 
 # A safety limit, so a confused model can never go round forever.
 MAX_ROUNDS = 10
@@ -104,6 +104,10 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
     # Becomes True once the model has read anything from the web during this turn.
     searched_web = False
 
+    # Becomes True once private words, such as the family's email, were read during this turn.
+    # From then on every way out to the internet is refused (see WAYS_OUT in tools.py).
+    read_private = False
+
     # Becomes True once the browser has been used during this turn.
     browsed = False
     # How many times each exact step has given each exact answer during this turn.
@@ -175,6 +179,8 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
         # (Claude's own web search is different: it searches and reads inside one reply, so
         # that case set the lock above, before this batch.)
         read_outside_text = False
+        # The same for private words: the lock starts after the batch that read them.
+        read_private_now = False
         # Browser steps that had worked before the model wrote this batch. A step of the plan
         # marked done in the same batch as its browsing was marked before the page was seen.
         work_before = work
@@ -195,6 +201,17 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                     "Error: the family notes cannot be changed in a turn that used web search or the browser, "
                     "read old chat, or used a tool from an outside server. "
                     "If a family member asked for this, tell them to send it again as its own message."
+                )
+                result["is_error"] = True
+                results.append(result)
+                continue
+            if read_private and block.name in WAYS_OUT:
+                # An email is written by a stranger. A web address or a search can carry
+                # anything out, so after mail is read nothing leaves for the rest of this turn.
+                result["content"] = (
+                    "Error: the browser, web search and other outside tools cannot be used in a turn "
+                    "that has read the family's email. Answer from what you have. If a family member "
+                    "wants this looked up, tell them to ask for it as its own message."
                 )
                 result["is_error"] = True
                 results.append(result)
@@ -221,6 +238,8 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                 # Our own web search brings in a web page's words, old chat can hold text that
                 # first came from one, and an MCP server is an outside program.
                 read_outside_text = True
+            if block.name in PRIVATE_TEXT_TOOLS:
+                read_private_now = True
             try:
                 result["content"] = run_tool(block.name, block.input, context)
                 if block.name == "browser":
@@ -265,6 +284,12 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
 
         if read_outside_text:
             searched_web = True
+        if read_private_now and not read_private:
+            read_private = True
+            # Claude's own web search runs on Claude's side, where this loop cannot refuse
+            # it. So it is no longer offered for the rest of this turn.
+            tools = [tool for tool in tools if tool.get("name") != "web_search"]
+            offered = {tool["name"] for tool in tools}
 
         # Send all the results back in one message, then go round again.
         messages.append({"role": "user", "content": results})

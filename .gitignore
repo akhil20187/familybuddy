@@ -9,3 +9,5 @@ memory.md
 chats.json
 chats-backup*.json
 chats.db*
+gmail_client.json
+gmail_token.json

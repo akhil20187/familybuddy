@@ -294,6 +294,19 @@ NOTE_TOOLS = {"remember", "forget"}
 # They lock the notes too. So does the browser, and every tool from an MCP server, which is an outside program.
 OUTSIDE_TEXT_TOOLS = {"look_back", "search_web", "browser"} | mcp_tools.names()
 
+# Servers in mcp.json whose tools read the family's private words, such as their email.
+# Using any tool from one of these starts the lock below.
+PRIVATE_SERVERS = {"gmail"}
+PRIVATE_TEXT_TOOLS = {name for name in mcp_tools.names() if name.split(mcp_tools.JOIN)[0] in PRIVATE_SERVERS}
+# The private tools known to only read. They keep working after the lock starts. A tool
+# added to a private server later is NOT on this list until someone puts it here, so a
+# tool that sends mail would be locked like any other way out.
+PRIVATE_READ_ONLY = {"gmail__search_mail", "gmail__read_mail"}
+# Tools that can carry words out to the internet: a web address or a search can hold
+# anything. The loop refuses these for the rest of a message once private words were read,
+# because an email is written by a stranger and could ask for exactly that.
+WAYS_OUT = {"browser", "search_web", "web_search"} | (mcp_tools.names() - PRIVATE_READ_ONLY)
+
 
 def send_screenshot(context):
     """Take a picture of the browser's page and send it to the chat that asked.

@@ -1,5 +1,9 @@
 {
   "mcpServers": {
+    "gmail": {
+      "command": ".venv/bin/python",
+      "args": ["composio_gmail_server.py"]
+    },
     "practice": {
       "command": ".venv/bin/python",
       "args": ["practice_server.py"]
