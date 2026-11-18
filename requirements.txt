@@ -8,3 +8,4 @@ sarvamai
 google-api-python-client
 google-auth-oauthlib
 composio
+pypdf

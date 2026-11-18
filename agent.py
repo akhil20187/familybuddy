@@ -7,6 +7,7 @@ import json
 
 from model import ask_model, briefing, prompt_size
 from plan import Plan
+from attachments import FOLLOW_UPS, carries_attachment, drop_attachments
 from tools import NOTE_TOOLS, OUTSIDE_TEXT_TOOLS, PRIVATE_TEXT_TOOLS, STANDING_TOOLS, TOOLS, WAYS_OUT, run_tool
 
 # A safety limit, so a confused model can never go round forever.
@@ -127,9 +128,14 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
     # Pictures from earlier messages show pages as they were then. Take them out now, at
     # the start of a new message, which is the one moment it is safe to change the past.
     # The same moment is when the words of emails read earlier are taken out.
-    changed = [drop_pictures(messages), drop_private_text(messages)]
+    # Files and photos the family sent stay for a few messages, then are taken out too.
+    changed = [drop_pictures(messages), drop_private_text(messages), drop_attachments(messages[:-1], FOLLOW_UPS)]
     if any(changed):
         clear_thinking(messages)
+    # Is a file or photo in the chat, from this message or a recent one? Anyone may have
+    # made it, so while it is in front of the model it counts as outside text and as
+    # private words, from the very start of the turn.
+    sent_a_file = any(carries_attachment(message) for message in messages)
     # How many pictures this message has been given so far.
     pictures = 0
 
@@ -137,11 +143,15 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
     messages.append(briefing(messages))
 
     # Becomes True once the model has read anything from the web during this turn.
-    searched_web = False
+    searched_web = sent_a_file
 
     # Becomes True once private words, such as the family's email, were read during this turn.
     # From then on every way out to the internet is refused (see WAYS_OUT in tools.py).
-    read_private = False
+    read_private = sent_a_file
+    if sent_a_file:
+        # Claude's own web search cannot be refused by this loop, so it is not offered.
+        tools = [tool for tool in tools if tool.get("name") != "web_search"]
+        offered = {tool["name"] for tool in tools}
 
     # Becomes True once the browser has been used during this turn.
     browsed = False
@@ -234,7 +244,7 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                 # able to plant one. After a web search, the notes are locked for this turn.
                 result["content"] = (
                     "Error: the family notes cannot be changed in a turn that used web search or the browser, "
-                    "read old chat, or used a tool from an outside server. "
+                    "read old chat, used a tool from an outside server, or has a file or photo still in the chat. "
                     "If a family member asked for this, tell them to send it again as its own message."
                 )
                 result["is_error"] = True
@@ -244,7 +254,7 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                 # A routine keeps running by itself, so outside text must never be able to set one.
                 result["content"] = (
                     "Error: a routine cannot be set, shown or stopped in a turn that read email, used web "
-                    "search or the browser, read old chat, or used a tool from an outside server. "
+                    "search or the browser, read old chat, used a tool from an outside server, or has a file or photo still in the chat. "
                     "If a family member asked for this, tell them to send it again as its own message."
                 )
                 result["is_error"] = True
@@ -255,7 +265,7 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                 # anything out, so after mail is read nothing leaves for the rest of this turn.
                 result["content"] = (
                     "Error: the browser, web search and other outside tools cannot be used in a turn "
-                    "that has read the family's email. Answer from what you have. If a family member "
+                    "that has read the family's email, or while a file or photo is still in the chat. Answer from what you have. If a family member "
                     "wants this looked up, tell them to ask for it as its own message."
                 )
                 result["is_error"] = True

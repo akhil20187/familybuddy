@@ -12,6 +12,7 @@ import time
 
 from dotenv import load_dotenv
 
+import attachments
 import chatlog
 import compaction
 from agent import reply
@@ -19,7 +20,7 @@ from model import ask_model
 from reminders import send_due_reminders, send_summary_if_due
 from review import check_in_if_due
 from routines import run_due
-from telegram import TelegramError, allowed_ids, get_me, get_updates, send_message
+from telegram import TelegramError, allowed_ids, download, get_me, get_updates, send_message
 
 # One conversation per chat, kept in memory while the program runs.
 # After a restart this is empty, and each chat is refilled from the chat log
@@ -27,28 +28,77 @@ from telegram import TelegramError, allowed_ids, get_me, get_updates, send_messa
 conversations = {}
 
 
-def addressed_to_bot(message, bot_username):
+def addressed_to_bot(message, bot_username, text):
     """In a group: was this message meant for the bot?
 
     Yes if it mentions the bot by @name, or is a reply to something the bot said.
     """
     if not bot_username:
         return False
-    if "@" + bot_username.lower() in message["text"].lower():
+    if "@" + bot_username.lower() in text.lower():
         return True
     replied_to = message.get("reply_to_message", {}).get("from", {}).get("username", "")
     return replied_to.lower() == bot_username.lower()
 
 
+# Things a person can send that the bot cannot read. They get a plain answer, not silence.
+CANNOT_READ_KINDS = ("document", "voice", "audio", "video", "video_note")
+
+
+def what_was_sent(message):
+    """Sort an incoming message: 'words', 'photo', 'pdf', 'cannot read', or None for the rest.
+
+    None covers stickers, people joining a group and the like, which get silence.
+    """
+    if "text" in message:
+        return "words"
+    if message.get("photo"):
+        return "photo"
+    file = message.get("document")
+    if file:
+        if file.get("mime_type") in attachments.PICTURE_KINDS:
+            return "photo"
+        if file.get("mime_type") == "application/pdf" or str(file.get("file_name", "")).lower().endswith(".pdf"):
+            return "pdf"
+    if any(kind in message for kind in CANNOT_READ_KINDS):
+        return "cannot read"
+    return None
+
+
+def read_what_was_sent(message, kind):
+    """Fetch a photo or a PDF and get it ready for the model.
+
+    Gives back (the piece for the model, a short note for the chat record).
+    Raises attachments.Unreadable, with words for the family, if it cannot be read.
+    """
+    file = message.get("document") or message["photo"][-1]   # Telegram lists a photo's copies smallest first
+    if file.get("file_size", 0) > attachments.MAX_FILE_BYTES:
+        raise attachments.Unreadable(attachments.TOO_BIG)
+    try:
+        data = download(file["file_id"], attachments.MAX_FILE_BYTES)
+    except TelegramError as problem:
+        print("Could not fetch what was sent:", problem)
+        raise attachments.Unreadable("I could not fetch that from Telegram. Please send it again.") from None
+    if kind == "photo":
+        picture_kind = file.get("mime_type") if "document" in message else "image/jpeg"
+        return attachments.photo_piece(data, picture_kind), "(sent a photo)"
+    words, pages_read, pages_in_all = attachments.pdf_words(data)
+    name = attachments.tidy_name(file.get("file_name"))
+    return (attachments.file_piece(name, words, pages_read, pages_in_all),
+            "(sent a file: " + name + ", " + str(pages_in_all) + " page(s))")
+
+
 def handle_message(message, ask=ask_model, bot_username=None):
     """Decide what to say back to one incoming message. None means stay silent."""
-    if "text" not in message:
-        return None  # photos, stickers and voice notes come in a later slice
+    kind = what_was_sent(message)
+    if kind is None:
+        return None  # stickers and the like
 
     sender = message["from"]
     chat = message["chat"]
     name = sender.get("first_name", "Someone")
-    text = message["text"]
+    # With a photo or a file, the words typed under it arrive as its 'caption'.
+    text = message.get("text") or message.get("caption") or ""
 
     # Only answer people on the allowed list. Strangers get silence,
     # and the model is never called for them, so they cost nothing.
@@ -60,7 +110,7 @@ def handle_message(message, ask=ask_model, bot_username=None):
     # In a group, stay quiet unless spoken to. Otherwise every bit of family
     # chatter would be sent to the model.
     if chat["type"] != "private":
-        if not addressed_to_bot(message, bot_username):
+        if not addressed_to_bot(message, bot_username, text):
             return None
         # Take the @name out, so the model just sees the request.
         text = re.sub("@" + re.escape(bot_username), "", text, flags=re.IGNORECASE).strip()
@@ -69,14 +119,29 @@ def handle_message(message, ask=ask_model, bot_username=None):
     if text.strip().startswith("/start"):
         return "Hi " + name + "! I keep the family's lists. Tell me what to remember, or ask what's on a list."
 
+    if kind == "cannot read":
+        return attachments.CANNOT_READ
+
+    # A photo or a PDF is fetched only now, after the checks above, so a stranger's file is never touched.
+    piece, note = None, ""
+    if kind in ("photo", "pdf"):
+        try:
+            piece, note = read_what_was_sent(message, kind)
+        except attachments.Unreadable as problem:
+            return str(problem)
+
     # Add the message to this chat's conversation, with the speaker's name,
     # then run the agent loop exactly as the terminal chat does.
     if chat["id"] not in conversations:
         # First message from this chat since the program started: pick up where it left off.
         conversations[chat["id"]] = chatlog.history(chat["id"])
     messages = conversations[chat["id"]]
-    said = name + ": " + text
-    messages.append({"role": "user", "content": said})
+    # The chat record keeps the words and a short note, never the file itself.
+    said = (name + ": " + text + " " + note).strip()
+    if piece:
+        messages.append({"role": "user", "content": [{"type": "text", "text": said}, piece]})
+    else:
+        messages.append({"role": "user", "content": said})
     stats = {}
     started = time.time()
     answer = reply(messages, ask=ask, context={"chat_id": chat["id"], "sender": name}, stats=stats)
@@ -96,6 +161,10 @@ def tidy_up(chat_id, messages, sent, ask):
     recent lines, words only. Tool calls and the model's working-out are dropped.
     """
     if not compaction.is_due(chat_id, sent):
+        return
+    if any(attachments.carries_attachment(message) for message in messages):
+        # The rebuilt chat is words only, so a file would be lost before its follow-ups
+        # are over. Wait: it leaves by itself within a few messages.
         return
     try:
         if compaction.compact(chat_id, ask):

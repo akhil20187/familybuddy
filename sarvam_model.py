@@ -134,8 +134,17 @@ def messages_for_sarvam(messages, can_search=False):
                     "url": "data:" + part(picture, "source")["media_type"] + ";base64," + part(picture, "source")["data"]}}
                 for picture in pictures
             ]})
-        if words:
-            rewritten.append({"role": role, "content": words})
+        # A photo or a file the family sent sits beside their words, not inside a tool result.
+        own_words = "\n\n".join(part(piece, "text", "") for piece in content if part(piece, "type") == "text")
+        own_pictures = [piece for piece in content if part(piece, "type") == "image"]
+        if own_pictures:
+            rewritten.append({"role": role, "content": [{"type": "text", "text": own_words}] + [
+                {"type": "image_url", "image_url": {
+                    "url": "data:" + part(picture, "source")["media_type"] + ";base64," + part(picture, "source")["data"]}}
+                for picture in own_pictures
+            ]})
+        elif own_words:
+            rewritten.append({"role": role, "content": own_words})
     return rewritten
 
 

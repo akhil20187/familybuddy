@@ -1,6 +1,6 @@
 """The one place in this project that talks to Telegram.
 
-It can fetch new messages, send a message and send a picture.
+It can fetch new messages, fetch a file someone sent, send a message and send a picture.
 A WhatsApp version later would be a second file like this one.
 """
 
@@ -69,6 +69,34 @@ def send_message(chat_id, text):
     # owner without anyone clicking it.
     call("sendMessage", requests.post, timeout=20,
          json={"chat_id": chat_id, "text": text, "link_preview_options": {"is_disabled": True}})
+
+
+def download(file_id, most_bytes):
+    """Fetch a file someone sent to the bot. Gives back its bytes.
+
+    Two steps: ask Telegram where the file is, then fetch it from there. Anything
+    bigger than `most_bytes` is refused, and no more than that is ever read.
+    """
+    answer = call("getFile", requests.get, params={"file_id": file_id}, timeout=20)
+    if not answer.get("ok"):
+        raise TelegramError("Telegram would not hand over the file (" + str(answer.get("description"))[:100] + ")")
+    where = answer["result"]
+    if where.get("file_size", 0) > most_bytes:
+        raise TelegramError("the file is bigger than allowed")
+    # This address also contains the secret token, so the same care is taken as in call().
+    address = api_address().replace("/bot", "/file/bot", 1) + "/" + where["file_path"]
+    try:
+        fetched = requests.get(address, timeout=60, stream=True)
+        if fetched.status_code != 200:
+            raise TelegramError("Telegram would not hand over the file (" + str(fetched.status_code) + ")")
+        data = b""
+        for chunk in fetched.iter_content(65536):
+            data += chunk
+            if len(data) > most_bytes:
+                raise TelegramError("the file is bigger than allowed")
+    except requests.RequestException as problem:
+        raise TelegramError("could not fetch the file (" + type(problem).__name__ + ")") from None
+    return data
 
 
 def send_photo(chat_id, path, caption=None):
