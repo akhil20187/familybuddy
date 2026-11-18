@@ -22,6 +22,10 @@ PLAN_PUSHES = 2
 # On the third time it is told so. On the fifth the turn is ended.
 SAME_STEP_WARNING = 3
 SAME_STEP_LIMIT = 5
+# In the browser, only steps that just look at the page count as repeats. A step that acts
+# (click, type, press, drag, scroll) changes the page even when the words that come back are
+# the same: choosing the arrow tool five times to draw five arrows is not going in circles.
+ONLY_LOOKS = {"read", "look", "find", "see"}
 # The kinds of reply pieces that mean the model used web search.
 WEB_BLOCKS = {"server_tool_use", "web_search_tool_result"}
 
@@ -227,6 +231,8 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                 result["is_error"] = True
             # The same step with the same answer, again? Asking once more cannot help.
             same = json.dumps([block.name, block.input, result["content"]], sort_keys=True, default=str)
+            if block.name == "browser" and isinstance(block.input, dict) and block.input.get("action") not in ONLY_LOOKS:
+                same = same + str(len(times_seen))  # never counted as a repeat
             times_seen[same] = times_seen.get(same, 0) + 1
             if times_seen[same] >= SAME_STEP_LIMIT:
                 if held:

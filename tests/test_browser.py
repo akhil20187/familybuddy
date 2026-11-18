@@ -5,6 +5,8 @@ pretend one, so no browser window opens. They check what we are responsible for:
 commands we are willing to pass on, and what we hand back to the model.
 """
 
+import json
+
 import pytest
 
 import browser
@@ -30,6 +32,12 @@ def sent(monkeypatch):
         # Lists to hand back before the usual one, for a page that is still loading.
         early_lists = []
         box_type = "text"
+        # The window's width and height, what has the typing cursor (kind of thing, type,
+        # hint), and what a drag's two points lie on: "button", "frame" or "open".
+        window = [1200, 600]
+        focus = ["DIV", "", ""]
+        under_the_points = "open"
+        asked_about_points = []
         box_hint = ""
         picture = b"pretend picture bytes"
         # The words in each part of the pretend page. 'body' is the whole page.
@@ -47,6 +55,15 @@ def sent(monkeypatch):
             if commands.wait_fails:
                 raise ValueError("the page never finished loading")
             return "✓ Done"
+        if arguments[0] == "eval":
+            # Our own fixed questions to the page: how big the window is, what has the
+            # typing cursor, and what lies under two points.
+            if "innerWidth" in arguments[1]:
+                return json.dumps(json.dumps(commands.window))
+            if "activeElement" in arguments[1]:
+                return json.dumps(json.dumps(commands.focus))
+            commands.asked_about_points.append(arguments[1])
+            return json.dumps(json.dumps(commands.under_the_points))
         if arguments[:2] == ["get", "attr"]:
             # Our tool asks what kind of box a tag is before typing into it.
             return {"type": commands.box_type, "autocomplete": commands.box_hint}[arguments[3]]
@@ -895,3 +912,78 @@ def test_find_tells_nothing_about_a_page_that_is_not_public(sent):
     sent.address = "http://127.0.0.1:8765/"
     with pytest.raises(ValueError):
         browser.use({"action": "find", "words": "bill"})
+
+
+def test_type_sends_real_keystrokes_to_whatever_has_the_cursor(sent):
+    # Tried by hand on a drawing site: its text box ignored 'fill', and a box drawn on the
+    # canvas has no tag at all. Real keystrokes reach both.
+    browser.use({"action": "type", "text": "Crack eggs"})
+    assert ["keyboard", "type", "Crack eggs"] in sent
+
+
+def test_type_is_refused_when_the_cursor_is_in_a_password_or_card_box(sent):
+    for focus in [["INPUT", "password", ""], ["INPUT", "text", "current-password"],
+                  ["INPUT", "text", "one-time-code"], ["INPUT", "text", "cc-number"]]:
+        sent.focus = focus
+        with pytest.raises(ValueError, match="password|card"):
+            browser.use({"action": "type", "text": "mango-pickle-42"})
+    assert not any(command[0] == "keyboard" for command in sent)
+
+
+def test_type_is_refused_when_the_cursor_is_inside_a_frame_we_cannot_see_into(sent):
+    sent.focus = ["IFRAME", "", ""]
+    with pytest.raises(ValueError, match="frame"):
+        browser.use({"action": "type", "text": "hello"})
+
+
+def test_type_refuses_text_the_browser_program_would_take_as_an_option(sent):
+    with pytest.raises(ValueError, match="two dashes"):
+        browser.use({"action": "type", "text": "--json"})
+
+
+def test_drag_turns_points_out_of_1000_into_places_in_the_window(sent):
+    # The window is 1200 wide and 600 high. 250 of 1000 across is 300; 500 of 1000 down is 300.
+    browser.use({"action": "drag", "x1": 250, "y1": 500, "x2": 750, "y2": 1000})
+    mouse = [command for command in sent if command[0] == "mouse"]
+    assert mouse[0] == ["mouse", "move", "300", "300"]
+    assert mouse[1] == ["mouse", "down"]
+    assert mouse[2][:4] == ["mouse", "move", "900", "600"]
+    assert mouse[3] == ["mouse", "up"]
+
+
+def test_drag_needs_four_points_inside_the_page(sent):
+    for bad in [{"x1": 10, "y1": 10, "x2": 500}, {"x1": -5, "y1": 10, "x2": 500, "y2": 500},
+                {"x1": 10, "y1": 10, "x2": 1500, "y2": 500}, {"x1": "left", "y1": 10, "x2": 500, "y2": 500}]:
+        with pytest.raises(ValueError, match="0 to 1000"):
+            browser.use(dict(bad, action="drag"))
+    assert not any(command[0] == "mouse" for command in sent)
+
+
+def test_a_drag_that_barely_moves_is_refused_because_it_is_a_click_in_disguise(sent):
+    # Pressing and letting go on one spot is a click on whatever is there, with none of
+    # the checks a click by tag gets (such as never pressing a button that agrees).
+    with pytest.raises(ValueError, match="click"):
+        browser.use({"action": "drag", "x1": 500, "y1": 500, "x2": 505, "y2": 503})
+    assert not any(command[0] == "mouse" for command in sent)
+
+
+def test_a_drag_that_starts_and_ends_on_one_button_is_refused(sent):
+    sent.under_the_points = "button"
+    with pytest.raises(ValueError, match="click"):
+        browser.use({"action": "drag", "x1": 100, "y1": 100, "x2": 300, "y2": 100})
+    assert not any(command[0] == "mouse" for command in sent)
+
+
+def test_a_drag_over_a_frame_we_cannot_see_into_is_refused(sent):
+    sent.under_the_points = "frame"
+    with pytest.raises(ValueError, match="frame"):
+        browser.use({"action": "drag", "x1": 100, "y1": 100, "x2": 300, "y2": 300})
+    assert not any(command[0] == "mouse" for command in sent)
+
+
+def test_type_and_drag_tell_nothing_about_a_page_that_is_not_public(sent):
+    sent.address = "http://127.0.0.1:8765/"
+    for step in [{"action": "type", "text": "hello"}, {"action": "drag", "x1": 100, "y1": 100, "x2": 300, "y2": 300}]:
+        with pytest.raises(ValueError):
+            browser.use(step)
+    assert not any(command[0] in ("mouse", "keyboard") for command in sent)

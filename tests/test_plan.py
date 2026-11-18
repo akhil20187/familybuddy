@@ -147,3 +147,16 @@ def test_an_answer_already_written_is_not_lost_when_the_model_then_gets_stuck(st
         *[tool_calls(READ)] * 10)
     assert answer.startswith("It costs 100.")
     assert "I did not finish" in answer and "read the product page" in answer
+
+
+def test_typing_pressing_and_dragging_may_repeat_without_being_called_stuck(steps_run):
+    # Tried with Gemma on a drawing site: it typed five lines with Enter between them, and
+    # the fifth Enter ended the turn as "stuck". Those steps change the page even when the
+    # words that come back are the same, so repeating them is not going round in circles.
+    enter = ("browser", {"action": "press", "key": "Enter"})
+    box = ("browser", {"action": "drag", "x1": 100, "y1": 100, "x2": 300, "y2": 300})
+    tool = ("browser", {"action": "click", "ref": "e28"})  # choosing the arrow tool before each arrow
+    answer, messages = ask(
+        tool_calls(PLAN), tool_calls(OPEN), tool_calls(*[enter] * 6, *[box] * 6, *[tool] * 6),
+        tool_calls(done(1), ("plan", {"action": "could_not", "step": 2, "reason": "no product page"})), text("Drawn."))
+    assert answer == "Drawn."

@@ -39,6 +39,7 @@ The browser window is shown on this laptop while the bot works, unless BROWSER_H
 
 import base64
 import ipaddress
+import json
 import os
 import re
 import socket
@@ -76,7 +77,10 @@ MAX_PICTURE_BYTES = 1500000
 
 TAG_SHAPE = re.compile(r"@?(e\d{1,4})")
 KEYS = {"Enter", "Tab", "Escape", "ArrowDown", "ArrowUp", "PageDown", "PageUp"}
-ACTIONS = {"open", "look", "read", "find", "click", "fill", "press", "back", "close", "screenshot", "see", "scroll"}
+ACTIONS = {"open", "look", "read", "find", "click", "fill", "press", "back", "close", "screenshot", "see", "scroll",
+           "type", "drag"}
+# A drag shorter than this, out of 1000 across the page, is a click in disguise.
+SHORTEST_DRAG = 20
 
 TOOL = {
     "name": "browser",
@@ -99,7 +103,13 @@ TOOL = {
         "it belongs to, plus the list in words. Use 'see' when the list alone confuses you: "
         "something seems to be covering the page, a button has no name, or you need to know how "
         "the page is laid out. Trust the written list over the picture for exact numbers. "
-        "'scroll' moves the page up or down by about one screen. If a cookie box or pop-up "
+        "'scroll' moves the page up or down by about one screen. "
+        "'type' types 'text' with real keystrokes into whatever has the typing cursor: use it "
+        "when 'fill' does not change a box, or to write into a shape you just drew. 'drag' "
+        "presses the mouse at x1,y1, moves to x2,y2 and lets go, which is how a shape or line is "
+        "drawn on a drawing site once its tool is chosen. Each number is out of 1000 across or "
+        "down what is on screen. A drag is not a click: to press something, use 'click'. After "
+        "drawing, use 'see' to check what is really there before you say it is done. If a cookie box or pop-up "
         "covers the page, close it first: press the option that declines or rejects, never one "
         "that agrees or accepts. 'screenshot' sends a "
         "picture of the page to the person's chat. You do not see the picture yourself, so use "
@@ -118,9 +128,13 @@ TOOL = {
             "action": {"type": "string", "enum": sorted(ACTIONS), "description": "The step to take."},
             "url": {"type": "string", "description": "For 'open': the full web address, starting with http."},
             "ref": {"type": "string", "description": "For 'click' and 'fill': the tag from the list, such as e3."},
-            "text": {"type": "string", "description": "For 'fill': the words to type into the box."},
+            "text": {"type": "string", "description": "For 'fill' and 'type': the words to type."},
             "key": {"type": "string", "description": "For 'press': one of " + ", ".join(sorted(KEYS)) + "."},
             "direction": {"type": "string", "enum": ["down", "up"], "description": "For 'scroll': which way."},
+            "x1": {"type": "number", "description": "For 'drag': where to press, across, 0 to 1000."},
+            "y1": {"type": "number", "description": "For 'drag': where to press, down, 0 to 1000."},
+            "x2": {"type": "number", "description": "For 'drag': where to let go, across, 0 to 1000."},
+            "y2": {"type": "number", "description": "For 'drag': where to let go, down, 0 to 1000."},
             "words": {"type": "string", "description": "For 'find': one or two words from the name of the thing you want."},
             "part": {"type": "integer", "description": "For 'read': which part of a long page. Leave out for part 1."},
         },
@@ -333,13 +347,109 @@ def check_not_secret(ref):
     """Refuse to type into a password box or a card box."""
     if ALLOW_SECRETS:
         return
-    kind = run_command(["get", "attr", ref, "type"]).strip().lower()
-    hint = run_command(["get", "attr", ref, "autocomplete"]).strip().lower()
+    refuse_a_secret_box(run_command(["get", "attr", ref, "type"]), run_command(["get", "attr", ref, "autocomplete"]))
+
+
+def refuse_a_secret_box(kind, hint):
+    kind, hint = str(kind).strip().lower(), str(hint).strip().lower()
     if kind == "password" or "password" in hint or hint == "one-time-code":
         raise ValueError("that is a password box. Signing in is not possible yet, so tell the "
                          "person the site needs a sign-in.")
     if hint.startswith("cc-"):
         raise ValueError("that is a card details box, and card details can never be typed with this tool.")
+
+
+def ask_the_page(script):
+    """Run one of our own fixed questions on the page and give back its answer.
+
+    Only scripts written in this file are ever run. The model cannot send one.
+    """
+    answer = run_command(["eval", script]).strip()
+    for _ in range(2):  # The program prints the answer wrapped in quotes, sometimes twice.
+        if isinstance(answer, str):
+            try:
+                answer = json.loads(answer)
+            except ValueError:
+                break
+    return answer
+
+
+# Which thing on the page has the typing cursor: its kind, and for a box its type and hint.
+CURSOR = ("(function(){var e=document.activeElement||document.body;"
+          "return JSON.stringify([e.tagName,e.type||'',e.autocomplete||''])})()")
+WINDOW = "JSON.stringify([innerWidth, innerHeight])"
+PRESSABLE = "a,button,input,select,textarea,label,summary,[role=button],[role=link],[role=menuitem],[role=checkbox],[role=tab]"
+
+
+def type_keys(words):
+    """Type with real keystrokes into whatever has the typing cursor.
+
+    Tried by hand on a drawing site: 'fill' did not change its text box, and a box drawn
+    on a canvas has no tag to fill at all. Real keystrokes reach both.
+    """
+    words = str(words or "")
+    if not words:
+        raise ValueError("give 'text': the words to type.")
+    if words.startswith("--"):
+        raise ValueError("text that starts with two dashes cannot be typed with this tool.")
+    ensure_public()
+    cursor = ask_the_page(CURSOR)
+    kind, box_type, hint = (list(cursor) + ["", "", ""])[:3] if isinstance(cursor, list) else ("", "", "")
+    if str(kind).upper() in ("IFRAME", "FRAME"):
+        # A frame is a page inside the page. We cannot tell what kind of box the cursor is in.
+        raise ValueError("the typing cursor is inside a frame this tool cannot see into, so nothing "
+                         "was typed. Use 'fill' with a tag instead.")
+    if not ALLOW_SECRETS:
+        refuse_a_secret_box(box_type, hint)
+    return with_the_list(run_command(["keyboard", "type", words]))
+
+
+def point(tool_input, name):
+    number = tool_input.get(name)
+    if isinstance(number, bool) or not isinstance(number, (int, float)) or not 0 <= number <= 1000:
+        raise ValueError("a drag needs x1, y1, x2 and y2, each a number from 0 to 1000. Across: 0 is the "
+                         "left edge of the picture and 1000 the right. Down: 0 is the top and 1000 the bottom.")
+    return number
+
+
+def drag(tool_input):
+    """Press the mouse at one point, move to another, and let go. This is how a shape is drawn.
+
+    Points are out of 1000 across and down what is on screen, so they do not depend on how
+    big the picture was when the model looked at it.
+    """
+    x1, y1, x2, y2 = (point(tool_input, name) for name in ("x1", "y1", "x2", "y2"))
+    if abs(x2 - x1) < SHORTEST_DRAG and abs(y2 - y1) < SHORTEST_DRAG:
+        # Pressing and letting go on one spot is a click on whatever is there, with none of
+        # the checks a click by tag gets.
+        raise ValueError("that drag hardly moves, which makes it a click. To press something, use "
+                         "'click' with its tag.")
+    ensure_public()
+    size = ask_the_page(WINDOW)
+    if not (isinstance(size, list) and len(size) == 2):
+        raise ValueError("could not tell how big the page is, so nothing was dragged.")
+    across, down = size
+    start = (round(x1 * across / 1000), round(y1 * down / 1000))
+    end = (round(x2 * across / 1000), round(y2 * down / 1000))
+    under = ask_the_page(
+        "(function(){function at(x,y){return document.elementFromPoint(x,y)}"
+        "var a=at(%d,%d),b=at(%d,%d);"
+        "function frame(e){return !!e&&(e.tagName==='IFRAME'||e.tagName==='FRAME')}"
+        "if(frame(a)||frame(b))return JSON.stringify('frame');"
+        "var p=a&&a.closest('%s'),q=b&&b.closest('%s');"
+        "return JSON.stringify(p&&p===q?'button':'open')})()" % (start + end + (PRESSABLE, PRESSABLE)))
+    if under == "frame":
+        raise ValueError("that drag is over a frame this tool cannot see into, so nothing was dragged.")
+    if under == "button":
+        raise ValueError("that drag starts and ends on the same button or link, which makes it a click. "
+                         "To press something, use 'click' with its tag.")
+    run_command(["mouse", "move", str(start[0]), str(start[1])])
+    run_command(["mouse", "down"])
+    try:
+        run_command(["mouse", "move", str(end[0]), str(end[1]), "--steps", "8"])
+    finally:
+        run_command(["mouse", "up"])
+    return with_the_list("✓ Dragged. The list below does not show drawings: use 'see' to check the result.")
 
 
 def words_of_the_page():
@@ -399,6 +509,8 @@ def see():
         raise ValueError("the picture of this page is too big to look at. Use 'look' and 'read' instead.")
     legend = "\n".join(line.strip() for line in said.splitlines() if line.strip().startswith("["))
     words = ("A picture of what is on screen now. Each red number is a tag: number 5 is tag e5. "
+             "For 'drag', a place in this picture is given out of 1000: across, 0 is the left edge and "
+             "1000 the right; down, 0 is the top and 1000 the bottom. "
              "What each number is on:\n" + (legend or "(nothing that can be pressed is on screen)"))
     return [
         {"type": "text", "text": shorten(words)},
@@ -489,6 +601,10 @@ def use(tool_input):
         return read(tool_input.get("part", 1))
     if action == "find":
         return find(tool_input.get("words"))
+    if action == "type":
+        return type_keys(tool_input.get("text"))
+    if action == "drag":
+        return drag(tool_input)
     if action == "screenshot":
         # Sending needs to know which chat asked, which this file does not. See tools.py.
         raise ValueError("a screenshot can only be sent from inside a chat.")
