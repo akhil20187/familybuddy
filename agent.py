@@ -6,13 +6,18 @@ Run it with:  .venv/bin/python agent.py
 import json
 
 from model import ask_model, briefing, prompt_size
+from plan import Plan
 from tools import NOTE_TOOLS, OUTSIDE_TEXT_TOOLS, TOOLS, run_tool
 
 # A safety limit, so a confused model can never go round forever.
 MAX_ROUNDS = 10
 # A real website can need more steps than that. A message in which the browser is used
 # may take this many round trips in all, counted from its start.
-BROWSING_ROUNDS = 25
+BROWSING_ROUNDS = 35
+# Before it browses, the model must write a plan (see plan.py). A reply that comes while a
+# step of the plan is still open is held back, and the model is told which steps are open.
+# After this many pushes the reply goes out anyway, with a line saying what was not finished.
+PLAN_PUSHES = 2
 # A model can get caught taking the same step and getting the same answer, over and over.
 # On the third time it is told so. On the fifth the turn is ended.
 SAME_STEP_WARNING = 3
@@ -100,6 +105,22 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
     # How many times each exact step has given each exact answer during this turn.
     times_seen = {}
 
+    # The plan for this message, how many browser steps have worked so far,
+    # and how many times a too-early reply has been held back.
+    plan = Plan()
+    work = 0
+    pushes = 0
+    # The last reply that was held back. If the model then gets stuck, this is sent,
+    # so an answer it had already written is never lost.
+    held = None
+
+    def with_what_is_left(answer):
+        still_open = plan.open_steps()
+        if not still_open:
+            return answer
+        unfinished = "; ".join(step.split(": ", 1)[1] for step in still_open)
+        return (answer + "\n\nI did not finish: " + unfinished + ".").strip()
+
     for round_number in range(BROWSING_ROUNDS):
         if round_number >= MAX_ROUNDS and not browsed:
             break
@@ -124,7 +145,23 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
 
         # No tool requested means this is the final reply.
         if response.stop_reason != "tool_use":
-            return "".join(block.text for block in response.content if block.type == "text").strip()
+            answer = "".join(block.text for block in response.content if block.type == "text").strip()
+            still_open = plan.open_steps()
+            if not still_open:
+                return answer
+            if pushes < PLAN_PUSHES:
+                # Not the final reply after all: the plan says there is more to do.
+                pushes += 1
+                held = answer
+                plan.held_back = True
+                messages.append({"role": "user", "content": (
+                    "(A note from the program, not from the person. Your reply was not sent, because "
+                    "these steps of your plan are still open:\n" + "\n".join(still_open) + "\n"
+                    "Do each one with the browser and mark it done, or mark it could_not with the "
+                    "reason. Then write your reply again.)")})
+                continue
+            # The model would not finish. Send what it has, and say so in words it cannot leave out.
+            return with_what_is_left(answer)
 
         # Run every tool the model asked for and collect the results.
         results = []
@@ -134,6 +171,9 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
         # (Claude's own web search is different: it searches and reads inside one reply, so
         # that case set the lock above, before this batch.)
         read_outside_text = False
+        # Browser steps that had worked before the model wrote this batch. A step of the plan
+        # marked done in the same batch as its browsing was marked before the page was seen.
+        work_before = work
         for block in response.content:
             if block.type != "tool_use":
                 continue
@@ -155,6 +195,22 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                 result["is_error"] = True
                 results.append(result)
                 continue
+            if block.name == "plan":
+                # The plan lives in this loop, not in the tools file, because the loop enforces it.
+                try:
+                    result["content"] = plan.use(block.input, work_before)
+                except ValueError as problem:
+                    result["content"] = "Error: " + str(problem)
+                    result["is_error"] = True
+                results.append(result)
+                continue
+            if block.name == "browser" and "plan" in offered and not plan.made:
+                result["content"] = (
+                    "Error: make a plan first. Use the plan tool with action 'make': the goal, the "
+                    "steps, and what your reply must contain. Then take this browser step again.")
+                result["is_error"] = True
+                results.append(result)
+                continue
             if block.name == "browser":
                 browsed = True
             if block.name in OUTSIDE_TEXT_TOOLS:
@@ -163,6 +219,8 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                 read_outside_text = True
             try:
                 result["content"] = run_tool(block.name, block.input, context)
+                if block.name == "browser":
+                    work += 1
             except Exception as problem:
                 # Tell the model the tool failed, so it can explain or try again.
                 result["content"] = "Error: " + str(problem)
@@ -171,6 +229,8 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
             same = json.dumps([block.name, block.input, result["content"]], sort_keys=True, default=str)
             times_seen[same] = times_seen.get(same, 0) + 1
             if times_seen[same] >= SAME_STEP_LIMIT:
+                if held:
+                    return with_what_is_left(held)
                 return ("I got stuck: I kept taking the same step and getting the same answer. "
                         "Try asking in a different way.")
             if times_seen[same] >= SAME_STEP_WARNING:
@@ -203,6 +263,8 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
         # Send all the results back in one message, then go round again.
         messages.append({"role": "user", "content": results})
 
+    if held:
+        return with_what_is_left(held)
     return "I got stuck. Try saying that a different way."
 
 

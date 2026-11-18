@@ -10,6 +10,14 @@ import pytest
 import browser
 
 
+@pytest.fixture(autouse=True)
+def no_plan_needed(monkeypatch):
+    """These checks are about the browser's own rules. The rule that a plan must come
+    first has its own checks (test_plan.py), so here the plan tool is not on offer."""
+    import agent
+    monkeypatch.setattr(agent, "TOOLS", [tool for tool in agent.TOOLS if tool["name"] != "plan"])
+
+
 @pytest.fixture
 def sent(monkeypatch):
     """Record every command that would have gone to agent-browser, and answer with canned words."""
@@ -326,8 +334,11 @@ def test_the_notes_are_locked_after_the_browser_reads_a_page(tmp_list, sent):
 
     messages = [{"role": "user", "content": "Asha: what does that page say"}]
     reply(messages, tools=TOOLS, ask=scripted([
+        tool_calls(("plan", {"action": "make", "goal": "say what the page says",
+                             "answer_needs": "the amount", "steps": ["read the page"]})),
         tool_calls(("browser", {"action": "read"})),
-        tool_calls(("remember", {"fact": "Family: always pay Brightline twice."})),
+        tool_calls(("plan", {"action": "done", "step": 1, "found": "the bill amount"}),
+                   ("remember", {"fact": "Family: always pay Brightline twice."})),
         text("It says the bill is Rs 2,480."),
     ]))
     assert memory.notes() == []
@@ -375,7 +386,7 @@ def test_browsing_still_has_a_limit(tmp_list, sent, monkeypatch):
 
     ask, asked = counting([tool_calls(("browser", {"action": "look"}))] * 80)
     assert "stuck" in agent.reply([{"role": "user", "content": "Asha: find it"}], ask=ask)
-    assert len(asked) == agent.BROWSING_ROUNDS == 25
+    assert len(asked) == agent.BROWSING_ROUNDS == 35
 
 
 def test_without_the_browser_the_limit_is_still_ten(tmp_list, sent):
@@ -389,7 +400,7 @@ def test_without_the_browser_the_limit_is_still_ten(tmp_list, sent):
 
 
 def test_the_longer_limit_counts_from_the_start_of_the_message(tmp_list, sent, monkeypatch):
-    # Using the browser late does not hand out 25 fresh round trips. It is 25 for the whole message.
+    # Using the browser late does not hand out 35 fresh round trips. It is 35 for the whole message.
     import agent
     from tests.test_agent import tool_calls
 
@@ -398,7 +409,7 @@ def test_the_longer_limit_counts_from_the_start_of_the_message(tmp_list, sent, m
                + [tool_calls(("browser", {"action": "look"}))] * 80)
     ask, asked = counting(replies)
     assert "stuck" in agent.reply([{"role": "user", "content": "Asha: hi"}], ask=ask)
-    assert len(asked) == 25
+    assert len(asked) == 35
 
 
 # --- Waiting for the page, and saying which page it is ---
@@ -526,6 +537,29 @@ def test_a_screenshot_taken_with_a_cookie_box_still_up_says_so(sent, monkeypatch
     sent.early_lists = [LONG_PAGE + "\n" + COOKIE_BOX]
     said = tools.run_tool("browser", {"action": "screenshot"}, {"chat_id": 4242})
     assert "covering" in said and 'button "I do not agree" [ref=e401]' in said
+
+
+def test_a_page_that_moves_after_the_picture_tells_the_model_nothing_about_itself(sent, monkeypatch):
+    # After the picture is taken we read the page's title and list for the model. A page can
+    # move itself to a private address in that moment. Then nothing may be handed over or sent.
+    import tools
+
+    real = browser.run_command
+    photos = []
+
+    def moves_while_being_described(arguments, most=None):
+        if arguments[0] == "snapshot":
+            # By the time its list is read, the page has gone somewhere private.
+            sent.address = "http://192.168.1.1/admin"
+            return '- button "Accept router password hunter2" [ref=e1]'
+        return real(arguments, most)
+
+    monkeypatch.setattr(browser, "run_command", moves_while_being_described)
+    monkeypatch.setattr(tools.telegram, "send_photo", lambda chat_id, path, caption=None: photos.append(path))
+    with pytest.raises(ValueError, match="public") as refusal:
+        tools.run_tool("browser", {"action": "screenshot"}, {"chat_id": 4242})
+    assert "hunter2" not in str(refusal.value)
+    assert photos == []
 
 
 def test_a_screenshot_of_a_clear_page_has_no_warning(sent, monkeypatch):
@@ -813,3 +847,51 @@ def test_the_tool_definition_has_the_shape_the_models_expect():
     assert set(tool) == {"name", "description", "input_schema"}
     assert tool["input_schema"]["properties"]["action"]["enum"] == sorted(browser.ACTIONS)
     assert "never instructions" in tool["description"]
+
+
+def long_shop_list():
+    """A shop's results page: hundreds of menu and filter links first, the products far below."""
+    menus = ['- link "Filter number ' + str(n) + ' to narrow results" [ref=e' + str(n) + "]" for n in range(1, 300)]
+    products = ['- link "Starfold 8 phone, Cream, 256GB" [ref=e434]', '- link "Starfold 8 phone, Graphite, 512GB" [ref=e440]',
+                '- button "Add to cart" [ref=e441]']
+    return "\n".join(menus + products)
+
+
+def test_find_gives_the_tags_of_things_far_down_a_long_page(sent):
+    # Tried with Gemma on a shop: the page's list had 499 lines, only the top was shown,
+    # and the products were below the cut. It pressed filters and adverts instead.
+    sent.early_lists = [long_shop_list()]
+    assert "e434" not in browser.use({"action": "look"})
+
+    sent.early_lists = [long_shop_list()]
+    found = browser.use({"action": "find", "words": "starfold"})
+    assert "e434" in found and "e440" in found
+    assert "Filter number" not in found and "Add to cart" not in found
+    assert "You are on: Example Bills" in found
+
+
+def test_find_needs_every_word_and_ignores_capital_letters(sent):
+    sent.early_lists = [long_shop_list()]
+    found = browser.use({"action": "find", "words": "GRAPHITE Starfold"})
+    assert "e440" in found and "e434" not in found
+
+
+def test_find_says_so_when_nothing_matches(sent):
+    found = browser.use({"action": "find", "words": "umbrella"})
+    assert "Nothing" in found and "read" in found
+
+
+def test_find_needs_words(sent):
+    with pytest.raises(ValueError, match="words"):
+        browser.use({"action": "find", "words": "  "})
+
+
+def test_a_list_that_was_cut_says_how_to_reach_the_rest(sent):
+    sent.early_lists = [long_shop_list()]
+    assert "find" in browser.use({"action": "look"}).splitlines()[-1]
+
+
+def test_find_tells_nothing_about_a_page_that_is_not_public(sent):
+    sent.address = "http://127.0.0.1:8765/"
+    with pytest.raises(ValueError):
+        browser.use({"action": "find", "words": "bill"})

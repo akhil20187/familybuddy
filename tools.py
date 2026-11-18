@@ -8,6 +8,7 @@ import os
 import tempfile
 
 import browser
+import plan
 import chatlog
 import lists
 import mcp_tools
@@ -274,6 +275,8 @@ TOOLS = [
     *skills.tool_definitions(skills.find()[0]),
     # A real web browser, driven one step at a time (see browser.py). Public pages only.
     browser.TOOL,
+    # The plan the model must write before it browses. The loop in agent.py runs it.
+    plan.TOOL,
     # Tools borrowed from outside programs, called MCP servers (see mcp_tools.py and mcp.json).
     # Each server is asked once, here, which tools it has. There are none when no server is named.
     *mcp_tools.load(),
@@ -304,9 +307,10 @@ def send_screenshot(context):
     path = os.path.join(folder, "page.png")
     try:
         browser.take_screenshot(path)
-        # Which page the picture is of. The model cannot see the picture, so this is
-        # its only way to know whether it sent the page the person asked for.
-        page = browser.where()
+        # Which page the picture is of, and whether a cookie box was up. The model cannot see
+        # the picture, so this is its only way to know what it sent. It is read before sending:
+        # if the page has moved somewhere private by now, this raises and nothing is sent.
+        page, warning = browser.describe()
         telegram.send_photo(chat_id, path)
     finally:
         # The picture is not kept on this computer once it has been sent, or has failed to send.
@@ -314,8 +318,6 @@ def send_screenshot(context):
             os.remove(path)
         os.rmdir(folder)
     said = "Sent a picture of the page to the chat. " + page.replace("You are on:", "It showed:")
-    # Was a cookie box up when the picture was taken? The model cannot see the picture to tell.
-    warning = browser.cover_note(browser.list_the_page())
     if warning:
         said += "\nBut the picture may be mostly a cookie box. " + warning.strip()
     return said

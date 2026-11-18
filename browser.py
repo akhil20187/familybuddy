@@ -76,7 +76,7 @@ MAX_PICTURE_BYTES = 1500000
 
 TAG_SHAPE = re.compile(r"@?(e\d{1,4})")
 KEYS = {"Enter", "Tab", "Escape", "ArrowDown", "ArrowUp", "PageDown", "PageUp"}
-ACTIONS = {"open", "look", "read", "click", "fill", "press", "back", "close", "screenshot", "see", "scroll"}
+ACTIONS = {"open", "look", "read", "find", "click", "fill", "press", "back", "close", "screenshot", "see", "scroll"}
 
 TOOL = {
     "name": "browser",
@@ -91,7 +91,10 @@ TOOL = {
         "when the page changes, so always use the tags from the newest list. 'read' gives the "
         "words of the page's main part, without menus and banners. A long page comes in parts: "
         "you get part 1, and can ask for 'part' 2 and so on. Reading the same part twice gives "
-        "the same words, so move on instead. 'look' gives the list again. 'see' gives you a "
+        "the same words, so move on instead. 'look' gives the list again. On a big page the list "
+        "is cut short and the thing you want, such as a product or an article, is often below the "
+        "cut. Never guess a tag: use 'find' with one or two 'words' from its name, and you get "
+        "every matching thing with its tag. 'see' gives you a "
         "picture of the part of the page now on screen, with each tag's number drawn on the thing "
         "it belongs to, plus the list in words. Use 'see' when the list alone confuses you: "
         "something seems to be covering the page, a button has no name, or you need to know how "
@@ -118,6 +121,7 @@ TOOL = {
             "text": {"type": "string", "description": "For 'fill': the words to type into the box."},
             "key": {"type": "string", "description": "For 'press': one of " + ", ".join(sorted(KEYS)) + "."},
             "direction": {"type": "string", "enum": ["down", "up"], "description": "For 'scroll': which way."},
+            "words": {"type": "string", "description": "For 'find': one or two words from the name of the thing you want."},
             "part": {"type": "integer", "description": "For 'read': which part of a long page. Leave out for part 1."},
         },
         "required": ["action"],
@@ -212,7 +216,8 @@ def tag(ref):
 
 def shorten(words):
     if len(words) > MAX_LETTERS:
-        return words[:MAX_LETTERS] + "\n(The list is longer than this and was cut short.)"
+        return words[:MAX_LETTERS] + ("\n(The list is longer than this and was cut short. To get the tag of "
+                                      "something not shown, use 'find' with a word from its name.)")
     return words
 
 
@@ -304,6 +309,26 @@ def with_the_list(said):
     return shorten(said + "\n\n" + where() + "\n" + cover_note(listed) + "The page now:\n" + listed)
 
 
+def find(words):
+    """The things on the page whose names hold every one of the given words, with their tags.
+
+    Tried with Gemma on a shop: the page's list had 499 lines and only the top fits in what
+    the model is shown. The products were below the cut, so it never saw a tag for one.
+    """
+    wanted = str(words or "").lower().split()
+    if not wanted:
+        raise ValueError("give 'words': one or two words from the name of the thing you are looking for.")
+    ensure_public()
+    page = where()
+    listed = list_the_page()
+    ensure_public()
+    matches = [line.strip() for line in listed.splitlines() if all(word in line.lower() for word in wanted)]
+    if not matches:
+        return (page + "\nNothing you can press on this page has those words in its name. Try one shorter "
+                "word, or use 'read' to see the words of the page.")
+    return shorten(page + "\n" + str(len(matches)) + " thing(s) on the page match:\n" + "\n".join(matches))
+
+
 def check_not_secret(ref):
     """Refuse to type into a password box or a card box."""
     if ALLOW_SECRETS:
@@ -382,6 +407,19 @@ def see():
     ]
 
 
+def describe():
+    """Which page the browser is on, and a warning if a cookie box is up, for after a picture.
+
+    Both are read from the page, so the address is checked before and after. If the page has
+    moved somewhere private in between, nothing is handed back.
+    """
+    ensure_public()
+    page = where()
+    warning = cover_note(list_the_page())
+    ensure_public()
+    return page, warning
+
+
 def take_screenshot(path):
     """Save a picture of the page as it looks now."""
     ensure_public()
@@ -449,6 +487,8 @@ def use(tool_input):
         return shorten(where() + "\n" + cover_note(listed) + listed)
     if action == "read":
         return read(tool_input.get("part", 1))
+    if action == "find":
+        return find(tool_input.get("words"))
     if action == "screenshot":
         # Sending needs to know which chat asked, which this file does not. See tools.py.
         raise ValueError("a screenshot can only be sent from inside a chat.")
