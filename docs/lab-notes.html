@@ -836,6 +836,17 @@ footer { color: var(--muted); font-size: 0.875rem; }
           </dl>
         </div>
       </li>
+      <li>
+        <span class="num">40</span>
+        <div class="body">
+          <h3>"I am in a data centre": a made-up reason for a true limit</h3>
+          <dl>
+            <dt>Tried</dt><dd>With the new code running, the bot was used from the phone for an evening: a search for deals, six screenshots of websites, and then a request to find the newest video on a company's channel, download it, and send the file. The chat was read back from the database afterwards, and each reply was matched to the gateway's own line for it (how many round trips, how many seconds).</dd>
+            <dt>Happened</dt><dd>The browsing claims held up: 16 round trips for the search, 20 for the six screenshots, 8 for the video channel. The download request was refused, correctly, since there is no tool to download a file or to send one. But the reason given was invented. Over four messages Gemma 4 said its browser runs "on a separate computer in a data center", that it is "a cloud-based AI", and that a download would land on "that remote computer". The browser runs on the family's own laptop. When told "you are working on my computer only", which was true, it explained again why that was not so. Two causes. Nothing in <code>AGENTS.md</code> said where the tools run, so the model filled the gap with what is true of most chat assistants. And the rule from entry 21, "do not change an answer just because the person suggests a different one", made it hold a wrong claim about itself as firmly as a right one about a price. A "Where you run" section was added: the tools and browser are on the family's laptop, it can send text and a screenshot and nothing else, it should say it has no tool without inventing a reason, and on questions about its own setup the family knows better. The first wording ended with "and stop there", and Gemma then answered only "I don't have a tool for that." to everything, so that was softened. Asked the same three questions on a throwaway copy, it now says the browser is on the laptop and that it has no tool for downloading.</dd>
+            <dt>Learned</dt><dd class="learned">A true "I can't" with a false "because" is still a false answer, and here it was the false part that caused the argument. The model knows nothing about its own surroundings unless it is told: where it runs is a fact like a price or an opening time, and entry 21's rule about facts applies to it. A rule written for one case will be used in others. "Hold your answer" was meant for facts about the world, and it was applied to a guess about itself. And wording is blunt: three words, "and stop there", turned a helpful refusal into a curt one. Not built: downloading itself. That needs its own decision, since it means a model that can be tricked saving unknown files onto the laptop.</dd>
+          </dl>
+        </div>
+      </li>
     </ol>
   </section>
 
