@@ -9,6 +9,7 @@ import tempfile
 
 import browser
 import plan
+import routines
 import chatlog
 import lists
 import mcp_tools
@@ -277,6 +278,8 @@ TOOLS = [
     browser.TOOL,
     # The plan the model must write before it browses. The loop in agent.py runs it.
     plan.TOOL,
+    # Jobs the bot runs by itself on a timer (see routines.py).
+    routines.TOOL,
     # Tools borrowed from outside programs, called MCP servers (see mcp_tools.py and mcp.json).
     # Each server is asked once, here, which tools it has. There are none when no server is named.
     *mcp_tools.load(),
@@ -290,6 +293,9 @@ TOOLS = [
 
 # The tools that change the family notes. The loop locks these after a web search.
 NOTE_TOOLS = {"remember", "forget"}
+# Tools that set up something which keeps running by itself. Locked the same way, so a web
+# page or an email can never plant a job.
+STANDING_TOOLS = {"routine"}
 # Tools that bring in text from a web page, or text which may first have come from one.
 # They lock the notes too. So does the browser, and every tool from an MCP server, which is an outside program.
 OUTSIDE_TEXT_TOOLS = {"look_back", "search_web", "browser"} | mcp_tools.names()
@@ -361,6 +367,8 @@ def run_tool(name, tool_input, context=None):
         )
     if name == "show_reminders":
         return reminders.show_reminders()
+    if name == "routine":
+        return routines.use(tool_input, context)
     if name == "cancel_reminder":
         return reminders.cancel_reminder(tool_input.get("number"))
     if name == "remember":

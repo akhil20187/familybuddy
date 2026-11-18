@@ -7,7 +7,7 @@ import json
 
 from model import ask_model, briefing, prompt_size
 from plan import Plan
-from tools import NOTE_TOOLS, OUTSIDE_TEXT_TOOLS, PRIVATE_TEXT_TOOLS, TOOLS, WAYS_OUT, run_tool
+from tools import NOTE_TOOLS, OUTSIDE_TEXT_TOOLS, PRIVATE_TEXT_TOOLS, STANDING_TOOLS, TOOLS, WAYS_OUT, run_tool
 
 # A safety limit, so a confused model can never go round forever.
 MAX_ROUNDS = 10
@@ -61,6 +61,39 @@ def drop_pictures(messages):
     return dropped
 
 
+# What an email's words are replaced with once the message that read them is over.
+MAIL_GONE = ("(The words of an email were here. They are no longer shown. "
+             "Search for or read the email again if you need them.)")
+
+
+def drop_private_text(messages):
+    """Take the words of every email out of a conversation, leaving a short note.
+
+    The mail lock lasts for one message, but the chat is kept. An email is written by a
+    stranger, so its words must not sit in the chat where they could still talk the model
+    into opening a page after the lock has ended. The bot's own answers stay.
+    Returns True if anything was taken out.
+    """
+    def part(piece, name):
+        return piece.get(name) if isinstance(piece, dict) else getattr(piece, name, None)
+
+    asked = set()
+    for message in messages:
+        if message.get("role") == "assistant" and isinstance(message.get("content"), list):
+            asked |= {part(piece, "id") for piece in message["content"]
+                      if part(piece, "type") == "tool_use" and part(piece, "name") in PRIVATE_TEXT_TOOLS}
+    dropped = False
+    for message in messages:
+        if not isinstance(message.get("content"), list):
+            continue
+        for result in message["content"]:
+            if (isinstance(result, dict) and result.get("type") == "tool_result"
+                    and result.get("tool_use_id") in asked and result.get("content") != MAIL_GONE):
+                result["content"] = MAIL_GONE
+                dropped = True
+    return dropped
+
+
 def clear_thinking(messages):
     """Remove the model's private working-out from every earlier reply in a conversation.
 
@@ -93,7 +126,9 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
 
     # Pictures from earlier messages show pages as they were then. Take them out now, at
     # the start of a new message, which is the one moment it is safe to change the past.
-    if drop_pictures(messages):
+    # The same moment is when the words of emails read earlier are taken out.
+    changed = [drop_pictures(messages), drop_private_text(messages)]
+    if any(changed):
         clear_thinking(messages)
     # How many pictures this message has been given so far.
     pictures = 0
@@ -200,6 +235,16 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                 result["content"] = (
                     "Error: the family notes cannot be changed in a turn that used web search or the browser, "
                     "read old chat, or used a tool from an outside server. "
+                    "If a family member asked for this, tell them to send it again as its own message."
+                )
+                result["is_error"] = True
+                results.append(result)
+                continue
+            if block.name in STANDING_TOOLS and searched_web:
+                # A routine keeps running by itself, so outside text must never be able to set one.
+                result["content"] = (
+                    "Error: a routine cannot be set, shown or stopped in a turn that read email, used web "
+                    "search or the browser, read old chat, or used a tool from an outside server. "
                     "If a family member asked for this, tell them to send it again as its own message."
                 )
                 result["is_error"] = True

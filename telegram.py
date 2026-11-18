@@ -64,7 +64,11 @@ def get_updates(offset):
 
 def send_message(chat_id, text):
     """Send text to a chat. `chat_id` says which conversation to send it to."""
-    call("sendMessage", requests.post, json={"chat_id": chat_id, "text": text}, timeout=20)
+    # No link previews: to draw one, Telegram's own computers open the web address in the
+    # message. An address with private words tucked inside would then reach the page's
+    # owner without anyone clicking it.
+    call("sendMessage", requests.post, timeout=20,
+         json={"chat_id": chat_id, "text": text, "link_preview_options": {"is_disabled": True}})
 
 
 def send_photo(chat_id, path, caption=None):

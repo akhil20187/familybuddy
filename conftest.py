@@ -13,6 +13,7 @@ import chatlog
 import lists
 import memory
 import reminders
+import routines
 
 
 @pytest.fixture
@@ -24,6 +25,7 @@ def tmp_list(tmp_path, monkeypatch):
     monkeypatch.setattr(reminders, "STATE_FILE", str(tmp_path / "state.json"))
     monkeypatch.setattr(reminders, "REMINDERS_FILE", str(tmp_path / "reminders.json"))
     monkeypatch.setattr(memory, "MEMORY_FILE", str(tmp_path / "memory.md"))
+    monkeypatch.setattr(routines, "ROUTINES_FILE", str(tmp_path / "routines.json"))
     monkeypatch.setattr(chatlog, "CHATS_DB", str(tmp_path / "chats.db"))
     monkeypatch.setattr(chatlog, "OLD_CHATS_FILE", str(tmp_path / "chats.json"))
     return lists_file

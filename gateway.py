@@ -18,6 +18,7 @@ from agent import reply
 from model import ask_model
 from reminders import send_due_reminders, send_summary_if_due
 from review import check_in_if_due
+from routines import run_due
 from telegram import TelegramError, allowed_ids, get_me, get_updates, send_message
 
 # One conversation per chat, kept in memory while the program runs.
@@ -131,6 +132,17 @@ def main():
                 # Is it time for the agent to look things over by itself?
                 if check_in_if_due():
                     print("The agent checked in and had something to say.")
+
+                # Any routines whose time has come? The model is woken for each one.
+                for told in run_due():
+                    print("A routine ran and had something to say.")
+                    # Written down like any exchange, so a follow-up question makes sense.
+                    chatlog.record(told["chat_id"], told["said"], told["answer"])
+                    if told["chat_id"] in conversations:
+                        conversations[told["chat_id"]] += [
+                            {"role": "user", "content": told["said"]},
+                            {"role": "assistant", "content": told["answer"]},
+                        ]
 
                 updates = get_updates(next_update)
             except TelegramError as problem:
