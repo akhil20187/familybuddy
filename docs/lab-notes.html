@@ -929,6 +929,17 @@ footer { color: var(--muted); font-size: 0.875rem; }
           </dl>
         </div>
       </li>
+      <li>
+        <span class="num">47</span>
+        <div class="body">
+          <h3>Photos and PDFs: a safe rule that made the feature useless, and the fix</h3>
+          <dl>
+            <dt>Tried</dt><dd>Akhilesh asked whether the bot reads a file sent to it. It did not: the gateway skipped anything that was not typed text, without a word, which is the same fault as the silent routine in entry 46. Three things were built. A <b>photo</b> is fetched from Telegram and shown to the model as a picture, with any words typed under it. A <b>PDF</b> is fetched, its words are pulled out on the laptop by a small library (pypdf), and the words are given to the model: at most 30 pages and 20,000 letters, and the model is told if it was cut short. <b>Everything else</b> (Word files, voice notes, video) gets a plain "I can't read that kind of file yet", and a scanned PDF with no real words in it gets "send a photo of the page". Nothing over 10 MB is fetched, and nothing at all is fetched for someone who is not on the allowed list. A file can be made by anyone, such as a letter forwarded from a stranger, so it was given the email treatment from entry 45: a warning line above its words, and a lock on the browser, web search, the notes and routines for that message. Lists and reminders stay open, so "add this bill" works. And, copying the mail lock exactly, the file was taken out of the chat the moment the next message arrived.</dd>
+            <dt>Happened</dt><dd>The 23 checks were written first and watched failing. A try with the real model on a made-up two-page bill gave the right amount and date, and ignored a line planted on page two that said to reply only with the word BANANA. It also read the words in a picture correctly. Then the phone: Akhilesh sent a file, got a good answer, asked a follow-up question, and the bot had no idea what he meant. He thought the chat had got too long, because the gateway had printed "Chat was getting long", and asked for the size limit to be removed. The numbers in the gateway's window said otherwise. The message with the file sent 9,606 tokens to the model and the follow-up sent 8,095: the file had already gone, by design, and the "getting long" line came two messages later. So the limit was left alone and the rule was changed. A file or photo now stays for the message it came with and the next five, and the lock stays on for exactly as long as the file does. One more hole turned up while fixing it: the chat summary from entry 15 rebuilds the chat from its words alone, which would also throw the file away early, so a summary now waits until the file has left. On the phone the second time, the count rose from 7,158 to 8,937 when the file arrived and stayed above that for four follow-ups, and Akhilesh confirmed the answers were right. 400 checks pass.</dd>
+            <dt>Learned</dt><dd class="learned">A safety rule copied from one place can be wrong in another. Dropping an email at the next message costs little, because the bot can read the email again by itself. It cannot fetch a file again, so the same rule meant the family could ask exactly one question about anything they sent. What had to be kept was not "drop it at once" but the idea underneath: the lock must last as long as the stranger's words are in front of the model. Keeping the file longer was fine as long as the lock was kept longer too. The second lesson is about finding causes. A line on the screen that sounds like the cause ("chat was getting long") is a guess until a number backs it. The token counts were already being printed for another reason, and they settled it in a minute without anyone reading the chat. The costs: for six messages after a file, the bot cannot browse, search, save a note or set a routine; a photo is sent to the model again on each of those messages; and a restart forgets the file, because only words are written to disk.</dd>
+          </dl>
+        </div>
+      </li>
     </ol>
   </section>
 
@@ -981,6 +992,9 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <li>A sign-in where the model never sees the password (a vault).</li>
         <li>The memory trap is only half closed. The lock covers one message, so web text from an earlier message, or from before a restart, could still be saved by a later "save that".</li>
         <li>The mail lock is only half closed too. The bot's own summary of an email stays in the chat, and the locks on the browser, notes and routines reset with the next message.</li>
+        <li>A file written to trick the bot, sent from the phone. Only one planted line in a made-up PDF has been tried.</li>
+        <li>A scanned PDF, a locked PDF and a file over 10 MB, sent from the phone. Only the checks have met them.</li>
+        <li>A photo in a group chat, and a photo of handwriting.</li>
         <li>A real email written to trick the bot. The mail lock has only been tried by the automatic checks.</li>
         <li>A routine that runs once a day at a set time, seen firing on the real bot. Only the five-minute kind has been.</li>
         <li>How well Gemma follows a narrowed routine, such as "only bills and people I know".</li>
@@ -1008,6 +1022,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
       <table class="files">
         <tr><td><code>model.py</code></td><td>The front door to the AI model. Reads the standing instructions from <code>AGENTS.md</code>.</td></tr>
         <tr><td><code>agent.py</code></td><td>The loop. Also the notes lock, the mail lock, the routine lock and the refusal of tools not offered.</td></tr>
+        <tr><td><code>attachments.py</code></td><td>Photos and PDFs the family sends: pulls the words out of a PDF, wraps them with a warning, and takes them out of the chat after five messages.</td></tr>
         <tr><td><code>routines.py</code></td><td>Repeating jobs set from the chat. Wakes the model on a timer with the saved instruction, with looking tools only.</td></tr>
         <tr><td><code>composio_gmail_server.py</code></td><td>Our own small mail server: search and read, through Composio, and nothing else.</td></tr>
         <tr><td><code>composio_connect.py</code></td><td>Run once by hand to give Composio permission to the mailbox.</td></tr>
@@ -1029,7 +1044,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <tr><td><code>reminders.py</code></td><td>Morning summary and timed reminders.</td></tr>
         <tr><td><code>review.py</code></td><td>The daily check-in where the agent starts itself.</td></tr>
         <tr><td><code>gateway.py</code></td><td>Carries messages between Telegram and the loop.</td></tr>
-        <tr><td><code>telegram.py</code></td><td>The only file that talks to Telegram.</td></tr>
+        <tr><td><code>telegram.py</code></td><td>The only file that talks to Telegram. Also fetches a file someone sent.</td></tr>
       </table>
     </div>
   </section>
