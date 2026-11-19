@@ -83,9 +83,10 @@ def read_what_was_sent(message, kind):
         picture_kind = file.get("mime_type") if "document" in message else "image/jpeg"
         return attachments.photo_piece(data, picture_kind), "(sent a photo)"
     words, pages_read, pages_in_all = attachments.pdf_words(data)
-    name = attachments.tidy_name(file.get("file_name"))
-    return (attachments.file_piece(name, words, pages_read, pages_in_all),
-            "(sent a file: " + name + ", " + str(pages_in_all) + " page(s))")
+    # The file's name was chosen by whoever made it. It goes with the file's words, which
+    # are marked as outside text and later removed, and never beside the person's own words.
+    return (attachments.file_piece(file.get("file_name"), words, pages_read, pages_in_all),
+            "(sent a PDF, " + str(pages_in_all) + " page(s))")
 
 
 def handle_message(message, ask=ask_model, bot_username=None):
