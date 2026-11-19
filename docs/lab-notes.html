@@ -940,6 +940,21 @@ footer { color: var(--muted); font-size: 0.875rem; }
           </dl>
         </div>
       </li>
+      <li>
+        <span class="num">48</span>
+        <div class="body">
+          <h3>Tables in a PDF: every word arrived, and every answer was wrong</h3>
+          <dl>
+            <dt>Tried</dt><dd>Akhilesh sent a real one-page school timetable and asked for three readings to be compared: Claude reading the page as a picture, the bot's own reader, and Gemma answering from what the bot's reader gives it. He also wondered whether a different reader would be faster. Claude read the page by eye first, to have answers known to be right, and wrote five questions with one right answer each, such as "what is on Thursday at 2:15 pm?". The same questions were then put to Gemma on several versions of the same file: the words from today's reader (pypdf); the words kept in their places with spaces (a program called pdftotext); the table rebuilt box by box from its drawn lines (a library called pdfplumber); the page as a picture; and the output of markitdown, a Microsoft tool Akhilesh suggested, which turns many kinds of file into text. Before anything was built, five small made-up PDFs were made to see where the best reader stops working: a plain letter, a fee table with drawn lines, a bank statement whose columns are only spacing, a two-column newsletter, and a scan. Last, a look at how the open projects shared earlier handle PDFs.</dd>
+            <dt>Happened</dt><dd>Today's reader pulled out every word of the timetable correctly, in a third of a second, and Gemma got 0 of 5. The words came out one under another in an order that mixes the rows, so nothing says which class sits under which day and time. Asked about Thursday at 2:15 pm, Gemma answered Maths, with the teacher's name, and no hint of doubt. It was Library. The words kept in place scored about 2 of 5, the picture about 3 of 5 (it gave only half of every double period), markitdown 2 of 5 (it guesses a table from where the words sit, ignores the drawn lines, and produced 21 columns in a dozen pieces), and the table rebuilt from its lines 5 of 5. Speed turned out not to matter: every reader finished in well under half a second except one at two seconds, and the model's answer takes longer than any of them. On the made-up files the new reader was never worse than the old one. Both read the letter identically; both passed the bank statement and the newsletter; neither can read a scan; and on the fee table the old reader led Gemma to give the meals figure as the bus fee. The trial also caught a mistake in Claude's own first attempt, shown in the picture below: a box covering two rows was filled from the box beside it, which turns one fee into another. So the built version finds each box by its real edges on the page and repeats its words in every row and column it covers. It runs inside the same separate, timed process that was added to PDF reading after a security check, and any page with no drawn table, or where the table step fails, is read exactly as before. Seven checks were written first; five were watched failing and two guard what must not change. 410 checks pass. On the built reader Gemma got 24 of 25 known-answer questions right; the one miss was a class placed half an hour early on a row 17 boxes wide, right on four more askings. Two other ways of writing the table did no better, so the format was left alone. Akhilesh then tried the timetable from his phone and said it worked well. The other projects: Hermes uses the same pair, pypdf for words and pdfplumber for tables; DuskBot uses its own reader in a separate worker with a ten-second stop; OpenClaw hands the whole PDF to Claude or Gemini, which can read one directly, and falls back to its own reader for every other model. Akhilesh chose to stay with what was built.</dd>
+            <dt>Learned</dt><dd class="learned">Reading a file has two halves: getting the words, and keeping what their places on the page meant. The first reader did the first half perfectly, and that is what made the failure invisible, because the output looked complete. A table's meaning lives in its lines and positions, and once those are gone no model can put them back, however clever. The second lesson is how to test reading at all. "Did words come out?" passed from the first day. The test that found the fault was a question with one right answer that depends on position, asked about a page a person had read first. The third is that a wrong answer here does not look wrong. Gemma named a class and a teacher at a time when another class was on, and a family would have acted on it. The fourth is about choosing tools: the well-known wrapper did worse than the library it uses underneath, because of the mode it calls it in, and installing it brought about 35 other packages. Trying a tool on the real file took ten minutes and settled what its description could not. Limits to remember: this helps only tables with drawn lines; a table made of spacing alone, such as many bank statements, is still read as plain words; scans still need a photo; and on a very wide table Gemma can still slip by a column now and then.</dd>
+          </dl>
+          <figure class="shot">
+            <img src="images/48-fee-table.jpg" alt="A made-up school fee table with drawn lines. Columns: Term, Tuition, Bus, Meals. Term 1: 18500, 4200, 3000. Term 2: 17000, then 2800 for meals. Term 3: 16000, 3900, 2600. The bus fee box holding 4200 is one tall box that covers both Term 1 and Term 2." loading="lazy">
+            <figcaption>A made-up fee table used in the checks. The bus fee box covers Term 1 and Term 2. The old reader gives Term 2 as "17000 2800", so the bus fee is missing and 2800 looks like it. The first attempt at the new reader gave "17000 | 17000 | 2800", copying the tuition into the bus column. The built reader gives "Term 2 | 17000 | 4200 | 2800".</figcaption>
+          </figure>
+        </div>
+      </li>
     </ol>
   </section>
 
@@ -954,6 +969,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
       <li><b>Keep the smallest thing that works.</b> One notes file before any database or search.</li>
       <li><b>Anything allowed to stay silent must leave a trace.</b> Otherwise "nothing to report" and "broken" look the same.</li>
       <li><b>Hold only the pass you need.</b> If the key cannot send email, no mistake of ours can send one.</li>
+      <li><b>Test reading with a question you already know the answer to.</b> "Words came out" is not the same as "the meaning came through".</li>
     </ul>
   </section>
 
@@ -995,6 +1011,10 @@ footer { color: var(--muted); font-size: 0.875rem; }
         <li>A file written to trick the bot, sent from the phone. Only one planted line in a made-up PDF has been tried.</li>
         <li>A scanned PDF, a locked PDF and a file over 10 MB, sent from the phone. Only the checks have met them.</li>
         <li>A photo in a group chat, and a photo of handwriting.</li>
+        <li>Table reading on more than a handful of files. One real timetable and five small, tidy made-up PDFs have been tried, most questions asked once.</li>
+        <li>A real bank statement. The made-up one passed with both readers, but its questions were easy, and neither reader keeps the money-in and money-out columns apart.</li>
+        <li>A PDF built to keep the table reader busy. The 20-second stop has only been triggered by a pretend slow read.</li>
+        <li>Handing a PDF straight to Claude, the way OpenClaw does, for the days the bot runs on Claude. Not built or tried.</li>
         <li>A real email written to trick the bot. The mail lock has only been tried by the automatic checks.</li>
         <li>A routine that runs once a day at a set time, seen firing on the real bot. Only the five-minute kind has been.</li>
         <li>How well Gemma follows a narrowed routine, such as "only bills and people I know".</li>
@@ -1022,7 +1042,7 @@ footer { color: var(--muted); font-size: 0.875rem; }
       <table class="files">
         <tr><td><code>model.py</code></td><td>The front door to the AI model. Reads the standing instructions from <code>AGENTS.md</code>.</td></tr>
         <tr><td><code>agent.py</code></td><td>The loop. Also the notes lock, the mail lock, the routine lock and the refusal of tools not offered.</td></tr>
-        <tr><td><code>attachments.py</code></td><td>Photos and PDFs the family sends: pulls the words out of a PDF, wraps them with a warning, and takes them out of the chat after five messages.</td></tr>
+        <tr><td><code>attachments.py</code></td><td>Photos and PDFs the family sends: pulls the words out of a PDF, gives a table drawn with lines row by row, wraps them with a warning, and takes them out of the chat after five messages.</td></tr>
         <tr><td><code>routines.py</code></td><td>Repeating jobs set from the chat. Wakes the model on a timer with the saved instruction, with looking tools only.</td></tr>
         <tr><td><code>composio_gmail_server.py</code></td><td>Our own small mail server: search and read, through Composio, and nothing else.</td></tr>
         <tr><td><code>composio_connect.py</code></td><td>Run once by hand to give Composio permission to the mailbox.</td></tr>
