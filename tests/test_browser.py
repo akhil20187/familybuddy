@@ -1017,3 +1017,27 @@ def test_a_drag_hands_back_a_picture_of_the_result_without_being_asked(sent):
     pieces = browser.use({"action": "drag", "x1": 250, "y1": 500, "x2": 750, "y2": 900})
     assert [piece["type"] for piece in pieces] == ["text", "image"]
     assert "Dragged" in pieces[0]["text"] and "picture" in pieces[0]["text"]
+
+
+def test_a_message_that_uses_a_long_job_server_gets_more_round_trips(tmp_list, sent, monkeypatch):
+    # Working a phone is one tap at a time, like a website. It gets the browser's limit.
+    import agent
+    from tests.test_agent import text, tool_calls
+
+    monkeypatch.setattr(agent, "LONG_JOB_TOOLS", {"practice__days_between"})
+    steps = [tool_calls(("practice__days_between", {"start": "2026-11-17", "end": "2026-12-%02d" % day}))
+             for day in range(1, 16)]
+    ask, asked = counting(steps + [text("Done.")])
+    assert agent.reply([{"role": "user", "content": "Asha: set an alarm"}], ask=ask) == "Done."
+    assert len(asked) == 16
+
+
+def test_another_server_does_not_get_more_round_trips(tmp_list, sent):
+    import agent
+    from tests.test_agent import tool_calls
+
+    steps = [tool_calls(("practice__days_between", {"start": "2026-11-17", "end": "2026-12-%02d" % day}))
+             for day in range(1, 29)]
+    ask, asked = counting(steps)
+    assert "stuck" in agent.reply([{"role": "user", "content": "Asha: count the days"}], ask=ask)
+    assert len(asked) == agent.MAX_ROUNDS == 10

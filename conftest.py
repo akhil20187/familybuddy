@@ -9,6 +9,9 @@ os.environ["MCP_SETTINGS"] = os.path.join(os.path.dirname(os.path.abspath(__file
 
 import pytest
 
+# Programs downloaded from other people live in outside/. Their own checks are not ours to run.
+collect_ignore = ["outside"]
+
 import chatlog
 import lists
 import memory

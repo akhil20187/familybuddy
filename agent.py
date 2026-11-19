@@ -8,12 +8,14 @@ import json
 from model import ask_model, briefing, prompt_size
 from plan import Plan
 from attachments import FOLLOW_UPS, carries_attachment, drop_attachments
-from tools import NOTE_TOOLS, OUTSIDE_TEXT_TOOLS, PRIVATE_TEXT_TOOLS, STANDING_TOOLS, TOOLS, WAYS_OUT, run_tool
+from tools import (LONG_JOB_TOOLS, NOTE_TOOLS, OUTSIDE_TEXT_TOOLS, PRIVATE_TEXT_TOOLS, STANDING_TOOLS, TOOLS,
+                   WAYS_OUT, run_tool)
 
 # A safety limit, so a confused model can never go round forever.
 MAX_ROUNDS = 10
 # A real website can need more steps than that. A message in which the browser is used
-# may take this many round trips in all, counted from its start.
+# may take this many round trips in all, counted from its start. So may one that uses a
+# server whose jobs are long, such as the phone (see LONG_JOB_SERVERS in tools.py).
 BROWSING_ROUNDS = 35
 # Before it browses, the model must write a plan (see plan.py). A reply that comes while a
 # step of the plan is still open is held back, and the model is told which steps are open.
@@ -287,7 +289,8 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                 result["is_error"] = True
                 results.append(result)
                 continue
-            if block.name == "browser":
+            if block.name == "browser" or block.name in LONG_JOB_TOOLS:
+                # Working a phone takes many small steps too, so it gets the same longer limit.
                 browsed = True
             if block.name in OUTSIDE_TEXT_TOOLS:
                 # Our own web search brings in a web page's words, old chat can hold text that

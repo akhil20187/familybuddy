@@ -12,3 +12,4 @@ chats.db*
 gmail_client.json
 gmail_token.json
 routines.json
+outside/

@@ -24,10 +24,22 @@ What to keep in mind:
   message. So only add a server you trust, and read what it offers first.
 - There is no ask-before-acting step yet. Every tool a server offers can be used
   without anyone saying yes. So for now, only add servers whose tools just look things up.
+  The one exception is 'phone', which taps and types on a virtual practice phone. It is
+  fixed to that one phone ('--device emulator-5554'), so it can never reach a real one.
 - Each call starts the server, asks, and closes it again. That is simple and leaves
   nothing running, but a server that needs to stay open between calls will not work yet.
 
 See what the bot found:  .venv/bin/python mcp_tools.py
+
+The 'phone' server is someone else's program (Android-MCP, by CursorTouch on GitHub). It is
+kept in outside/, which is not saved in git, so on a new laptop it has to be fetched again:
+
+    git clone https://github.com/CursorTouch/Android-MCP outside/android-mcp
+    cd outside/android-mcp
+    git checkout b3dabf90eabd6e58fd8c9799a314fc58e7170d35    (the copy that was read and tried)
+    uv sync --frozen --no-dev --python 3.13
+
+It needs Android's 'adb' tool and the virtual phone to be running.
 """
 
 import asyncio

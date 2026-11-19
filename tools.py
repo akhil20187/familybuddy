@@ -14,6 +14,7 @@ import chatlog
 import lists
 import mcp_tools
 import memory
+import phone
 import reminders
 import skills
 import telegram
@@ -283,6 +284,8 @@ TOOLS = [
     # Tools borrowed from outside programs, called MCP servers (see mcp_tools.py and mcp.json).
     # Each server is asked once, here, which tools it has. There are none when no server is named.
     *mcp_tools.load(),
+    # A picture of the phone's screen (see phone.py). Only on offer when the phone server loaded.
+    *([phone.TOOL] if phone.connected() else []),
     # Web search is built into Claude's API. Claude's side runs the search
     # and reads the results, so there is nothing for run_tool to do for it.
     # Claude uses this one and is not shown search_web (see model.py). Other models
@@ -300,6 +303,13 @@ STANDING_TOOLS = {"routine"}
 # They lock the notes too. So does the browser, and every tool from an MCP server, which is an outside program.
 OUTSIDE_TEXT_TOOLS = {"look_back", "search_web", "browser"} | mcp_tools.names()
 
+# Servers in mcp.json whose jobs take many small steps, such as working a phone one tap
+# at a time. A message that uses one of their tools gets the browser's longer limit (see agent.py).
+LONG_JOB_SERVERS = {"phone"}
+LONG_JOB_TOOLS = {name for name in mcp_tools.names() if name.split(mcp_tools.JOIN)[0] in LONG_JOB_SERVERS}
+# Our own tool that sends a picture of the phone's screen is part of working the phone.
+LONG_JOB_TOOLS |= {"phone_screenshot"}
+
 # Servers in mcp.json whose tools read the family's private words, such as their email.
 # Using any tool from one of these starts the lock below.
 PRIVATE_SERVERS = {"gmail"}
@@ -312,6 +322,8 @@ PRIVATE_READ_ONLY = {"gmail__search_mail", "gmail__read_mail"}
 # anything. The loop refuses these for the rest of a message once private words were read,
 # because an email is written by a stranger and could ask for exactly that.
 WAYS_OUT = {"browser", "search_web", "web_search"} | (mcp_tools.names() - PRIVATE_READ_ONLY)
+# The phone's own tools are refused then, so its picture is too: one rule for the whole phone.
+WAYS_OUT |= {"phone_screenshot"}
 
 
 def send_screenshot(context):
@@ -340,6 +352,28 @@ def send_screenshot(context):
     if warning:
         said += "\nBut the picture may be mostly a cookie box. " + warning.strip()
     return said
+
+
+def send_phone_screenshot(context):
+    """Take a picture of the virtual phone's screen and send it to the chat that asked.
+
+    The picture goes to the person, not to the model. The model is only told it was sent.
+    """
+    chat_id = context.get("chat_id")
+    if chat_id is None:
+        raise ValueError("there is no chat to send a picture to.")
+    folder = tempfile.mkdtemp()
+    path = os.path.join(folder, "phone.png")
+    try:
+        phone.take_screenshot(path)
+        telegram.send_photo(chat_id, path)
+    finally:
+        # The picture is not kept on this computer once it has been sent, or has failed to send.
+        if os.path.exists(path):
+            os.remove(path)
+        os.rmdir(folder)
+    return ("Sent a picture of the phone's screen to the chat. You have not seen the picture: "
+            "say only what a Snapshot told you is on the screen.")
 
 
 def run_tool(name, tool_input, context=None):
@@ -387,6 +421,8 @@ def run_tool(name, tool_input, context=None):
         if tool_input.get("action") == "screenshot":
             return send_screenshot(context)
         return browser.use(tool_input)
+    if name == "phone_screenshot":
+        return send_phone_screenshot(context)
     if name in mcp_tools.names():
         return mcp_tools.call(name, tool_input)
     return "Error: no tool called " + name + "."

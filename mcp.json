@@ -2,11 +2,24 @@
   "mcpServers": {
     "gmail": {
       "command": ".venv/bin/python",
-      "args": ["composio_gmail_server.py"]
+      "args": [
+        "composio_gmail_server.py"
+      ]
+    },
+    "phone": {
+      "command": "env",
+      "args": [
+        "FASTMCP_CHECK_FOR_UPDATES=off",
+        "outside/android-mcp/.venv/bin/android-mcp-beta",
+        "--device",
+        "emulator-5554"
+      ]
     },
     "practice": {
       "command": ".venv/bin/python",
-      "args": ["practice_server.py"]
+      "args": [
+        "practice_server.py"
+      ]
     }
   }
 }
