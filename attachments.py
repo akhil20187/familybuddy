@@ -1,7 +1,9 @@
 """Files and photos the family sends to the bot.
 
     a photo  ->  shown to the model as a picture
-    a PDF    ->  its words are pulled out here, on the laptop, and given to the model
+    a PDF    ->  its words are pulled out here, on the laptop, and given to the model.
+                 A table drawn with lines is given row by row, so the model can tell
+                 which box belongs to which row and column.
     the rest ->  a plain "I can't read that yet", so nothing is ever silently ignored
 
 A file may have been made by anyone: a bill from a company, a letter forwarded from a
@@ -29,6 +31,8 @@ MAX_LETTERS = 20_000
 # How long reading one PDF may take, and how much memory it may use.
 PDF_SECONDS = 20
 MEMORY_BYTES = 1_000_000_000
+# A page with more drawn lines than this is read as plain words, with no hunt for tables.
+MAX_TABLE_LINES = 5_000
 # How many later messages a file or photo stays in the chat for, so follow-up questions work.
 FOLLOW_UPS = 5
 # Picture kinds the models accept.
@@ -36,6 +40,8 @@ PICTURE_KINDS = {"image/jpeg", "image/png", "image/webp"}
 
 # Every piece of file text handed to the model starts with this, which is how it is found again.
 FILE_MARK = "(Attached file: "
+TABLE_MARK = ("(A table. Each line is one row, with | between the boxes. "
+              "A box that spans several rows or columns is repeated in each.)")
 FILE_GONE = "(The words of a file they sent were here. They are no longer shown. Ask them to send it again if you need it.)"
 PHOTO_GONE = "(A photo they sent was here. It is no longer shown. Ask them to send it again if you need it.)"
 
@@ -74,21 +80,79 @@ def pdf_words(data):
 
 
 def read_pdf(data, most_pages, most_letters):
-    """The reading itself. Runs in the second copy of Python (see pdf_words)."""
+    """The reading itself. Runs in the second copy of Python (see pdf_words).
+
+    Two readers look at the same file. pypdf gives each page's plain words. pdfplumber
+    looks for tables drawn with lines. A page with such a table uses pdfplumber's reading;
+    every other page, and any page where the table reading fails, uses the plain words.
+    """
     from pypdf import PdfReader
 
     reader = PdfReader(io.BytesIO(data))
     if reader.is_encrypted:
         return {"ok": False}
     total = len(reader.pages)
+    try:
+        import pdfplumber
+        drawn = pdfplumber.open(io.BytesIO(data), pages=list(range(1, most_pages + 1))).pages
+    except Exception:
+        drawn = []
     parts, letters, read = [], 0, 0
     # One page at a time, stopping as soon as there is enough.
     while read < min(total, most_pages) and letters <= most_letters:
-        words = (reader.pages[read].extract_text() or "").strip()
+        words = None
+        if read < len(drawn):
+            try:
+                words = tables_and_words(drawn[read])
+            except Exception:
+                words = None
+        if words is None:
+            words = (reader.pages[read].extract_text() or "").strip()
         parts.append(words)
         letters += len(words)
         read += 1
     return {"ok": True, "words": "\n\n".join(parts).strip(), "read": read, "total": total}
+
+
+def tables_and_words(page):
+    """One page that has a table drawn with lines: the words around the table, then the
+    table row by row. Gives back None if the page has no such table.
+
+    The plain reading hands over a table's words one under another, so nobody can tell
+    which number sits in which row. Here every box is found by the lines around it.
+    """
+    if len(page.lines) + len(page.rects) + len(page.curves) > MAX_TABLE_LINES:
+        return None
+    tables = []
+    for table in page.find_tables():
+        rows = table_rows(page, table)
+        if len(rows) >= 2 and len(rows[0]) >= 2 and sum(1 for row in rows for box in row if box) >= 2:
+            tables.append((table, rows))
+    if not tables:
+        return None
+    around = page
+    for table, rows in tables:
+        around = around.outside_bbox(table.bbox)
+    parts = [(around.extract_text() or "").strip()]
+    for table, rows in tables:
+        parts.append("\n".join([TABLE_MARK] + [" | ".join(row) for row in rows]))
+    return "\n\n".join(part for part in parts if part)
+
+
+def table_rows(page, table):
+    """A table as rows of words. A box that spans several rows or columns is found by
+    its real edges on the page, and its words are put in every place it covers."""
+    lefts = sorted({round(side, 1) for box in table.cells for side in (box[0], box[2])})
+    tops = sorted({round(side, 1) for box in table.cells for side in (box[1], box[3])})
+    rows = [["" for _ in lefts[:-1]] for _ in tops[:-1]]
+    for box in table.cells:
+        words = " ".join((page.crop(box).extract_text() or "").split())
+        for down in range(len(tops) - 1):
+            for across in range(len(lefts) - 1):
+                if (box[0] - 1 <= lefts[across] and lefts[across + 1] <= box[2] + 1
+                        and box[1] - 1 <= tops[down] and tops[down + 1] <= box[3] + 1):
+                    rows[down][across] = words
+    return rows
 
 
 def main():

@@ -17,11 +17,11 @@ TINY_PICTURE = b"\xff\xd8\xff\xe0 not a real photo, and it does not need to be"
 
 
 def make_pdf(*pages):
-    """A very small real PDF, one line of words per page."""
+    """A very small real PDF, one line of words per page. A page given as a list is drawn as it is (see a_table)."""
     objects = ["<< /Type /Catalog /Pages 2 0 R >>", None, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
     kids = []
     for words in pages:
-        stream = "BT /F1 12 Tf 72 720 Td (" + words + ") Tj ET"
+        stream = "\n".join(words) if isinstance(words, list) else "BT /F1 12 Tf 72 720 Td (" + words + ") Tj ET"
         objects.append("<< /Length " + str(len(stream)) + " >>\nstream\n" + stream + "\nendstream")
         objects.append("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents " + str(len(objects)) + " 0 R "
                        "/Resources << /Font << /F1 3 0 R >> >> >>")
@@ -36,6 +36,23 @@ def make_pdf(*pages):
     out += "".join("{:010d} 00000 n \n".format(start) for start in starts).encode()
     out += ("trailer\n<< /Size " + str(len(objects) + 1) + " /Root 1 0 R >>\nstartxref\n" + str(table) + "\n%%EOF\n").encode()
     return out
+
+
+def a_table(rows, joined=(), above=""):
+    """A page with a table drawn with real lines. `joined` lists boxes that span more than one
+    row or column, each as (first row, first column, last row, last column), counted from 0."""
+    covered = {(r, c): box for box in joined for r in range(box[0], box[2] + 1) for c in range(box[1], box[3] + 1)}
+    drawing = ["BT /F1 10 Tf 72 740 Td (" + above + ") Tj ET"] if above else []
+    for r, row in enumerate(rows):
+        for c, said in enumerate(row):
+            box = covered.get((r, c), (r, c, r, c))
+            if (r, c) != (box[0], box[1]):
+                continue
+            left, top = 72 + 100 * c, 700 - 30 * r
+            wide, high = 100 * (box[3] - box[1] + 1), 30 * (box[2] - box[0] + 1)
+            drawing.append("{} {} {} {} re S".format(left, top - high, wide, high))
+            drawing.append("BT /F1 10 Tf {} {} Td ({}) Tj ET".format(left + 5, top - 18, said))
+    return drawing
 
 
 def sent(sender_id=111, name="Asha", chat_type="private", **parts):
@@ -214,6 +231,56 @@ def test_reading_stops_once_enough_words_have_been_found(monkeypatch):
     monkeypatch.setattr(attachments, "MAX_LETTERS", 30)
     words, read, total = attachments.pdf_words(make_pdf("A" * 40, "B" * 40, "C" * 40))
     assert total == 3 and read == 1 and "B" not in words
+
+
+FEES = [["Term", "Tuition", "Bus", "Meals"], ["Term 1", "18500", "4200", "3000"],
+        ["Term 2", "17000", "", "2800"], ["Term 3", "16000", "3900", "2600"]]
+
+
+def test_a_table_drawn_with_lines_is_given_row_by_row():
+    words, read, total = attachments.pdf_words(make_pdf(a_table(FEES[:2] + FEES[3:])))
+    assert attachments.TABLE_MARK in words
+    assert "Term | Tuition | Bus | Meals" in words
+    assert "Term 3 | 16000 | 3900 | 2600" in words
+
+
+def test_a_box_that_spans_two_rows_is_repeated_and_not_filled_from_its_neighbour():
+    # The bus fee box covers Term 1 and Term 2. Term 2's bus fee is 4200, never the 17000 beside it.
+    words, read, total = attachments.pdf_words(make_pdf(a_table(FEES, joined=[(1, 2, 2, 2)])))
+    assert "Term 1 | 18500 | 4200 | 3000" in words
+    assert "Term 2 | 17000 | 4200 | 2800" in words
+
+
+def test_a_box_that_spans_two_columns_is_repeated_in_each():
+    rows = [["Day", "9:00", "9:30", "10:00"], ["Mo", "Maths", "", "PE"], ["Tu", "Eng", "Evs", "Yoga"]]
+    words, read, total = attachments.pdf_words(make_pdf(a_table(rows, joined=[(1, 1, 1, 2)])))
+    assert "Mo | Maths | Maths | PE" in words
+    assert "Tu | Eng | Evs | Yoga" in words
+
+
+def test_words_outside_the_table_are_kept_and_not_said_twice():
+    words, read, total = attachments.pdf_words(make_pdf(a_table(FEES[:2], above="A late fee of 500 is added.")))
+    assert "A late fee of 500 is added." in words
+    assert words.count("18500") == 1
+
+
+def test_a_page_with_no_table_reads_as_before():
+    words, read, total = attachments.pdf_words(make_pdf("Amount due 1240 rupees."))
+    assert words == "Amount due 1240 rupees."
+
+
+def test_if_the_table_reading_breaks_the_plain_words_still_come_out(monkeypatch):
+    def broken(page):
+        raise RuntimeError("no")
+    monkeypatch.setattr(attachments, "tables_and_words", broken)
+    found = attachments.read_pdf(make_pdf(a_table(FEES)), 30, 20_000)
+    assert found["ok"] and "18500" in found["words"] and attachments.TABLE_MARK not in found["words"]
+
+
+def test_a_page_with_a_huge_number_of_lines_is_read_as_plain_words(monkeypatch):
+    monkeypatch.setattr(attachments, "MAX_TABLE_LINES", 3)
+    found = attachments.read_pdf(make_pdf(a_table(FEES)), 30, 20_000)
+    assert found["ok"] and "18500" in found["words"] and attachments.TABLE_MARK not in found["words"]
 
 
 def words_only(said):
