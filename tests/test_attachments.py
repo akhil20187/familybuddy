@@ -427,3 +427,20 @@ def test_the_chat_is_not_summarised_while_a_file_is_still_in_it(chat, monkeypatc
     for _ in range(attachments.FOLLOW_UPS):
         gateway.handle_message(words_only("thanks"), ask=ask)
     assert summarised == [111]
+
+
+def test_old_thinking_is_cleared_when_a_file_changes_which_tools_are_offered(chat):
+    # Claude ties each piece of its thinking to the list of tools it was offered then.
+    # A file switches some tools off, so thinking from before the file would be refused.
+    from types import SimpleNamespace
+
+    with_thinking = text("Milk is on the list.")
+    with_thinking.content.insert(0, SimpleNamespace(type="thinking", thinking="", signature="tied-to-the-old-tools"))
+    ask, seen = watching(with_thinking, text("It is a bill."), text("1240 rupees."))
+    gateway.handle_message(words_only("is milk on the list?"), ask=ask)
+    chat["data"] = make_pdf("Amount due 1240 rupees.")
+    gateway.handle_message(a_file(), ask=ask)
+    assert "tied-to-the-old-tools" not in seen[-1]["messages"]
+    assert "Milk is on the list." in seen[-1]["messages"]            # the answer itself stays
+    gateway.handle_message(words_only("how much?"), ask=ask)
+    assert "tied-to-the-old-tools" not in seen[-1]["messages"]

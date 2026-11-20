@@ -151,6 +151,10 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
     # From then on every way out to the internet is refused (see WAYS_OUT in tools.py).
     read_private = sent_a_file
     if sent_a_file:
+        # Claude also ties its working-out to the list of tools it was offered. That list
+        # is about to get shorter, so working-out from before the file would be refused.
+        # (When the file leaves and the list grows back, drop_attachments above clears it.)
+        clear_thinking(messages)
         # Claude's own web search cannot be refused by this loop, so it is not offered.
         tools = [tool for tool in tools if tool.get("name") != "web_search"]
         offered = {tool["name"] for tool in tools}

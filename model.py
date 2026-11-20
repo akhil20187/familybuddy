@@ -101,12 +101,23 @@ def ask_model(messages, tools=None):
     """Send the conversation so far to the chosen model and return its reply.
 
     This is the switch. MODEL_PROVIDER=sarvam in the .env file sends everything
-    to Sarvam. Leave it out, or set it to claude, for Claude.
+    to Sarvam, and MODEL_PROVIDER=local (or ollama) to a model on this laptop.
+    Leave it out, or set it to claude, for Claude.
     """
     # Read the .env file so the setting becomes available to this program.
     load_dotenv()
-    if os.environ.get("MODEL_PROVIDER", "claude").strip().lower() == "sarvam":
+    provider = os.environ.get("MODEL_PROVIDER", "").strip().lower() or "claude"
+    if provider == "sarvam":
         import sarvam_model
         return sarvam_model.ask(messages, tools=tools)
-    import claude_model
-    return claude_model.ask(messages, tools=tools)
+    if provider in ("local", "ollama"):
+        # A model that runs on this laptop, through Ollama (see local_model.py).
+        import local_model
+        return local_model.ask(messages, tools=tools)
+    if provider == "claude":
+        import claude_model
+        return claude_model.ask(messages, tools=tools)
+    # A name we do not know must never quietly mean Claude: the family would think their
+    # words stay on the laptop while they are in fact being sent away.
+    raise RuntimeError("MODEL_PROVIDER in the .env file says '" + provider + "', which is not a "
+                       "choice. Use claude, sarvam or local (ollama also means local).")
