@@ -60,6 +60,22 @@ def test_another_model_and_memory_can_be_named_in_the_settings(monkeypatch):
     assert sent[0]["model"] == "gemma3" and sent[0]["options"]["num_ctx"] == 65536
 
 
+def test_the_model_is_told_not_to_think_unless_the_settings_say_so(monkeypatch):
+    """Thinking made Qwen 3.5 take minutes over one short question, so it is off by default."""
+    monkeypatch.setattr(local_model, "load_dotenv", lambda: None)
+    sent = pretend_ollama(monkeypatch, [said("Hi."), said("Hi."), said("Hi.")])
+    monkeypatch.delenv("LOCAL_THINK", raising=False)
+    local_model.ask([{"role": "user", "content": "hello"}])
+    assert sent[0]["think"] is False
+    monkeypatch.setenv("LOCAL_THINK", "on")
+    local_model.ask([{"role": "user", "content": "hello"}])
+    assert sent[1]["think"] is True
+    # A word we do not know counts as off, the quick choice.
+    monkeypatch.setenv("LOCAL_THINK", "maybe")
+    local_model.ask([{"role": "user", "content": "hello"}])
+    assert sent[2]["think"] is False
+
+
 def test_a_tool_request_and_its_answer_go_out_in_ollamas_shape():
     conversation = [
         {"role": "user", "content": "add milk"},

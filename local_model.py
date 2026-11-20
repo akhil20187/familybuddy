@@ -20,6 +20,10 @@ What to keep in mind:
   one is. One that cannot see (LFM3) has pictures left out, and is told one was left out.
 - Ollama gives a model a short memory unless asked for more. Our instructions and tools
   alone are long, so we ask for a longer one (see CONTEXT below).
+- Some local models (Qwen 3.5 is one) think in private before they answer, unless told
+  not to. We tell them not to: on this laptop, thinking made Qwen 3.5 4B take six and a
+  half minutes over one short question. To turn it on anyway, put LOCAL_THINK=on in the
+  .env file. A model that cannot think (LFM3) will then refuse to answer.
 """
 
 import json
@@ -55,6 +59,12 @@ def chosen_context():
     load_dotenv()
     asked = os.environ.get("LOCAL_CONTEXT", "").strip()
     return int(asked) if asked.isdigit() and int(asked) >= 2048 else DEFAULT_CONTEXT
+
+
+def thinking_on():
+    """Whether the model should think in private before it answers. Off unless .env says LOCAL_THINK=on."""
+    load_dotenv()
+    return os.environ.get("LOCAL_THINK", "").strip().lower() == "on"
 
 
 # Filled in as models are asked about: whether each one can see pictures.
@@ -163,6 +173,7 @@ def ask(messages, tools=None):
         "model": chosen_model(),
         "messages": messages_for_ollama(messages, can_search, sees=can_see(chosen_model())),
         "stream": False,
+        "think": thinking_on(),
         "options": {"num_ctx": chosen_context()},
     }
     if rewritten_tools:
