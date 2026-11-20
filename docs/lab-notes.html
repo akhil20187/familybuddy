@@ -986,6 +986,62 @@ footer { color: var(--muted); font-size: 0.875rem; }
             <dt>Happened</dt><dd>It worked: atta and milk were in the real cart, and the bot told him to finish in the app. He then asked for coriander and reported that the bot "doesn't close the loop, and does the work once I reply". The chat record showed exactly that, three times in one evening. He said "Go with 1" and the bot answered "Let me add both items to the cart", and stopped. He said "Add coriander" and it answered "Let me search for coriander", and stopped, for 17 minutes, until he asked "Did it search". He picked an option, it answered "Let me add this to your cart!", and stopped again. Each time the model wrote a promise as its whole reply and never asked for the tool. The program saw a reply with no tool request and, correctly for any normal answer, treated the turn as finished. His next message, whatever it said, gave the model another turn, and only then did the work happen. Two fixes went in. A rule in the instructions: do it, do not announce it. And a nudge from the program, because a small model follows a rule only some of the time: if a reply ends with words like "Let me add" or "I'll search", the reply is held back and the model is told once, "that was not sent; do the step now with a tool, or if it is already done, say what was done". Seven checks were written first, four watched failing. Only the last 200 letters of a reply count, so "Let me show you the options" followed by the options is left alone, and so is "Let me know which one you want". There are 478 checks now. After a restart Akhilesh tried it with the real Qwen on Telegram, and the bot did the step without waiting for his "ok". That is one try, not a measurement. Other things the record showed, not fixed: one reply took 134 seconds, every request now carries about 20,000 tokens with nothing reused from the cache, and the bot showed him internal product codes, which the new rule also forbids.</dd>
             <dt>Learned</dt><dd class="learned">In this program a turn ends when the model stops asking for tools. That rule quietly assumes the model stops only when it is finished. A small model breaks the assumption in a friendly way: it says what it is about to do, which reads as progress to a person and as "the end" to the loop. The person then becomes the missing part of the loop, prodding it along with "ok". This is a cousin of the false "Done!" in entry 34: there the words claimed work that had not happened, here they promise work that will not happen. Both times the words and the actions came apart, and both times the cure was the same: do not take the model's words for it, have the program look at what was actually done. The nudge is a rough test on wordings, and that is acceptable only because being wrong is cheap: one extra round trip, once per message. And the limit on tools held up where it mattered. With checkout never offered, the worst this fault could do was waste time.</dd>
           </dl>
+          <figure class="flow" aria-label="How the bot fills the Swiggy cart, from sign-in to the app">
+            <p class="phase">Once, by hand</p>
+            <div class="step"><b>1.</b> A family member signs in on Swiggy's own page, with their phone number and a one-time code. A small helper program, <code>mcp-remote</code>, keeps the pass Swiggy hands back in a folder on the laptop. The bot and the model never see the number or the code. The pass runs out after a few days, and then this step is done again.</div>
+            <div class="gap"></div>
+            <p class="phase">Each time the bot starts</p>
+            <div class="step"><b>2.</b> <code>mcp_tools.py</code> reads <code>mcp.json</code>, starts the helper, and asks Swiggy's server "which tools do you have?". Swiggy answers with 17.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step ask"><b>3.</b> Is the tool on the <code>"only"</code> list in <code>mcp.json</code>?</div>
+            <div class="branch">
+              <div>
+                <span class="tag">Yes: 6 tools</span>
+                <div class="step">Kept, with <code>instamart__</code> put in front of the name: find addresses, search products, usual items, see the cart, change the cart, empty the cart.</div>
+              </div>
+              <div>
+                <span class="tag">No: 11 tools</span>
+                <div class="step end">Dropped. Checkout, payment, confirm order and address changes are never shown to the model, so it cannot ask for them.</div>
+              </div>
+            </div>
+            <div class="gap"></div>
+            <p class="phase">One message: "add milk to the cart"</p>
+            <div class="step"><b>4.</b> The model is sent <code>AGENTS.md</code>, the conversation, and the list of tools, which now includes the six Swiggy ones.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step"><b>5.</b> The model asks for one, for example <code>instamart__search_products</code> with the words "milk" and the code of the chosen address.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step ask"><b>6.</b> Our code checks the request. Was this tool offered? Is it one of the six named as safe on this server?</div>
+            <div class="branch">
+              <div>
+                <span class="tag">Yes to both</span>
+                <div class="step"><b>7.</b> The helper is started afresh and carries the request over the internet to Swiggy's server, with the saved pass. Our code waits up to 30 seconds. An answer takes about 7.</div>
+              </div>
+              <div>
+                <span class="tag">No</span>
+                <div class="step end">A tool that was not offered is refused. Any other Swiggy tool that ever did get through would not run: it would send the Yes/No buttons of entry 50 first.</div>
+              </div>
+            </div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step"><b>8.</b> Swiggy's answer goes back to the model as outside text: information only, even where it is worded as an order to the model. From here until the next message, the family notes and routines are locked.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step"><b>9.</b> Back to step 4, for the next tool. A full round is usually: find the addresses, search the product, change the cart, see the cart. Changing the cart replaces all of it, so the model sends what was already there as well.</div>
+            <div class="down" aria-hidden="true">&darr;</div>
+            <div class="step ask"><b>10.</b> The model writes a reply with no tool request. Does it end with a promise, such as "Let me add that"?</div>
+            <div class="branch">
+              <div>
+                <span class="tag">Yes</span>
+                <div class="step">Held back, once. The model is told to do the step now, and the loop returns to step 4.</div>
+              </div>
+              <div>
+                <span class="tag">No</span>
+                <div class="step">Sent to the chat: what is in the cart and what it comes to, as the cart tool reported it.</div>
+              </div>
+            </div>
+            <div class="gap"></div>
+            <p class="phase">Finishing, by hand</p>
+            <div class="step end"><b>11.</b> The family opens the Swiggy app, looks at the cart, and places and pays for the order themselves. The bot has no tool for that.</div>
+            <figcaption>Three things in this picture are ours and not Swiggy's: the <code>"only"</code> list at step 3, the checks at step 6, and the held-back reply at step 10. Swiggy's server would happily offer all 17 tools, including the ones that spend money. With Qwen on the laptop, one "add this" took between about 10 seconds and two minutes, because steps 4 to 9 run several times.</figcaption>
+          </figure>
         </div>
       </li>
     </ol>

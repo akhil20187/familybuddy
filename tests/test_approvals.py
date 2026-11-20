@@ -264,3 +264,25 @@ def test_swiggy_groceries_offers_only_search_and_cart_and_never_checkout():
     # The second lock: anything else from that server would wait for a Yes.
     assert tools.needs_yes("instamart__checkout") and tools.needs_yes("instamart__confirm_order")
     assert not tools.needs_yes("instamart__update_cart")
+
+
+def test_a_detail_with_an_odd_name_is_refused():
+    # The name of a detail is shown too. One with a line break or spaces in it could
+    # pass itself off as a different detail, so such a step is not asked at all.
+    for name in ("item\n  quantity", "quantity: 1\n  item", "it em", ""):
+        with pytest.raises(ValueError):
+            approvals.describe("Asha", "shop__place_order", {name: "pizza", "quantity": 20})
+
+
+def test_hidden_characters_in_a_detail_are_shown_not_obeyed():
+    # Some characters draw nothing, or make the screen show letters in another order,
+    # or break the line. They are written out as codes, so what is shown is what runs.
+    for hidden in ("‮", " ", " ", "​", "⁦"):
+        words = approvals.describe("Asha", "shop__place_order", {"item": "pizza" + hidden + "02 x"})
+        assert hidden not in words and "\\u" + format(ord(hidden), "04x") in words
+        assert len(words.splitlines()) == 4
+
+
+def test_ordinary_words_in_other_scripts_are_still_readable():
+    words = approvals.describe("Asha", "shop__place_order", {"item": "दूध 500 ml", "note": {"brand": "अमूल"}})
+    assert "दूध 500 ml" in words and "अमूल" in words

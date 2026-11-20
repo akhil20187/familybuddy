@@ -17,7 +17,9 @@ What makes this safe:
 
 import json
 import os
+import re
 import time
+import unicodedata
 import uuid
 
 import mcp_tools
@@ -50,6 +52,19 @@ def save(waiting):
     os.replace(FILE + ".part", FILE)
 
 
+# The name of a detail is shown as it is, so it may hold only letters, digits and underscores.
+PLAIN_NAME = re.compile(r"[A-Za-z0-9_]+")
+# Kinds of character that draw nothing, change the order letters are shown in, or break
+# the line: controls, format marks, line and paragraph separators, and unassigned ones.
+HIDDEN_KINDS = {"Cc", "Cf", "Zl", "Zp", "Co", "Cn"}
+
+
+def in_plain_sight(words):
+    """The same words, with every hidden character written out as its code, such as \\u202e."""
+    return "".join("\\u" + format(ord(letter), "04x") if unicodedata.category(letter) in HIDDEN_KINDS
+                   else letter for letter in words)
+
+
 def describe(asker, name, tool_input):
     """The question shown to the family: who asked, which tool, and everything it is given.
 
@@ -58,7 +73,10 @@ def describe(asker, name, tool_input):
     """
     lines = [asker + ", shall I do this?", "", name.replace(mcp_tools.JOIN, ": ", 1)]
     for key, value in (tool_input or {}).items():
-        lines.append("  " + str(key) + ": " + json.dumps(value, ensure_ascii=False))
+        if not isinstance(key, str) or not PLAIN_NAME.fullmatch(key):
+            raise ValueError("one of this step's details has a name that is not a plain word, "
+                             "so it was not asked.")
+        lines.append("  " + key + ": " + in_plain_sight(json.dumps(value, ensure_ascii=False)))
     words = "\n".join(lines)
     if len(words) > MAX_QUESTION:
         raise ValueError("this step is too long to show the family in full, so it was not asked. "
