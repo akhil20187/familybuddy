@@ -81,6 +81,8 @@ def read_settings(path=None):
         {"mcpServers": {"practice": {"command": ".venv/bin/python", "args": ["practice_server.py"]}}}
 
     A server is either a 'command' to start on this computer, or a 'url' to reach over the internet.
+    It may also have an 'only' list: the names of the tools the bot may be given. Every other
+    tool the server has is left out, so the model never sees it and cannot ask for it.
     """
     path = SETTINGS_FILE if path is None else path
     if not os.path.isfile(path):
@@ -107,12 +109,20 @@ def read_settings(path=None):
             problems.append(name + ": it has an 'env' or 'headers' part, which is where secret keys "
                             "usually go. Servers that need a key are not supported yet. Skipped.")
             continue
+        only = entry.get("only")
+        if only is not None and not (isinstance(only, list) and only and all(isinstance(one, str) for one in only)):
+            # Guessing what was meant could offer a tool somebody wanted hidden.
+            problems.append(name + ": its 'only' part should be a list of tool names. Skipped.")
+            continue
         if isinstance(entry.get("command"), str) and entry["command"]:
             servers[name] = {"command": entry["command"], "args": [str(arg) for arg in entry.get("args") or []]}
         elif isinstance(entry.get("url"), str) and entry["url"].startswith(("http://", "https://")):
             servers[name] = {"url": entry["url"]}
         else:
             problems.append(name + ": it needs either a 'command' to start or a 'url' to reach. Skipped.")
+            continue
+        if only is not None:
+            servers[name]["only"] = sorted(set(only))
     return servers, problems
 
 
@@ -182,6 +192,13 @@ def find(path=None):
         except Exception as problem:
             problems.append(server_name + ": it could not be reached, so its tools are left out. (" + why(problem) + ")")
             continue
+        only = servers[server_name].get("only")
+        if only is not None:
+            has = {tool.name for tool in offered}
+            for missing in [one for one in only if one not in has]:
+                problems.append(server_name + ": its 'only' list names '" + missing + "', which the server "
+                                "does not have. Was it renamed?")
+            offered = [tool for tool in offered if tool.name in only]
         for tool in offered:
             name = server_name + JOIN + re.sub(r"[^a-zA-Z0-9_-]", "_", tool.name)
             if not NAME_SHAPE.fullmatch(name) or name in taken:

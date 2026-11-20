@@ -325,6 +325,41 @@ WAYS_OUT = {"browser", "search_web", "web_search"} | (mcp_tools.names() - PRIVAT
 # The phone's own tools are refused then, so its picture is too: one rule for the whole phone.
 WAYS_OUT |= {"phone_screenshot"}
 
+# Tools that need a Yes from the family before they run (see approvals.py). The model
+# cannot change this list. The pretend order (see practice_server.py) is here so the
+# buttons can be tried out with nothing at stake.
+ASK_FIRST = {"practice__pretend_order"}
+# Whole servers where every tool needs a Yes, except the ones named here as only looking.
+# This is the safe way round for a server that can spend money: if its maker renames a
+# tool or adds one, the new tool asks first until we have read what it does.
+#   "server name": {"server__tool_that_only_looks", ...}
+# Swiggy's grocery server can place and pay for an order. Those tools are not offered at
+# all (see 'only' in mcp.json). This is the second lock behind that one: if a tool that is
+# not named here ever does get offered, it waits for a Yes.
+ASK_FIRST_SERVERS = {
+    "instamart": {"instamart__" + tool for tool in (
+        "get_addresses", "search_products", "your_go_to_items", "get_cart", "update_cart", "clear_cart")},
+}
+
+
+def needs_yes(name):
+    """Whether this tool must wait for the family's Yes before it runs."""
+    server = name.split(mcp_tools.JOIN)[0] if mcp_tools.JOIN in name else None
+    if server in ASK_FIRST_SERVERS:
+        return name not in ASK_FIRST_SERVERS[server]
+    return name in ASK_FIRST
+
+
+def missing_ask_first():
+    """Names on the lists above that match no tool. A sign that a tool was renamed."""
+    known = {tool.get("name") for tool in TOOLS}
+    listed = set(ASK_FIRST)
+    for server, looking in ASK_FIRST_SERVERS.items():
+        # A server that is not connected has no tools to compare with, which is not a rename.
+        if any(name.startswith(server + mcp_tools.JOIN) for name in known):
+            listed |= looking
+    return sorted(listed - known)
+
 
 def send_screenshot(context):
     """Take a picture of the browser's page and send it to the chat that asked.

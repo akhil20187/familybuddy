@@ -1,6 +1,7 @@
 """The one place in this project that talks to Telegram.
 
-It can fetch new messages, fetch a file someone sent, send a message and send a picture.
+It can fetch new messages and button presses, fetch a file someone sent, send a message
+(with or without buttons), rewrite one, and send a picture.
 A WhatsApp version later would be a second file like this one.
 """
 
@@ -69,6 +70,36 @@ def send_message(chat_id, text):
     # owner without anyone clicking it.
     call("sendMessage", requests.post, timeout=20,
          json={"chat_id": chat_id, "text": text, "link_preview_options": {"is_disabled": True}})
+
+
+def send_buttons(chat_id, text, buttons):
+    """Send text with a row of buttons under it. Gives back the message's number.
+
+    `buttons` is a list of (label, data) pairs. When one is pressed, Telegram sends us
+    its data, which is how we know which question was answered and how.
+    """
+    row = [{"text": label, "callback_data": data} for label, data in buttons]
+    answer = call("sendMessage", requests.post, timeout=20,
+                  json={"chat_id": chat_id, "text": text, "link_preview_options": {"is_disabled": True},
+                        "reply_markup": {"inline_keyboard": [row]}})
+    if not answer.get("ok"):
+        raise TelegramError("Telegram would not send the question")
+    return answer["result"]["message_id"]
+
+
+def answer_press(press_id, text=""):
+    """Tell Telegram a button press was received, which stops the spinner on the button.
+
+    `text`, if given, pops up briefly for the person who pressed, and nobody else.
+    """
+    call("answerCallbackQuery", requests.post, timeout=20, json={"callback_query_id": press_id, "text": text})
+
+
+def edit_message(chat_id, message_id, text):
+    """Rewrite a message we sent earlier. Its buttons, if it had any, are taken away."""
+    call("editMessageText", requests.post, timeout=20,
+         json={"chat_id": chat_id, "message_id": message_id, "text": text,
+               "link_preview_options": {"is_disabled": True}})
 
 
 def download(file_id, most_bytes):

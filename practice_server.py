@@ -32,6 +32,14 @@ def roll_dice(sides: int = 6) -> str:
 
 
 @server.tool()
+def pretend_order(item: str, quantity: int = 1) -> str:
+    """Pretend to place an order, for practice. Nothing is really ordered and no money is spent. Use when someone asks for a pretend order or a practice order."""
+    if not item.strip() or not 1 <= quantity <= 20:
+        raise ToolError("name the item, and ask for between 1 and 20 of it.")
+    return "Pretend order placed: " + str(quantity) + " x " + item.strip() + ". Nothing was really ordered."
+
+
+@server.tool()
 def days_between(start: str, end: str) -> str:
     """Count the days from one date to another. Both dates are written YYYY-MM-DD. Use for 'how many days until' and 'how many days since' questions."""
     try:

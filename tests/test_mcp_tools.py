@@ -226,3 +226,35 @@ def test_every_server_tool_can_be_sent_to_both_models():
 def test_the_bots_own_settings_file_has_no_problems():
     servers, problems = mcp_tools.read_settings(mcp_tools.DEFAULT_SETTINGS)
     assert problems == [] and "practice" in servers
+
+
+# --- a server that may offer only some of its tools ---
+
+PRACTICE = {"command": ".venv/bin/python", "args": ["practice_server.py"]}
+
+
+def test_a_server_can_be_limited_to_named_tools(tmp_path):
+    path = settings(tmp_path, {"practice": {**PRACTICE, "only": ["roll_dice"]}})
+    found, problems = mcp_tools.find(path)
+    assert names(found) == ["practice__roll_dice"] and problems == []
+
+
+def test_a_tool_left_off_the_list_cannot_be_called_even_by_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(mcp_tools, "KNOWN", {})
+    monkeypatch.setattr(mcp_tools, "SERVERS", {})
+    mcp_tools.load(settings(tmp_path, {"practice": {**PRACTICE, "only": ["roll_dice"]}}))
+    with pytest.raises(ValueError, match="no server tool"):
+        mcp_tools.call("practice__pretend_order", {"item": "pizza"})
+
+
+def test_a_listed_tool_the_server_does_not_have_is_reported(tmp_path):
+    path = settings(tmp_path, {"practice": {**PRACTICE, "only": ["roll_dice", "renamed_away"]}})
+    found, problems = mcp_tools.find(path)
+    assert names(found) == ["practice__roll_dice"]
+    assert any("renamed_away" in problem for problem in problems)
+
+
+def test_an_only_list_that_is_not_understood_skips_the_whole_server(tmp_path):
+    # Guessing here could offer tools somebody meant to hide, so nothing is loaded.
+    servers, problems = mcp_tools.read_settings(settings(tmp_path, {"practice": {**PRACTICE, "only": "roll_dice"}}))
+    assert servers == {} and "only" in problems[0]

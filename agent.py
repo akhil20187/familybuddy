@@ -3,13 +3,15 @@
 Run it with:  .venv/bin/python agent.py
 """
 
+import re
 import json
 
 from model import ask_model, briefing, prompt_size
 from plan import Plan
+import approvals
 from attachments import FOLLOW_UPS, carries_attachment, drop_attachments
 from tools import (LONG_JOB_TOOLS, NOTE_TOOLS, OUTSIDE_TEXT_TOOLS, PRIVATE_TEXT_TOOLS, STANDING_TOOLS, TOOLS,
-                   WAYS_OUT, run_tool)
+                   WAYS_OUT, needs_yes, run_tool)
 
 # A safety limit, so a confused model can never go round forever.
 MAX_ROUNDS = 10
@@ -112,7 +114,22 @@ def clear_thinking(messages):
             message["content"] = kept or [{"type": "text", "text": "(no words)"}]
 
 
-def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
+# A small model sometimes writes "Let me add this to your cart!" as its whole reply and never
+# asks for the tool. These are the wordings that give such a reply away. It is a rough test
+# on purpose: a wrong catch costs one extra round trip, and it is made once per message.
+PROMISE = re.compile(
+    r"\b(let me|i['’]ll|i will|i am going to|i['’]m going to)\s+(now\s+|just\s+|quickly\s+|go\s+and\s+)?"
+    r"(search|add|look|find|check|fetch|get|show|update|put|remove|clear|open|pull|grab)\b", re.IGNORECASE)
+# Only the end of a reply counts. "Let me show you the options" followed by the options is fine.
+PROMISE_TAIL = 200
+
+
+def only_promises(answer):
+    """Whether a reply ends by saying it is about to do something, instead of having done it."""
+    return bool(PROMISE.search(answer[-PROMISE_TAIL:]))
+
+
+def reply(messages, ask=ask_model, context=None, tools=None, stats=None, outside_text=False):
     """Take the conversation so far, run the loop, and return the agent's reply.
 
     `messages` is changed as we go, so the chat remembers earlier turns.
@@ -121,6 +138,8 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
     `tools` is which tools the model may use this time. Left out, it gets all of them.
     `stats`, if given, is filled in with how the turn went: how many round trips
     to the model, how much was sent on the last one, and how much came from the cache.
+    `outside_text` says the conversation already holds fresh words from an outside service
+    (what a step sent back after the family said Yes), so the notes start out locked.
     """
     stats = {} if stats is None else stats
     stats.update({"rounds": 0, "sent": 0, "from_cache": 0})
@@ -145,7 +164,7 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
     messages.append(briefing(messages))
 
     # Becomes True once the model has read anything from the web during this turn.
-    searched_web = sent_a_file
+    searched_web = sent_a_file or outside_text
 
     # Becomes True once private words, such as the family's email, were read during this turn.
     # From then on every way out to the internet is refused (see WAYS_OUT in tools.py).
@@ -158,6 +177,11 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
         # Claude's own web search cannot be refused by this loop, so it is not offered.
         tools = [tool for tool in tools if tool.get("name") != "web_search"]
         offered = {tool["name"] for tool in tools}
+
+    # Becomes True once the family has been sent a Yes/No question during this turn.
+    asked_first = False
+    # Becomes True once a reply that only promised work has been held back during this turn.
+    nudged = False
 
     # Becomes True once the browser has been used during this turn.
     browsed = False
@@ -205,6 +229,17 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
         # No tool requested means this is the final reply.
         if response.stop_reason != "tool_use":
             answer = "".join(block.text for block in response.content if block.type == "text").strip()
+            if not nudged and only_promises(answer):
+                # Not the final reply after all: it says work is about to happen, and stops.
+                nudged = True
+                held = answer
+                messages.append({"role": "user", "content": (
+                    "(A note from the program, not from the person. Your reply was not sent, because it "
+                    "ends by saying you are about to do something, and then stops. Nobody will answer "
+                    "that, so the step would never happen. If a step is still to be done, do it now "
+                    "with a tool, then write your reply saying what happened. If everything is already "
+                    "done, do not repeat any step: write your reply again, saying what was done.)")})
+                continue
             still_open = plan.open_steps()
             if not still_open:
                 return answer
@@ -291,6 +326,22 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None):
                     "Error: make a plan first. Use the plan tool with action 'make': the goal, the "
                     "steps, and what your reply must contain. Then take this browser step again.")
                 result["is_error"] = True
+                results.append(result)
+                continue
+            if needs_yes(block.name):
+                # A step that matters is never run on the model's say-so. It is set aside,
+                # and the family is asked with Yes and No buttons (see approvals.py).
+                if asked_first:
+                    result["content"] = ("Error: one question at a time. The family has already been asked "
+                                         "about a step in this message. Wait for their answer.")
+                    result["is_error"] = True
+                else:
+                    try:
+                        result["content"] = approvals.ask(context, block.name, block.input)
+                        asked_first = True
+                    except Exception as problem:
+                        result["content"] = "Error: " + str(problem)
+                        result["is_error"] = True
                 results.append(result)
                 continue
             if block.name == "browser" or block.name in LONG_JOB_TOOLS:

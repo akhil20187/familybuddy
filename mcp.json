@@ -20,6 +20,22 @@
       "args": [
         "practice_server.py"
       ]
+    },
+    "instamart": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote@0.1.36",
+        "https://mcp.swiggy.com/im"
+      ],
+      "only": [
+        "get_addresses",
+        "search_products",
+        "your_go_to_items",
+        "get_cart",
+        "update_cart",
+        "clear_cart"
+      ]
     }
   }
 }
