@@ -130,3 +130,31 @@ def test_someone_else_using_the_browser_after_a_sign_in_gets_a_fresh_one(saved, 
     tools.run_tool("browser", {"action": "open", "url": "https://example.com"}, {**ADMIN, "sender_id": "asha1"})
     assert ["close"] in [r["args"] for r in saved]  # closed first: the admin's sign-in is gone
     assert browser.SIGNED_IN_BY is None
+
+
+def test_a_half_finished_sign_in_still_counts_as_signed_in(saved, monkeypatch):
+    def failing(arguments, most=None, stdin=None):
+        if arguments[:2] == ["auth", "login"]:
+            raise ValueError("timed out after filling the form")
+        return "ok"
+
+    monkeypatch.setattr(browser, "run_command", failing)
+    with pytest.raises(ValueError):
+        tools.run_tool("browser", {"action": "sign_in", "login": "School portal"}, ADMIN)
+    assert browser.SIGNED_IN_BY == "admin1"  # it may have signed in before failing: assume it did
+    browser.SIGNED_IN_BY = None
+
+
+def test_if_the_signed_in_browser_cant_be_closed_someone_elses_step_is_refused(saved, monkeypatch):
+    browser.SIGNED_IN_BY = "admin1"
+
+    def stuck(arguments, most=None, stdin=None):
+        raise ValueError("the browser did not answer")
+
+    monkeypatch.setattr(browser, "run_command", stuck)
+    used = []
+    monkeypatch.setattr(browser, "use", lambda tool_input: used.append(tool_input) or "page")
+    with pytest.raises(ValueError, match="signed in"):
+        tools.run_tool("browser", {"action": "open", "url": "https://example.com"}, {**ADMIN, "sender_id": "asha1"})
+    assert used == [] and browser.SIGNED_IN_BY == "admin1"
+    browser.SIGNED_IN_BY = None

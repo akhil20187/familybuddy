@@ -676,7 +676,9 @@ def run_tool(name, tool_input, context=None):
             # Signed in for someone else: close it first, so nobody uses another person's sign-in.
             browser.forget_sign_in()
         if tool_input.get("action") == "close":
-            browser.SIGNED_IN_BY = None
+            said = browser.use(tool_input)
+            browser.SIGNED_IN_BY = None  # only once it has really closed
+            return said
         if tool_input.get("action") == "screenshot":
             return send_screenshot(context)
         if tool_input.get("action") == "sign_in":

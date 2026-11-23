@@ -585,12 +585,14 @@ SIGNED_IN_BY = None
 
 
 def forget_sign_in():
-    """Close the browser, which ends any sign-in, so the next person starts fresh."""
+    """Close the browser, which ends any sign-in, so the next person starts fresh.
+    If it can't be closed, the sign-in is kept on record and the step is refused."""
     global SIGNED_IN_BY
     try:
         run_command(["close"])
     except ValueError:
-        pass
+        raise ValueError("the browser is still signed in for someone else and couldn't be closed, so this step "
+                         "was not taken. Try again in a minute.") from None
     SIGNED_IN_BY = None
 
 
@@ -615,10 +617,11 @@ def sign_in(login_name, context):
     global SIGNED_IN_BY
     profile = "fb-" + uuid.uuid4().hex[:10]  # a throwaway name, deleted again below
     try:
+        # Recorded first: a sign-in that fails half-way may still have signed in.
+        SIGNED_IN_BY = str(context.get("sender_id"))
         run_command(["auth", "save", profile, "--url", login["url"], "--username", login["username"],
                      "--password-stdin"], stdin=login["password"])
         said = run_command(["auth", "login", profile])
-        SIGNED_IN_BY = str(context.get("sender_id"))
     except ValueError:
         # The browser's own words could hold the login's details, so they never go on.
         raise ValueError("signing in with '" + login["name"] + "' didn't work. The site's sign-in page may have "
