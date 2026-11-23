@@ -504,6 +504,13 @@ def send_phone_screenshot(context):
             "say only what a Snapshot told you is on the screen.")
 
 
+# What Buddy can do for a kid on the family iPad: see their timetable and the family's events,
+# see and add to the groceries, and set their own reminders. Nothing else is even offered, and
+# run_tool refuses the rest too, so this holds whatever the model is told.
+KID_TOOLS = {"show_timetable", "find_events", "show_list", "add_items", "set_reminder", "show_reminders", "cancel_reminder"}
+KID_LISTS = {"groceries"}
+
+
 def run_tool(name, tool_input, context=None):
     """Run the tool the model asked for and return what happened, as a sentence.
 
@@ -512,6 +519,11 @@ def run_tool(name, tool_input, context=None):
     """
     context = context or {}
     list_name = tool_input.get("list", "groceries")
+    if context.get("kid"):
+        if name not in KID_TOOLS:
+            return "That's for grown-ups. On the kids' iPad, Buddy can't do that; ask a grown-up."
+        if name in ("show_list", "add_items") and " ".join(str(list_name).lower().split()) not in KID_LISTS:
+            return "On the kids' iPad, Buddy can only use the Groceries list."
     if name == "show_lists":
         return lists.show_lists()
     if name == "show_list":
@@ -532,6 +544,10 @@ def run_tool(name, tool_input, context=None):
                 return "Added to the family calendar: " + family_calendar.describe(event) + "."
             if name == "find_events":
                 found = family_calendar.events_between(tool_input.get("from"), tool_input.get("to"))
+                if context.get("kid"):
+                    # A kid sees the whole family's events and their own, like on the kids' iPad.
+                    me = str(context.get("sender", "")).lower()
+                    found = [e for e in found if not e.get("who") or me in (w.lower() for w in e["who"])]
                 if not found:
                     return "Nothing on the family calendar between those dates."
                 return "On the family calendar:\n" + "\n".join(family_calendar.describe(e) for e in found)
@@ -554,12 +570,14 @@ def run_tool(name, tool_input, context=None):
             chat_id=context.get("chat_id"),
             by=context.get("sender", "you"),
         )
+    # A kid sees and cancels only their own reminders.
+    own_only = context.get("chat_id") if context.get("kid") else None
     if name == "show_reminders":
-        return reminders.show_reminders()
+        return reminders.show_reminders(own_only)
     if name == "routine":
         return routines.use(tool_input, context)
     if name == "cancel_reminder":
-        return reminders.cancel_reminder(tool_input.get("number"))
+        return reminders.cancel_reminder(tool_input.get("number"), own_only)
     if name == "remember":
         return memory.remember(tool_input.get("fact", ""), tool_input.get("replaces"))
     if name == "forget":

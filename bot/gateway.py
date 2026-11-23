@@ -18,7 +18,8 @@ import attachments
 import chatlog
 import class_alerts
 import compaction
-from agent import reply
+from agent import TOOLS, reply
+from tools import KID_TOOLS
 from model import ask_model
 from reminders import send_due_reminders, send_summary_if_due
 from review import check_in_if_due
@@ -141,20 +142,23 @@ def handle_message(message, ask=ask_model, bot_username=None):
     return answer_text(chat["id"], name, sender["id"], text, ask=ask, piece=piece, note=note)
 
 
-def answer_text(chat_id, name, sender_id, text, ask=ask_model, piece=None, note="", thread=None):
+def answer_text(chat_id, name, sender_id, text, ask=ask_model, piece=None, note="", thread=None, kid=False):
     """Run one message through the agent and write the exchange down. Used by Telegram and the app door.
 
     `thread` is one of the person's chats in the family app. The model is handed only that
     thread's lines, but tools still work for the whole chat, so a reminder set in any thread
     reaches the person.
 
+    `kid` is a child on the family iPad: Buddy is offered only the kid-safe tools (see KID_TOOLS),
+    and each tool checks it again, so a kid can't reach grown-up things however they ask.
+
     Only one message is handled at a time, so two people writing at once never mix up the lists or chats.
     """
     with TURN_LOCK:
-        return _answer_text(chat_id, name, sender_id, text, ask, piece, note, thread)
+        return _answer_text(chat_id, name, sender_id, text, ask, piece, note, thread, kid)
 
 
-def _answer_text(chat_id, name, sender_id, text, ask, piece, note, thread=None):
+def _answer_text(chat_id, name, sender_id, text, ask, piece, note, thread=None, kid=False):
     log = chatlog.log_name(chat_id, thread)
     # Add the message to this thread's conversation, with the speaker's name,
     # then run the agent loop exactly as the terminal chat does.
@@ -167,8 +171,12 @@ def _answer_text(chat_id, name, sender_id, text, ask, piece, note, thread=None):
         messages.append({"role": "user", "content": said})
     stats = {}
     started = time.time()
-    answer = reply(messages, ask=ask, stats=stats,
-                   context={"chat_id": chat_id, "sender": name, "sender_id": sender_id})
+    context = {"chat_id": chat_id, "sender": name, "sender_id": sender_id}
+    only = {}
+    if kid:
+        context["kid"] = True
+        only["tools"] = [t for t in TOOLS if t["name"] in KID_TOOLS]
+    answer = reply(messages, ask=ask, stats=stats, context=context, **only)
     print("Replied in {:.1f}s: {} round trip(s) to the model, {:,} tokens sent on the last one, {:,} of them from the cache.".format(
         time.time() - started, stats["rounds"], stats["sent"], stats["from_cache"]))
     # Write the exchange down, so it is still there after a restart.

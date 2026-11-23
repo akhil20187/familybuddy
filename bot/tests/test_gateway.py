@@ -95,3 +95,70 @@ def test_a_network_failure_never_shows_the_bot_token(monkeypatch):
         except telegram.TelegramError as problem:
             assert "SECRET-TOKEN" not in str(problem)
             assert problem.__cause__ is None and problem.__suppress_context__
+
+
+# ---- A kid on the family iPad gets only kid-safe tools, enforced in code ----
+
+def test_a_kid_is_offered_only_kid_safe_tools(tmp_list):
+    gateway.conversations.clear()
+    seen = []
+
+    def ask(messages, tools=None):
+        seen.append({t["name"] for t in tools or []})
+        return text("Hi Aarav.")
+
+    gateway.answer_text("app:kid:p1", "Aarav", "kid:p1", "hello", ask=ask, kid=True)
+    offered = seen[0]
+    assert {"show_list", "add_items", "show_timetable", "find_events", "set_reminder"} <= offered
+    for grown_up_only in ("remember", "forget", "remove_items", "tick_items", "remove_event", "change_event",
+                          "show_lists", "search_web", "browser", "routine", "gmail__read_mail", "instamart__update_cart"):
+        assert grown_up_only not in offered
+
+
+def test_a_grown_up_still_gets_every_tool(tmp_list):
+    gateway.conversations.clear()
+    seen = []
+
+    def ask(messages, tools=None):
+        seen.append({t["name"] for t in tools or []})
+        return text("Hi.")
+
+    gateway.answer_text("app:u1", "Asha", "u1", "hello", ask=ask)
+    assert {"remember", "remove_items", "show_lists"} <= seen[0]
+
+
+def test_kid_tools_refuse_any_list_but_groceries_and_any_grown_up_tool(tmp_list):
+    import lists
+    import tools
+    lists.add_items("bills", ["electricity"], by="Asha")
+    kid = {"kid": True, "sender": "Aarav", "chat_id": "app:kid:p1"}
+    assert "electricity" not in tools.run_tool("show_list", {"list": "bills"}, kid)
+    assert "only" in tools.run_tool("add_items", {"list": "bills", "items": ["toy"]}, kid).lower()
+    assert "toy" not in str(lists.load() if hasattr(lists, "load") else "")
+    assert "grown-up" in tools.run_tool("remember", {"fact": "x"}, kid).lower()
+    tools.run_tool("add_items", {"list": "Groceries", "items": ["cornflakes"]}, kid)
+    assert "cornflakes" in tools.run_tool("show_list", {"list": "groceries"}, kid)
+
+
+def test_a_kid_only_sees_and_cancels_their_own_reminders(tmp_list):
+    import reminders
+    import tools
+    reminders.set_reminder("pay the electricity bill", "2099-01-01 18:00", chat_id="app:u1", by="Asha")
+    kid = {"kid": True, "sender": "Aarav", "chat_id": "app:kid:p1"}
+    tools.run_tool("set_reminder", {"text": "pack PE kit", "when": "2099-01-01 07:00"}, kid)
+    shown = tools.run_tool("show_reminders", {}, kid)
+    assert "pack PE kit" in shown and "electricity" not in shown
+    grown_ups = next(r for r in reminders.load_reminders() if "electricity" in r["text"])
+    tools.run_tool("cancel_reminder", {"number": grown_ups["id"]}, kid)
+    assert any("electricity" in r["text"] for r in reminders.load_reminders())
+
+
+def test_a_kid_finds_only_their_own_and_whole_family_events(tmp_list):
+    import family_calendar
+    import tools
+    family_calendar.add_event({"title": "Sports day", "date": "2026-11-28", "who": ["Aarav"]})
+    family_calendar.add_event({"title": "Diwali party", "date": "2026-11-28"})
+    family_calendar.add_event({"title": "Wedding to attend", "date": "2026-11-28", "who": ["Asha"]})
+    kid = {"kid": True, "sender": "Aarav", "chat_id": "app:kid:p1"}
+    found = tools.run_tool("find_events", {"from": "2026-11-01", "to": "2026-11-30"}, kid)
+    assert "Sports day" in found and "Diwali party" in found and "Wedding" not in found

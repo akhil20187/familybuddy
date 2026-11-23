@@ -164,8 +164,11 @@ def set_reminder(text, when, chat_id, by, now=None):
     return "Reminder " + str(number) + " set for " + friendly(moment) + ": " + str(text).strip() + "."
 
 
-def show_reminders():
+def show_reminders(only_chat=None):
+    """Every waiting reminder, or with `only_chat`, just that chat's own (for a kid on the family iPad)."""
     all_reminders = sorted(load_reminders(), key=lambda r: r["when"])
+    if only_chat:
+        all_reminders = [r for r in all_reminders if r.get("chat_id") == only_chat]
     if not all_reminders:
         return "There are no reminders set."
     parts = [
@@ -175,11 +178,13 @@ def show_reminders():
     return "Reminders: " + "; ".join(parts) + "."
 
 
-def cancel_reminder(number):
+def cancel_reminder(number, only_chat=None):
+    """Cancel a reminder by number; with `only_chat`, only one of that chat's own."""
     all_reminders = load_reminders()
-    match = next((r for r in all_reminders if str(r["id"]) == str(number)), None)
+    match = next((r for r in all_reminders if str(r["id"]) == str(number)
+                  and (not only_chat or r.get("chat_id") == only_chat)), None)
     if not match:
-        return "Error: there is no reminder " + str(number) + ". " + show_reminders()
+        return "Error: there is no reminder " + str(number) + ". " + show_reminders(only_chat)
     all_reminders.remove(match)
     save_reminders(all_reminders)
     return "Cancelled reminder " + str(match["id"]) + ": " + match["text"] + "."
