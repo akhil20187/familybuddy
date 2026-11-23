@@ -1,4 +1,5 @@
-// The logins vault: website logins the admin saves in Me → Logins for Buddy.
+// The logins vault: website logins the admin saves in Me → Logins for Buddy, for any grown-up's
+// chats to use (like the school portal).
 //
 // Passwords are locked with DATA_KEY (like the AI keys) and never sent back to the app.
 // The whole list is handed to Buddy over its private door (PUT /logins), where it is kept in
@@ -81,14 +82,15 @@ export async function pushLogins(pool: pg.Pool, config: Config) {
   const [{ rows }, version, admins] = await Promise.all([
     pool.query(`SELECT name, url, username, password FROM logins ORDER BY id`),
     pool.query(`SELECT value FROM settings WHERE key = 'logins_version'`),
-    // Who may use them: for now, the family's admin.
-    pool.query(`SELECT id FROM "user" WHERE role = 'admin'`),
+    // Who may use them: any grown-up in the family (kids have no accounts, so never them).
+    pool.query(`SELECT id FROM "user"`),
   ]);
   const res = await fetch(`${config.botUrl}/logins`, {
     method: "PUT",
     headers: { "content-type": "application/json", "x-worker-secret": config.workerSecret },
     body: JSON.stringify({
-      version: version.rows[0]?.value ?? "none",
+      // Changes when a login changes or someone joins the family, so Buddy is always up to date.
+      version: `${version.rows[0]?.value ?? "none"}/${admins.rows.length}`,
       users: admins.rows.map((r) => r.id),
       logins: rows.map((r) => ({ name: r.name, url: r.url, username: r.username, password: unscramble(r.password, config.dataKey!) })),
     }),
@@ -99,8 +101,10 @@ export async function pushLogins(pool: pg.Pool, config: Config) {
 
 /** If Buddy restarted and forgot the logins (or never had this version), hand them over again. */
 export async function syncLogins(pool: pg.Pool, config: Config) {
-  const version = (await pool.query(`SELECT value FROM settings WHERE key = 'logins_version'`)).rows[0]?.value;
-  if (!version) return;
+  const saved = (await pool.query(`SELECT value FROM settings WHERE key = 'logins_version'`)).rows[0]?.value;
+  if (!saved) return;
+  const people = Number((await pool.query(`SELECT count(*) FROM "user"`)).rows[0].count);
+  const version = `${saved}/${people}`;
   const res = await fetch(`${config.botUrl}/health`, { signal: AbortSignal.timeout(5_000) });
   const health = (await res.json()) as { logins_version?: string | null };
   if (health.logins_version !== version) await pushLogins(pool, config);

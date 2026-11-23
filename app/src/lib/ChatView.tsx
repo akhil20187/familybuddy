@@ -40,13 +40,52 @@ const ANSWERED: Record<string, string> = {
   always: "You said Always allow. Buddy won't ask again for this.",
   no: "You said No. Nothing was done.",
   late: "Answered too late. Nothing was done.",
+  code: "You sent the code. Buddy never saw it.",
   closed: "This question is closed.",
 };
 const BUTTON: Record<string, string> = { yes: "Yes", always: "Always allow", no: "No" };
 
-/** Yes / Always allow / No under a question, or what was answered. */
-function QuestionButtons({ ask, busy, onAnswer }: { ask: Ask; busy: boolean; onAnswer: (choice: "yes" | "always" | "no") => void }) {
+/** Yes / Always allow / No under a question (or a code box), or what was answered. */
+function QuestionButtons({ ask, busy, onAnswer }: {
+  ask: Ask;
+  busy: boolean;
+  onAnswer: (choice: "yes" | "always" | "no" | "code", code?: string) => void;
+}) {
+  const [code, setCode] = useState("");
   if (ask.state !== "open") return <Text style={s.answered}>{ANSWERED[ask.state] ?? ANSWERED.closed}</Text>;
+  if (ask.choices.includes("code")) {
+    // The code goes straight to the website through Buddy's browser; the AI never sees it.
+    const ready = /^[A-Za-z0-9-]{3,12}$/.test(code.trim());
+    return (
+      <View style={s.choices}>
+        <TextInput
+          value={code}
+          onChangeText={setCode}
+          placeholder="Code"
+          placeholderTextColor={colors.faint}
+          style={s.codeBox}
+          keyboardType="number-pad"
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          autoCapitalize="none"
+          maxLength={12}
+          aria-label="One-time code"
+          onSubmitEditing={() => ready && onAnswer("code", code.trim())}
+        />
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy || !ready}
+          onPress={() => onAnswer("code", code.trim())}
+          style={[s.choice, s.choiceYes, (busy || !ready) && { opacity: 0.5 }]}
+        >
+          <Text style={[s.choiceText, { color: colors.paper }]}>{busy ? "Sending…" : "Send code"}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => onAnswer("no")} style={[s.choice, s.choiceNo]}>
+          <Text style={s.choiceText}>Cancel</Text>
+        </Pressable>
+      </View>
+    );
+  }
   return (
     <View style={s.choices}>
       {ask.choices.map((c) => (
@@ -116,14 +155,14 @@ export function ChatView({ chat, kid }: {
 
   // A tap on one of Buddy's question buttons: only the person asked can, once.
   const [answering, setAnswering] = useState<number | null>(null);
-  async function answer(question: Message, choice: "yes" | "always" | "no") {
+  async function answer(question: Message, choice: "yes" | "always" | "no" | "code", code?: string) {
     if (answering) return;
     setAnswering(question.id);
     setError("");
     sending.current = true;
     loadNumber.current++;
     try {
-      const { state, reply } = await api.answerQuestion(chat, question.id, choice);
+      const { state, reply } = await api.answerQuestion(chat, question.id, choice, code);
       setMessages((m) => [
         ...m.map((x) => (x.id === question.id && x.ask ? { ...x, ask: { ...x.ask, state } } : x)),
         ...(reply && !m.some((x) => x.id === reply.id) ? [reply] : []),
@@ -210,7 +249,7 @@ export function ChatView({ chat, kid }: {
                 ) : (
                   <BuddyBubble>
                     <RichText text={item.text} style={s.text} />
-                    {item.ask ? <QuestionButtons ask={item.ask} busy={answering === item.id} onAnswer={(choice) => answer(item, choice)} /> : null}
+                    {item.ask ? <QuestionButtons ask={item.ask} busy={answering === item.id} onAnswer={(choice, code) => answer(item, choice, code)} /> : null}
                   </BuddyBubble>
                 )}
               </View>
@@ -256,6 +295,10 @@ const s = StyleSheet.create({
   choiceYes: { backgroundColor: colors.red },
   choiceNo: { backgroundColor: colors.fill },
   choiceText: { fontFamily: font.bold, fontSize: 15, color: colors.ink },
+  codeBox: {
+    minWidth: 120, flexGrow: 1, fontFamily: font.semibold, fontSize: 18, letterSpacing: 2, color: colors.ink,
+    backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8,
+  },
   answered: { fontFamily: font.semibold, fontSize: 13, color: colors.meta, paddingTop: 8 },
   composerBar: { paddingVertical: 10 },
   composer: {

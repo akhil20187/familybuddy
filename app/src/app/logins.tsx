@@ -102,7 +102,9 @@ export default function Logins() {
         <View style={s.safe}>
           <Text style={s.safeText}>
             🔒 Passwords are locked on your family server and never shown again, not even here. The AI model never sees them:
-            the browser fills them in itself, only on the website you saved. Only you (the admin) can see this page.
+            the browser fills them in itself, only on the website you saved. Any grown-up in the family can ask Buddy to use
+            them (never the kids). If a site asks for a one-time code, Buddy shows a code box in your chat, and the code goes
+            straight to the site. Only you (the admin) can see this page.
           </Text>
         </View>
 

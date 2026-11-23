@@ -58,7 +58,7 @@ def test_signing_in_hands_the_password_to_the_browser_never_to_the_model(saved):
 
 def test_only_people_allowed_can_sign_in_and_kids_never(saved):
     someone = {**ADMIN, "sender_id": "asha1"}
-    assert "only" in tools.run_tool("browser", {"action": "sign_in", "login": "School portal"}, someone).lower()
+    assert "only" in tools.run_tool("browser", {"action": "sign_in", "login": "School portal"}, someone).lower()  # not in the family list
     kid = {**ADMIN, "sender_id": "kid:p1", "kid": True}
     assert "grown-up" in tools.run_tool("browser", {"action": "sign_in", "login": "School portal"}, kid).lower()
     assert not [r for r in saved if r["args"][:2] == ["auth", "save"]]

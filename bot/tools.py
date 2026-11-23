@@ -491,8 +491,8 @@ ASK_FIRST_SERVERS = {
 
 def needs_yes(name, tool_input=None):
     """Whether this tool must wait for the family's Yes before it runs."""
-    if name == "browser" and (tool_input or {}).get("action") == "sign_in":
-        return True  # signing in with a saved login (see vault.py)
+    if name == "browser" and (tool_input or {}).get("action") in ("sign_in", "ask_code"):
+        return True  # signing in with a saved login (see vault.py), or asking for a one-time code
     server = name.split(mcp_tools.JOIN)[0] if mcp_tools.JOIN in name else None
     if server in ASK_FIRST_SERVERS:
         return name not in ASK_FIRST_SERVERS[server]

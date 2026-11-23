@@ -65,3 +65,16 @@ test("nobody else can tap someone's question", async () => {
   expect((await admin.call("POST", `/api/chats/${chat.id}/messages/${question.id}/answer`, { choice: "yes" })).status).toBe(404);
   expect(bot.taps).toEqual([]);
 });
+
+test("a code box: the code is passed straight to Buddy and never stored by the server", async () => {
+  const { asha, me, chat, question } = await asked(["code", "no"]);
+  expect(question.ask.choices).toEqual(["code", "no"]);
+  const bad = await asha.call("POST", `/api/chats/${chat.id}/messages/${question.id}/answer`, { choice: "code", code: "12; rm" });
+  expect(bad.status).toBe(422); // they can type it again
+  const r = await asha.call("POST", `/api/chats/${chat.id}/messages/${question.id}/answer`, { choice: "code", code: "482913" });
+  expect(r.status).toBe(200);
+  expect(r.body.state).toBe("code");
+  expect(bot.taps.at(-1)).toEqual({ number: "q1", choice: "code", code: "482913", user_id: me.id });
+  const stored = await server.pool.query(`SELECT * FROM messages`);
+  expect(JSON.stringify(stored.rows)).not.toContain("482913");
+});

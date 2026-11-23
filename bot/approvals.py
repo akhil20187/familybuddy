@@ -37,6 +37,9 @@ MINUTES = 10
 # the family must see everything they are saying Yes to.
 MAX_QUESTION = 1500
 
+CODE_WAITING = ("Not done yet. The person has been sent a box in the app to type the code into. Tell them to "
+                "type the code they were sent into the box under your message, and that you'll carry on once "
+                "they send it. Don't talk about buttons. Do not say it was done.")
 NOT_DONE = ("Not done yet. This step needs the family's Yes, so they have been sent a question with "
             "Yes and No buttons. Tell them you are waiting for their answer. Do not say it was done.")
 
@@ -76,6 +79,11 @@ def describe(asker, name, tool_input):
     Each detail is written the way a program would write it, on one line, so a detail with
     a line break tucked inside cannot pass itself off as a second detail.
     """
+    if name == "browser" and (tool_input or {}).get("action") == "ask_code":
+        import browser
+        why = " ".join(str((tool_input or {}).get("why") or "This site sent you a code").split())[:140]
+        return (asker + ": " + why.rstrip(".") + ".\n\nType the code here. It goes straight into the page on "
+                + browser.current_host() + ", and Buddy never sees it.")
     if name == "browser" and (tool_input or {}).get("action") == "sign_in":
         import vault
         from urllib.parse import urlsplit
@@ -105,9 +113,15 @@ def ask(context, name, tool_input):
     if chat_id is None or asker_id is None:
         # The terminal chat and routines have nobody to press a button.
         raise ValueError("this step needs a Yes from a family member, and it can only be asked for in a Telegram chat.")
+    is_code = is_code_question(name, tool_input)
+    if is_code and not deliver.is_app_chat(chat_id):
+        raise ValueError("a one-time code can only be asked for in the family app.")
     words = describe(context.get("sender", "Someone"), name, tool_input)
     number = uuid.uuid4().hex[:12]
-    choices = ["yes", "always", "no"] if always_key(name, tool_input) else ["yes", "no"]
+    if is_code:
+        choices = ["code", "no"]  # a code box, or Cancel
+    else:
+        choices = ["yes", "always", "no"] if always_key(name, tool_input) else ["yes", "no"]
     # Send the new question first. If that fails, the old one is left exactly as it was.
     if deliver.is_app_chat(chat_id):
         # In the app the question waits in the outbox with its buttons, in the chat it was asked in.
@@ -126,7 +140,7 @@ def ask(context, name, tool_input):
         "tool": name, "input": tool_input or {}, "words": words, "message_id": message_id, "at": time.time(),
     }
     save(waiting)
-    return NOT_DONE
+    return CODE_WAITING if is_code else NOT_DONE
 
 
 def retire(question, outcome):
@@ -150,7 +164,10 @@ def answer(data, presser_id):
     choice, _, number = str(data).partition(":")
     waiting = load()
     question = next((one for one in waiting.values() if one["id"] == number), None)
-    if question is None or choice not in ("yes", "no", "always"):
+    if question is None or choice not in ("yes", "no", "always", "code"):
+        return "gone", None
+    # A code question is answered with a code (or No); any other question never with a code.
+    if (choice == "code") != is_code_question(question["tool"], question["input"]) and choice != "no":
         return "gone", None
     if choice == "always" and not always_key(question["tool"], question["input"]):
         return "gone", None  # "Always" was never offered for this step
@@ -170,6 +187,10 @@ def answer(data, presser_id):
 # Offered only for steps that can't spend money or be taken back: signing in to a saved
 # login. Never for orders or payments, which always ask.
 LABELS = {"yes": "Yes", "always": "Always allow", "no": "No"}
+
+
+def is_code_question(name, tool_input):
+    return name == "browser" and (tool_input or {}).get("action") == "ask_code"
 
 
 def always_key(name, tool_input):

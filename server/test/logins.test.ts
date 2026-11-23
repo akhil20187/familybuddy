@@ -20,6 +20,8 @@ const PORTAL = { name: "School portal", url: "https://portal.school.example/logi
 test("the admin saves a login: the list never shows the password, the database keeps it locked, Buddy gets it", async () => {
   const admin = await signInAdmin(server);
   const adminId = (await admin.call("GET", "/api/me")).body.id;
+  const asha = await joinAs(server, admin, "asha", "Asha");
+  const ashaId = (await asha.call("GET", "/api/me")).body.id;
   expect((await admin.call("POST", "/api/logins", PORTAL)).status).toBe(201);
   const list = (await admin.call("GET", "/api/logins")).body;
   expect(list).toEqual([expect.objectContaining({ name: "School portal", url: PORTAL.url, username: PORTAL.username, alwaysAllowed: false })]);
@@ -28,7 +30,8 @@ test("the admin saves a login: the list never shows the password, the database k
   expect(JSON.stringify(raw.rows)).not.toContain("S3cret"); // locked with DATA_KEY
   const handed = bot.logins.at(-1);
   expect(handed.logins).toEqual([PORTAL]);
-  expect(handed.users).toEqual([adminId]);
+  // Any grown-up in the family may use the saved logins (kids have no accounts, so never).
+  expect([...handed.users].sort()).toEqual([adminId, ashaId].sort());
 });
 
 test("changing a login keeps the old password unless a new one is given; removing takes it away", async () => {
@@ -77,4 +80,13 @@ test("a login said Always allow to shows it, and can be set back to ask every ti
   expect(login.alwaysAllowed).toBe(true);
   expect((await admin.call("POST", `/api/logins/${login.id}/ask-again`)).status).toBe(200);
   expect(bot.always[adminId]).toEqual([]);
+});
+
+test("someone who joins later can use the saved logins too", async () => {
+  const admin = await signInAdmin(server);
+  await admin.call("POST", "/api/logins", PORTAL);
+  const asha = await joinAs(server, admin, "asha", "Asha");
+  const ashaId = (await asha.call("GET", "/api/me")).body.id;
+  await server.pollOutbox();
+  expect(bot.logins.at(-1).users).toContain(ashaId);
 });

@@ -378,8 +378,14 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const question = rows[0];
     if (!question) return c.json({ error: "That question isn't here." }, 404);
     if (question.ask_state !== "open") return c.json({ error: "This question was already answered." }, 409);
-    const choice = String((await c.req.json().catch(() => ({}))).choice ?? "");
+    const body = await c.req.json().catch(() => ({}));
+    const choice = String(body.choice ?? "");
     if (!String(question.ask_choices).split(",").includes(choice)) return c.json({ error: "That isn't one of the buttons." }, 400);
+    // A one-time code goes straight on to Buddy (and into the website); it is never stored here.
+    const code = choice === "code" ? String(body.code ?? "").trim() : undefined;
+    if (choice === "code" && !/^[A-Za-z0-9-]{3,12}$/.test(code!)) {
+      return c.json({ error: "That doesn't look like a code. Type just the code, like 482913." }, 422);
+    }
     // Closed first, so a second tap can't slip in while Buddy works on the first.
     const claimed = await pool.query(`UPDATE messages SET ask_state = $2 WHERE id = $1 AND ask_state = 'open'`, [question.id, choice]);
     if (!claimed.rowCount) return c.json({ error: "This question was already answered." }, 409);
@@ -388,7 +394,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
       const res = await fetch(`${config.botUrl}/approvals/answer`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-worker-secret": config.workerSecret },
-        body: JSON.stringify({ number: question.ask_id, choice, user_id: me.id }),
+        body: JSON.stringify({ number: question.ask_id, choice, user_id: me.id, ...(code ? { code } : {}) }),
         signal: AbortSignal.timeout(config.botTimeoutMs),
       });
       if (!res.ok) throw new Error(`bot answered ${res.status}`);
@@ -397,7 +403,11 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
       await pool.query(`UPDATE messages SET ask_state = 'open' WHERE id = $1`, [question.id]);
       return c.json({ error: BOT_DOWN }, 502);
     }
-    const state = ["yes", "always", "no", "late"].includes(answer.outcome) ? answer.outcome : "closed";
+    if (answer.outcome === "bad code") {
+      await pool.query(`UPDATE messages SET ask_state = 'open' WHERE id = $1`, [question.id]);
+      return c.json({ error: "That doesn't look like a code. Type just the code, like 482913." }, 422);
+    }
+    const state = ["yes", "always", "no", "late", "code"].includes(answer.outcome) ? answer.outcome : "closed";
     await pool.query(`UPDATE messages SET ask_state = $2 WHERE id = $1`, [question.id, state]);
     let reply = null;
     if (answer.reply) {

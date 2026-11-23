@@ -8,7 +8,7 @@ export type FakeBot = {
   url: string;
   outbox: { id: number; chat_id: string; text: string; at: string; ask?: string; choices?: string[] }[];
   /** Taps on Yes / Always allow / No the server passed on. */
-  taps: { number: string; choice: string; user_id: string }[];
+  taps: { number: string; choice: string; user_id: string; code?: string }[];
   /** Every list of logins the server handed over (newest last), and Always-allow keys by person. */
   logins: any[];
   always: Record<string, string[]>;
@@ -197,6 +197,9 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         bot.taps.push(b);
         const asked = bot.outbox.find((i) => i.ask === b.number);
         if (!asked) return send(res, 200, { outcome: "gone", reply: null, outbox_id: null });
+        if (b.choice === "code" && !/^[A-Za-z0-9-]{3,12}$/.test(String(b.code ?? ""))) {
+          return send(res, 200, { outcome: "bad code", reply: null, outbox_id: null });
+        }
         const reply = b.choice === "no" ? "Cancelled. Nothing was done." : "Done: " + b.choice;
         const outbox_id = nextId++;
         bot.outbox.push({ id: outbox_id, chat_id: asked.chat_id, text: reply, at: "x" });
