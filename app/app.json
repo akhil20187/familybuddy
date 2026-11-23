@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Buddy",
+    "slug": "familybuddy",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "name": "Buddy",
+      "shortName": "Buddy",
+      "themeColor": "#C8392B",
+      "backgroundColor": "#FBF9F4"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-font"
+    ],
+    "scheme": "familybuddy",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
