@@ -1,31 +1,31 @@
 // Me: your profile, the family, what Buddy remembers, and (for the admin) invites and the AI model.
+// Design: F-Settings.
 import { router, useFocusEffect, type Href } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api, type Person } from "@/lib/api";
 import { useSession } from "@/lib/session";
-import { colors, font } from "@/lib/theme";
-import { Page, styles } from "@/lib/ui";
+import { colors, font, personColour } from "@/lib/theme";
+import { Button, Page, SectionHeading, styles } from "@/lib/ui";
 
-function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+function Avatar({ name, size, colour }: { name: string; size: number; colour: string }) {
   return (
-    <View style={[s.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
+    <View style={[s.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: colour }]}>
       <Text style={[s.avatarText, { fontSize: size * 0.42 }]}>{name.charAt(0).toUpperCase()}</Text>
     </View>
   );
 }
 
-function Row({ title, detail, href, onPress, danger }: { title: string; detail?: string; href?: Href; onPress?: () => void; danger?: boolean }) {
+function Row({ title, href }: { title: string; href: Href }) {
   return (
-    <Pressable accessibilityRole={href ? "link" : "button"} onPress={href ? () => router.push(href) : onPress} style={s.row}>
-      <Text style={[s.rowTitle, danger && { color: colors.redDark }]}>{title}</Text>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        {detail ? <Text style={s.rowDetail}>{detail}</Text> : null}
-        {href ? <Text style={s.chevron}>›</Text> : null}
-      </View>
+    <Pressable accessibilityRole="link" onPress={() => router.push(href)} style={styles.row}>
+      <Text style={[styles.rowText, { flex: 1 }]}>{title}</Text>
+      <Text style={styles.chevron}>›</Text>
     </Pressable>
   );
 }
+
+const roleName = (role: string) => (role === "admin" ? "Family admin" : "Grown-up");
 
 export default function Me() {
   const { me, setMe } = useSession();
@@ -45,73 +45,74 @@ export default function Me() {
 
   if (!me) return null;
   const admin = me.role === "admin";
+  // You are the profile card, so you're not repeated in the family rows.
+  const others = family.filter((p) => p.id !== me.id);
 
   return (
     <Page>
-      <ScrollView contentContainerStyle={{ paddingVertical: 20, gap: 22 }}>
+      <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 28, gap: 22 }}>
         <Text style={styles.title}>Me</Text>
 
-        <View style={[s.card, s.profile]}>
-          <Avatar name={me.name} size={56} />
-          <View style={{ flex: 1, gap: 2 }}>
+        <View style={s.profile}>
+          <Avatar name={me.name} size={60} colour={colors.red} />
+          <View style={{ flex: 1, gap: 3 }}>
             <Text style={s.profileName}>{me.name}</Text>
-            <Text style={s.rowDetail}>@{me.username} · {admin ? "Family admin" : "Family member"}</Text>
+            <Text style={s.profileRole}>{admin ? "Grown-up · family admin" : "Grown-up"}</Text>
+            <Text style={s.profileSub}>Signed in as @{me.username}</Text>
           </View>
         </View>
 
-        <View style={{ gap: 8 }}>
-          <Text style={s.section}>Family · {family.length} {family.length === 1 ? "person" : "people"}</Text>
-          <View style={s.card}>
-            {family.map((p, i) => (
-              <View key={p.id} style={[s.person, i > 0 && s.divider]}>
-                <Avatar name={p.name} />
-                <View style={{ flex: 1 }}>
-                  <Text style={s.rowTitle}>{p.name}{p.id === me.id ? " (you)" : ""}</Text>
-                  <Text style={s.rowDetail}>{p.role === "admin" ? "Family admin" : "Member"}</Text>
-                </View>
+        <View style={{ gap: 4 }}>
+          <SectionHeading>Family · {family.length || 1} {family.length === 1 ? "person" : "people"}</SectionHeading>
+          <View>
+            {others.map((p) => (
+              <View key={p.id} style={[styles.row, { paddingVertical: 10 }]}>
+                <Avatar name={p.name} size={32} colour={personColour(p.name)} />
+                <Text style={s.personName}>{p.name}</Text>
+                <Text style={[styles.rowMeta, { fontSize: 13, marginLeft: "auto" }]}>{roleName(p.role)}</Text>
               </View>
             ))}
-            {admin ? (
-              <View style={s.divider}>
-                <Row title="+ Invite someone" href="/invites" />
-              </View>
-            ) : null}
           </View>
+          {admin ? (
+            <Pressable accessibilityRole="link" onPress={() => router.push("/invites")} style={{ paddingTop: 10 }}>
+              <Text style={s.invite}>+ Invite someone</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {admin ? (
-          <View style={{ gap: 8 }}>
-            <Text style={s.section}>Buddy</Text>
-            <View style={s.card}>
+          <View style={{ gap: 4 }}>
+            <SectionHeading>Buddy</SectionHeading>
+            <View>
               <Row title="AI model" href="/ai" />
             </View>
           </View>
         ) : null}
 
-        <View style={{ gap: 8 }}>
-          <Text style={s.section}>For me</Text>
-          <View style={s.card}>
+        <View style={{ gap: 4 }}>
+          <SectionHeading>For me</SectionHeading>
+          <View>
             <Row title="What Buddy remembers about our family" href="/notes" />
-            <View style={s.divider}><Row title="Change password" href="/password" /></View>
-            <View style={s.divider}><Row title="Sign out" onPress={signOut} danger /></View>
+            <Row title="Change password" href="/password" />
           </View>
         </View>
+
+        <Button title="Sign out" onPress={signOut} kind="outline" />
       </ScrollView>
     </Page>
   );
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 16 },
-  profile: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16 },
-  profileName: { fontFamily: font.bold, fontSize: 22, color: colors.ink },
-  avatar: { backgroundColor: colors.red, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontFamily: font.bold, color: colors.cream },
-  section: { fontFamily: font.semibold, fontSize: 14, color: colors.soft, textTransform: "uppercase", letterSpacing: 0.6 },
-  person: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
-  divider: { borderTopWidth: 1, borderTopColor: colors.line },
-  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 15 },
-  rowTitle: { fontFamily: font.semibold, fontSize: 16, color: colors.ink },
-  rowDetail: { fontFamily: font.regular, fontSize: 14, color: colors.soft },
-  chevron: { fontFamily: font.semibold, fontSize: 22, color: colors.soft },
+  profile: {
+    flexDirection: "row", alignItems: "center", gap: 14, padding: 16,
+    backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 16,
+  },
+  profileName: { fontFamily: font.heavy, fontSize: 20, color: colors.ink },
+  profileRole: { fontFamily: font.regular, fontSize: 14, color: colors.meta },
+  profileSub: { fontFamily: font.regular, fontSize: 13, color: colors.meta },
+  avatar: { alignItems: "center", justifyContent: "center" },
+  avatarText: { fontFamily: font.bold, color: colors.paper },
+  personName: { fontFamily: font.semibold, fontSize: 16, color: colors.ink },
+  invite: { fontFamily: font.semibold, fontSize: 15, color: colors.redText },
 });

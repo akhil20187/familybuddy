@@ -1,5 +1,12 @@
 // The frame around every screen: fonts, who is signed in, and where signed-out people go.
-import { InterTight_500Medium, InterTight_600SemiBold, InterTight_800ExtraBold, useFonts } from "@expo-google-fonts/inter-tight";
+import {
+  InterTight_400Regular,
+  InterTight_500Medium,
+  InterTight_600SemiBold,
+  InterTight_700Bold,
+  InterTight_800ExtraBold,
+  useFonts,
+} from "@expo-google-fonts/inter-tight";
 import { Redirect, Stack, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, View } from "react-native";
@@ -24,7 +31,7 @@ function Guard() {
 }
 
 export default function Layout() {
-  const [loaded] = useFonts({ InterTight_500Medium, InterTight_600SemiBold, InterTight_800ExtraBold });
+  const [loaded] = useFonts({ InterTight_400Regular, InterTight_500Medium, InterTight_600SemiBold, InterTight_700Bold, InterTight_800ExtraBold });
   if (!loaded) return null;
   return (
     <SafeAreaProvider>

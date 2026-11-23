@@ -6,7 +6,7 @@ import { styles } from "./ui";
 export function BackLink({ label, fallback }: { label: string; fallback: Href }) {
   return (
     <Pressable accessibilityRole="link" onPress={() => (router.canGoBack() ? router.back() : router.replace(fallback))}>
-      <Text style={styles.quietText}>‹ {label}</Text>
+      <Text style={styles.link}>‹ {label}</Text>
     </Pressable>
   );
 }

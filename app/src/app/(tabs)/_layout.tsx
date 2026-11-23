@@ -2,28 +2,42 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Tabs } from "expo-router";
 import type { ColorValue } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, font } from "@/lib/theme";
 
 type IconName = keyof typeof Ionicons.glyphMap;
-const icon = (name: IconName) => ({ color, size }: { color: ColorValue; size: number }) => (
-  <Ionicons name={name} color={color as string} size={size} />
+// Thin line icons at 22px, as in the designs.
+const icon = (name: IconName) => ({ color }: { color: ColorValue }) => (
+  <Ionicons name={name} color={color as string} size={22} />
 );
 
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
+  // The design's bar is about 72px: 8px above the icon and 24px below the label
+  // (on a phone with a home bar, that bottom space is the home bar's own space).
+  const below = Math.max(insets.bottom, 14);
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.red,
+        tabBarActiveTintColor: colors.redText,
         tabBarInactiveTintColor: colors.soft,
-        tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.line },
-        tabBarLabelStyle: { fontFamily: font.semibold, fontSize: 12 },
+        tabBarStyle: {
+          backgroundColor: colors.paper,
+          borderTopColor: colors.line,
+          height: 60 + below, // 8px above, then 52px for the icon and its label
+          paddingTop: 8,
+          paddingBottom: below,
+        },
+        tabBarItemStyle: { paddingTop: 0, paddingBottom: 0, height: 52 },
+        tabBarIconStyle: { height: 24 },
+        tabBarLabelStyle: { fontFamily: font.semibold, fontSize: 12, lineHeight: 15, marginTop: 3 },
         sceneStyle: { backgroundColor: colors.cream },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Chat", tabBarIcon: icon("chatbubble-ellipses-outline") }} />
+      <Tabs.Screen name="index" options={{ title: "Chat", tabBarIcon: icon("chatbubble-outline") }} />
       <Tabs.Screen name="lists" options={{ title: "Lists", tabBarIcon: icon("list-outline") }} />
-      <Tabs.Screen name="me" options={{ title: "Me", tabBarIcon: icon("person-circle-outline") }} />
+      <Tabs.Screen name="me" options={{ title: "Me", tabBarIcon: icon("person-outline") }} />
     </Tabs>
   );
 }

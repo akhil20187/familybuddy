@@ -1,34 +1,29 @@
-// One list (Groceries, Repairs, ...): add things, see who added them, tick them off.
+// One list (Groceries, Repairs, ...): add things, see who added them, tick them off (design: F-Groceries).
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, type ListItem } from "@/lib/api";
-import { colors, font } from "@/lib/theme";
-import { ErrorText, Page, styles } from "@/lib/ui";
+import { BackLink } from "@/lib/BackLink";
 import { pretty } from "@/lib/pretty";
+import { useSession } from "@/lib/session";
+import { colors, font, personColour } from "@/lib/theme";
+import { ErrorText, Page, styles } from "@/lib/ui";
 
-function when(added: string | null) {
-  if (!added) return "";
-  const days = Math.round((Date.now() - new Date(added + "T12:00:00").getTime()) / 86_400_000);
-  if (days <= 0) return "today";
-  if (days === 1) return "yesterday";
-  if (days < 7) return `${days} days ago`;
-  return new Date(added).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-}
-
-function detail(item: ListItem) {
-  const extras = Object.entries(item.fields ?? {}).map(([k, v]) => (k === "quantity" ? v : `${k}: ${v}`));
-  return extras.join(" · ");
+/** "Milk, 2 litres" (the amount sits inline, as in the design). */
+function label(item: ListItem) {
+  const extras = Object.entries(item.fields ?? {}).map(([k, v]) => (k === "quantity" ? v : `${k} ${v}`));
+  return [pretty(item.name), ...extras].join(", ");
 }
 
 export default function OneList() {
   const { name } = useLocalSearchParams<{ name: string }>();
+  const { me } = useSession();
   const [items, setItems] = useState<ListItem[] | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [ticking, setTicking] = useState<string | null>(null);
+  const [ticked, setTicked] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -59,7 +54,7 @@ export default function OneList() {
   }
 
   async function tick(item: string) {
-    setTicking(item);
+    setTicked(item);
     setError("");
     try {
       await api.tickOff(name, item);
@@ -67,37 +62,35 @@ export default function OneList() {
     } catch (problem) {
       setError((problem as Error).message);
     } finally {
-      setTicking(null);
+      setTicked(null);
     }
   }
 
   return (
     <Page>
-      <ScrollView contentContainerStyle={{ paddingVertical: 20, gap: 18 }} keyboardShouldPersistTaps="handled">
-        <Pressable accessibilityRole="link" onPress={() => (router.canGoBack() ? router.back() : router.replace("/lists"))}>
-          <Text style={styles.quietText}>‹ Lists</Text>
-        </Pressable>
-        <View style={{ gap: 4 }}>
-          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10 }}>
-            <Text style={styles.title}>{pretty(name ?? "")}</Text>
-            {items ? <Text style={s.badge}>{items.length}</Text> : null}
-          </View>
-          <Text style={styles.body}>Shared with the whole family</Text>
+      <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 28, gap: 16 }} keyboardShouldPersistTaps="handled">
+        <View style={s.topRow}>
+          <BackLink label="Lists" fallback="/lists" />
+          <Text style={s.shared}>Shared with the whole family</Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10 }}>
+          <Text style={styles.title}>{pretty(name ?? "")}</Text>
+          {items ? <Text style={s.count}>{items.length}</Text> : null}
         </View>
 
-        <View style={s.addRow}>
+        <View style={s.addBox}>
           <TextInput
             value={draft}
             onChangeText={setDraft}
-            placeholder={`Add to ${name}`}
-            placeholderTextColor="#9C978D"
+            placeholder="Add an item…"
+            placeholderTextColor={colors.faint}
             style={s.addInput}
             aria-label={`Add to ${name}`}
             onSubmitEditing={add}
             returnKeyType="done"
           />
-          <Pressable accessibilityRole="button" aria-label="Add" onPress={add} style={[s.addButton, (!draft.trim() || busy) && { opacity: 0.4 }]}>
-            {busy ? <ActivityIndicator color={colors.cream} /> : <Ionicons name="add" size={24} color={colors.cream} />}
+          <Pressable accessibilityRole="button" aria-label="Add" onPress={add} style={[s.addButton, !draft.trim() && { opacity: 0.5 }]}>
+            {busy ? <ActivityIndicator color={colors.soft} /> : <Ionicons name="add" size={22} color={colors.ink} />}
           </Pressable>
         </View>
         <ErrorText>{error}</ErrorText>
@@ -105,28 +98,31 @@ export default function OneList() {
         {items === null && !error ? <ActivityIndicator color={colors.red} /> : null}
         {items && items.length === 0 ? <Text style={styles.body}>Nothing on this list. Add something above, or ask Buddy.</Text> : null}
         {items && items.length > 0 && (
-          <View style={s.card}>
-            {items.map((item, i) => (
-              <View key={item.name} style={[s.row, i > 0 && s.divider]}>
-                <Pressable
-                  accessibilityRole="checkbox"
-                  aria-label={`Tick off ${item.name}`}
-                  onPress={() => tick(item.name)}
-                  style={s.tick}
-                  hitSlop={8}
-                >
-                  {ticking === item.name ? <Ionicons name="checkmark" size={16} color={colors.red} /> : null}
-                </Pressable>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={s.item}>
-                    {pretty(item.name)}
-                    {detail(item) ? <Text style={s.extra}>{"  " + detail(item)}</Text> : null}
-                  </Text>
-                  {item.due ? <Text style={s.due}>Due {item.due}</Text> : null}
+          <View>
+            {items.map((item) => {
+              const mine = item.by && me && item.by === me.name;
+              return (
+                <View key={item.name} style={[styles.row, { paddingVertical: 8 }]}>
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    aria-checked={ticked === item.name}
+                    aria-label={`Tick off ${item.name}`}
+                    onPress={() => tick(item.name)}
+                    style={[s.tick, ticked === item.name && s.tickOn]}
+                    hitSlop={12}
+                  >
+                    {ticked === item.name ? <Ionicons name="checkmark" size={14} color={colors.paper} /> : null}
+                  </Pressable>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.rowText}>{label(item)}</Text>
+                    {item.due ? <Text style={s.due}>Due {item.due}</Text> : null}
+                  </View>
+                  {item.by ? (
+                    <Text style={[s.by, { color: mine ? colors.meta : personColour(item.by) }]}>{mine ? "You" : item.by}</Text>
+                  ) : null}
                 </View>
-                <Text style={s.meta}>{[item.by, when(item.added)].filter(Boolean).join(" · ")}</Text>
-              </View>
-            ))}
+              );
+            })}
           </View>
         )}
         <Text style={s.tip}>Tick something to take it off the list.</Text>
@@ -136,20 +132,18 @@ export default function OneList() {
 }
 
 const s = StyleSheet.create({
-  badge: { fontFamily: font.semibold, fontSize: 18, color: colors.red },
-  addRow: { flexDirection: "row", gap: 8 },
-  addInput: {
-    flex: 1, fontFamily: font.regular, fontSize: 17, color: colors.ink, backgroundColor: colors.paper,
-    borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12,
+  topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  shared: { fontFamily: font.regular, fontSize: 13, color: colors.meta },
+  count: { fontFamily: font.medium, fontSize: 20, color: colors.soft },
+  addBox: {
+    flexDirection: "row", alignItems: "center", backgroundColor: colors.paper, borderWidth: 1,
+    borderColor: colors.line, borderRadius: 12, paddingLeft: 14, paddingRight: 6, paddingVertical: 6,
   },
-  addButton: { backgroundColor: colors.red, borderRadius: 12, width: 50, alignItems: "center", justifyContent: "center" },
-  card: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 16 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 13 },
-  divider: { borderTopWidth: 1, borderTopColor: colors.line },
-  tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: colors.line, alignItems: "center", justifyContent: "center" },
-  item: { fontFamily: font.semibold, fontSize: 16, color: colors.ink },
-  extra: { fontFamily: font.regular, fontSize: 15, color: colors.soft },
-  due: { fontFamily: font.regular, fontSize: 13, color: colors.redDark },
-  meta: { fontFamily: font.regular, fontSize: 13, color: colors.soft },
-  tip: { fontFamily: font.regular, fontSize: 14, color: colors.soft },
+  addInput: { flex: 1, fontFamily: font.regular, fontSize: 16, color: colors.ink, paddingVertical: 6 },
+  addButton: { width: 38, height: 38, borderRadius: 9, backgroundColor: colors.fill, alignItems: "center", justifyContent: "center" },
+  tick: { width: 20, height: 20, borderRadius: 5, borderWidth: 2, borderColor: colors.faint, alignItems: "center", justifyContent: "center" },
+  tickOn: { backgroundColor: colors.red, borderColor: colors.red },
+  due: { fontFamily: font.regular, fontSize: 13, color: colors.redText },
+  by: { fontFamily: font.semibold, fontSize: 12 },
+  tip: { fontFamily: font.regular, fontSize: 14, color: colors.meta },
 });

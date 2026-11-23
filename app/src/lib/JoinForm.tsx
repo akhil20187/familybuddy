@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { api } from "./api";
 import { useSession } from "./session";
+import { colors } from "./theme";
 import { Button, ErrorText, Field, Page, styles, Wordmark } from "./ui";
 
 export function JoinForm({ code: fromLink = "" }: { code?: string }) {
@@ -47,7 +48,7 @@ export function JoinForm({ code: fromLink = "" }: { code?: string }) {
           <Text style={styles.title}>Join the family</Text>
           <Text style={styles.body}>Pick a username and a password. You'll stay signed in on this device.</Text>
         </View>
-        {linkOk === null ? <ActivityIndicator color="#C8392B" /> : null}
+        {linkOk === null ? <ActivityIndicator color={colors.red} /> : null}
         {linkOk === false ? (
           <ErrorText>This invite has been used or has expired. Ask for a new one.</ErrorText>
         ) : null}

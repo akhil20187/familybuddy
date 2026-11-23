@@ -7,7 +7,7 @@ import { api, type Invite } from "@/lib/api";
 import { BackLink } from "@/lib/BackLink";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
-import { Button, ErrorText, Page, styles } from "@/lib/ui";
+import { Button, ErrorText, Page, SectionHeading, styles } from "@/lib/ui";
 
 const STATUS = { open: "Not used yet", used: "Used", expired: "Expired" } as const;
 
@@ -65,7 +65,7 @@ export default function Invites() {
         )}
         {invites.length > 0 && (
           <View style={{ gap: 8 }}>
-            <Text style={styles.label}>Earlier invites</Text>
+            <SectionHeading>Earlier invites</SectionHeading>
             {invites.map((i) => (
               <View key={i.code} style={s.row}>
                 <Text style={s.rowCode}>{i.code}</Text>
