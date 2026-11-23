@@ -17,7 +17,7 @@ from datetime import date, timedelta
 
 CALENDAR_FILE = "calendar.json"
 
-FIELDS = ("title", "date", "end_date", "time", "end_time", "who", "repeat", "place", "link", "note", "school")
+FIELDS = ("title", "date", "end_date", "time", "end_time", "who", "repeat", "place", "link", "note", "school", "private")
 
 # School event tags, as in the design (F-Timetable's School events tab).
 TAGS = [
@@ -86,6 +86,8 @@ def clean(given, base=None):
     event["who"] = [" ".join(str(name).split())[:40] for name in who if str(name).strip()][:12]
     event["repeat"] = "weekly" if str(event.get("repeat") or "").lower() == "weekly" else ""
     event["school"] = bool(event.get("school"))
+    # Kept from the kids: hidden on the kids' iPad and from Buddy when a kid asks (a surprise, say).
+    event["private"] = bool(event.get("private"))
     event["tag"] = tag_for(event["title"]) if event["school"] else ""
     for key in ("place", "link", "note"):
         event[key] = str(event.get(key) or "").strip()[:300]

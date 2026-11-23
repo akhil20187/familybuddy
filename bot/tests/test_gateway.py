@@ -153,15 +153,19 @@ def test_a_kid_only_sees_and_cancels_their_own_reminders(tmp_list):
     assert any("electricity" in r["text"] for r in reminders.load_reminders())
 
 
-def test_a_kid_finds_only_their_own_and_whole_family_events(tmp_list):
+def test_a_kid_finds_every_family_event_except_ones_kept_from_the_kids(tmp_list):
     import family_calendar
     import tools
     family_calendar.add_event({"title": "Sports day", "date": "2026-11-28", "who": ["Aarav"]})
     family_calendar.add_event({"title": "Diwali party", "date": "2026-11-28"})
     family_calendar.add_event({"title": "Wedding to attend", "date": "2026-11-28", "who": ["Asha"]})
+    family_calendar.add_event({"title": "Birthday surprise", "date": "2026-11-28", "private": True})
     kid = {"kid": True, "sender": "Aarav", "chat_id": "app:kid:p1"}
     found = tools.run_tool("find_events", {"from": "2026-11-01", "to": "2026-11-30"}, kid)
-    assert "Sports day" in found and "Diwali party" in found and "Wedding" not in found
+    assert "Sports day" in found and "Diwali party" in found and "Wedding" in found
+    assert "surprise" not in found
+    grown_up = tools.run_tool("find_events", {"from": "2026-11-01", "to": "2026-11-30"}, {"sender": "Asha"})
+    assert "surprise" in grown_up
 
 
 def test_a_kid_is_never_shown_the_family_notes(tmp_list, monkeypatch):

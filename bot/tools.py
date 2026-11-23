@@ -43,6 +43,7 @@ EVENT_PROPS = {
                 "place": {"type": "string", "description": "Where, if said."},
                 "link": {"type": "string", "description": "Online class or meeting link, if given."},
                 "note": {"type": "string", "description": "Anything else worth remembering, such as what to bring."},
+                "private": {"type": "boolean", "description": "True to keep it from the kids (they won't see it on their iPad or hear of it from you): a surprise, or something private. Only when a grown-up asks."},
             }
 
 TOOLS = [
@@ -566,9 +567,8 @@ def run_tool(name, tool_input, context=None):
             if name == "find_events":
                 found = family_calendar.events_between(tool_input.get("from"), tool_input.get("to"))
                 if context.get("kid"):
-                    # A kid sees the whole family's events and their own, like on the kids' iPad.
-                    me = str(context.get("sender", "")).lower()
-                    found = [e for e in found if not e.get("who") or me in (w.lower() for w in e["who"])]
+                    # A kid sees every family event except ones a grown-up kept from the kids.
+                    found = [e for e in found if not e.get("private")]
                 if not found:
                     return "Nothing on the family calendar between those dates."
                 return "On the family calendar:\n" + "\n".join(family_calendar.describe(e) for e in found)

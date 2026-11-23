@@ -1,6 +1,6 @@
 // A kid's timetable (design: F-KidTimetable). Day: the week strip to pick a day, that day's
 // periods, and that day's after-school things (dance, swimming…). Events: everything coming up
-// for them and the whole family over the next month. Read only; grown-ups change it.
+// in the family over the next month (except what grown-ups keep from the kids). Read only; grown-ups change it.
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -15,13 +15,15 @@ import { WeekStrip } from "@/lib/WeekStrip";
 const AHEAD_DAYS = 31;
 
 /** One event: time (or "All day"), what, where, and Join or Map. */
-function EventRow({ e }: { e: CalEvent }) {
+function EventRow({ e, me }: { e: CalEvent; me: string }) {
   const link = safeLink(e.link);
+  // Someone else's plan says whose it is ("Mama · Wedding"); the kid's own doesn't need it.
+  const others = e.who.filter((w) => w.toLowerCase() !== me.toLowerCase());
   return (
     <View style={s.event}>
       <Text style={s.eventTime}>{e.time ? niceTime(e.time) : "All day"}</Text>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={s.eventTitle}>{e.title}</Text>
+        <Text style={s.eventTitle}>{others.length ? `${e.who.join(", ")} · ${e.title}` : e.title}</Text>
         <Text style={s.meta}>
           {[e.end_time ? `till ${niceTime(e.end_time)}` : "", e.place, e.repeat === "weekly" ? "every week" : "", e.note]
             .filter(Boolean)
@@ -53,7 +55,7 @@ export default function KidTimetable() {
   useFocusEffect(
     useCallback(() => {
       api.timetable(kid.name).then(setInfo, () => setInfo(null));
-      // The server only sends a kid their own and the whole family's events.
+      // The server leaves out events grown-ups keep from the kids.
       api.calendar(addDays(today(), -7), addDays(today(), 200)).then(setEvents, () => {});
     }, [kid.name]),
   );
@@ -116,7 +118,7 @@ export default function KidTimetable() {
           {thatDay.length ? (
             <View style={{ gap: 4 }}>
               <Text style={s.section}>Also on this day</Text>
-              {thatDay.map((e) => <EventRow key={e.id + e.date} e={e} />)}
+              {thatDay.map((e) => <EventRow key={e.id + e.date} e={e} me={kid.name} />)}
             </View>
           ) : null}
           {info?.updated ? <Text style={s.small}>{updatedLabel(info.updated)}{info.source ? ` · from ${info.source}` : ""}</Text> : null}
@@ -128,7 +130,7 @@ export default function KidTimetable() {
               {day === today() ? "Today · " : day === addDays(today(), 1) ? "Tomorrow · " : ""}
               {dayHeading(day).replace(/^(Today|Tomorrow) · /, "")}
             </Text>
-            {list.map((e) => <EventRow key={e.id + day} e={e} />)}
+            {list.map((e) => <EventRow key={e.id + day} e={e} me={kid.name} />)}
           </View>
         ))
       ) : (

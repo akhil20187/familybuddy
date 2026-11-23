@@ -97,16 +97,17 @@ test("a kid sees their own timetable and the groceries, and can add to the groce
   expect(bot.lists["groceries"].map((i) => [i.name, i.by])).toEqual([["cornflakes", "Aarav"]]);
 });
 
-test("a kid sees the family's events and their own, not other people's", async () => {
+test("a kid sees every family event except ones kept from the kids", async () => {
   bot.events.push(
     { id: "e1", title: "Sports day", date: "2026-11-28", who: ["Aarav"] },
     { id: "e2", title: "Diwali party", date: "2026-11-28", who: [] },
     { id: "e3", title: "Dentist", date: "2026-11-28", who: ["Aarvi"] },
+    { id: "e4", title: "Birthday surprise", date: "2026-11-28", who: [], private: true },
   );
   const ipad = await familyIpad();
   await ipad.call("POST", "/api/device/kid", { id: "p1" });
   const events = (await ipad.call("GET", "/api/calendar?from=2026-11-01&to=2026-11-30")).body;
-  expect(events.map((e: any) => e.title).sort()).toEqual(["Diwali party", "Sports day"]);
+  expect(events.map((e: any) => e.title).sort()).toEqual(["Dentist", "Diwali party", "Sports day"]);
 });
 
 test("a reminder Buddy sends a kid lands in that kid's chat", async () => {

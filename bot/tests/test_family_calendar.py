@@ -206,3 +206,11 @@ def test_same_title_on_another_day_or_for_another_child_is_a_new_event(tmp_list)
     cal.add_event({"title": "PTM", "date": "2026-12-05", "who": ["Aarav"]}, source="upload")
     cal.add_event({"title": "PTM", "date": "2026-11-28", "who": ["Aarvi"]}, source="upload")
     assert len(cal.load()) == 3
+
+
+def test_an_event_can_be_kept_from_the_kids(tmp_list):
+    e = cal.add_event({"title": "Birthday surprise", "date": "2026-12-01", "private": True})
+    assert e["private"] is True
+    assert cal.add_event({"title": "Dinner", "date": "2026-12-01"})["private"] is False
+    changed = cal.change_event(e["id"], {"private": False})
+    assert changed["private"] is False

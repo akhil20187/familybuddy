@@ -12,7 +12,7 @@ import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
 import { Button, ErrorText, Field, Page, SectionHeading, styles } from "@/lib/ui";
 
-const BLANK: Partial<CalEvent> = { title: "", date: "", time: "", end_time: "", end_date: "", who: [], repeat: "", place: "", link: "", note: "", school: false };
+const BLANK: Partial<CalEvent> = { title: "", date: "", time: "", end_time: "", end_date: "", who: [], repeat: "", place: "", link: "", note: "", school: false, private: false };
 
 export default function EventScreen() {
   const { id, date, weekly } = useLocalSearchParams<{ id?: string; date?: string; weekly?: string }>();
@@ -135,6 +135,19 @@ export default function EventScreen() {
             onValueChange={(on) => set("school", on)}
             trackColor={{ true: colors.red, false: colors.line }}
             aria-label="School event"
+          />
+        </View>
+
+        <View style={s.repeat}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Keep from the kids</Text>
+            <Text style={styles.rowMeta}>Hidden on the kids' iPad, e.g. a surprise</Text>
+          </View>
+          <Switch
+            value={Boolean(event.private)}
+            onValueChange={(on) => set("private", on)}
+            trackColor={{ true: colors.red, false: colors.line }}
+            aria-label="Keep from the kids"
           />
         </View>
 

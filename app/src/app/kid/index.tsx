@@ -85,10 +85,10 @@ export default function KidToday() {
         const link = safeLink(c.link);
         return (
           <View key={c.id} style={s.card}>
-            <Text style={s.cardLabel}>AFTER SCHOOL</Text>
+            <Text style={s.cardLabel}>{c.who.some((w) => w.toLowerCase() === kid.name.toLowerCase()) ? "AFTER SCHOOL" : "AT HOME"}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={s.cardTitle}>{c.title}</Text>
+                <Text style={s.cardTitle}>{c.who.some((w) => w.toLowerCase() !== kid.name.toLowerCase()) ? `${c.who.join(", ")} · ${c.title}` : c.title}</Text>
                 <Text style={s.meta}>{[niceTime(c.time), c.place, link ? "online" : ""].filter(Boolean).join(" · ")}</Text>
               </View>
               {link ? (
@@ -144,7 +144,7 @@ export default function KidToday() {
         <View style={s.card}>
           <Text style={s.cardTitle}>Also on {which}</Text>
           {allDay.map((e) => (
-            <Text key={e.id} style={s.periodName}>• {e.title}</Text>
+            <Text key={e.id} style={s.periodName}>• {e.who.some((w) => w.toLowerCase() !== kid.name.toLowerCase()) ? `${e.who.join(", ")} · ${e.title}` : e.title}</Text>
           ))}
         </View>
       ) : null}

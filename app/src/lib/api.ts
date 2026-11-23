@@ -57,6 +57,8 @@ export type CalEvent = {
   note?: string;
   added_by?: string;
   source?: string;
+  /** Kept from the kids: hidden on the kids' iPad. */
+  private?: boolean;
   /** True for events from the school (uploaded school calendar, or marked so). */
   school?: boolean;
   /** For school events: Event, Holiday, Exam, Due or Meeting. */

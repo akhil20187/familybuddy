@@ -677,10 +677,10 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const q = new URLSearchParams({ from: c.req.query("from") ?? "", to: c.req.query("to") ?? "" });
     const res = await viaBot(c, "GET", `/calendar?${q}`);
     if (res.status !== 200) return res;
-    const events = ((await res.json()) as { events: { who?: string[] }[] }).events;
+    const events = ((await res.json()) as { events: { who?: string[]; private?: boolean }[] }).events;
     if (!kid) return c.json(events);
-    const mine = (e: { who?: string[] }) => !e.who?.length || e.who.some((w) => w.toLowerCase() === kid.name.toLowerCase());
-    return c.json(events.filter(mine));
+    // A kid sees every family event except ones a grown-up kept from the kids.
+    return c.json(events.filter((e) => !(e as { private?: boolean }).private));
   });
   app.post("/api/calendar", async (c) => {
     const me = await signedIn(c);
