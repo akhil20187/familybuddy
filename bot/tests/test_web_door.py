@@ -43,6 +43,7 @@ def door(tmp_list):
         except urllib.error.HTTPError as problem:
             return problem.code, json.loads(problem.read() or b"{}")
 
+    call.base = base  # for checks that need raw bytes rather than JSON
     yield call
     server.shutdown()
     server.server_close()

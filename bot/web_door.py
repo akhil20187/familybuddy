@@ -31,6 +31,7 @@ import ai_settings
 import approvals
 import attachments
 import calendar_reader
+import chat_files
 import chatlog
 import family_calendar
 import food
@@ -113,6 +114,20 @@ def make_server(port, secret, ask=None):
                 return self.send_json(200, {"ok": True, "ai_version": ai_settings.version, "logins_version": vault.version})
             if not self.allowed():
                 return
+            if re.fullmatch(r"/outbox/\d+/file", address.path):
+                # A file waiting for the server (see chat_files.py). Its type was checked when it went in.
+                number = int(address.path.split("/")[2])
+                item = next((i for i in deliver.outbox_since(number - 1) if i["id"] == number), None)
+                if not item or "file" not in item or not os.path.exists(chat_files.where(number)):
+                    return self.send_json(404, {"error": "that file isn't here any more"})
+                with open(chat_files.where(number), "rb") as f:
+                    data = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", item["file"]["mime"])
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if address.path == "/outbox":
                 try:
                     after = int(parse_qs(address.query).get("after", ["0"])[0])
@@ -182,6 +197,10 @@ def make_server(port, secret, ask=None):
             if not self.allowed():
                 return
             address = urlparse(self.path).path
+            if re.fullmatch(r"/outbox/\d+/file/done", address):
+                # The server has its own copy now, so Buddy forgets this one.
+                chat_files.forget(int(address.split("/")[2]))
+                return self.send_json(200, {"ok": True})
             if address == "/calendar/read":
                 return self.read_upload()
             if address == "/timetable/read":

@@ -13,6 +13,7 @@ import pytest
 collect_ignore = ["outside"]
 
 import chatlog
+import chat_files
 import family_calendar
 import lists
 import people
@@ -46,6 +47,7 @@ def tmp_list(tmp_path, monkeypatch):
     monkeypatch.setattr(routines, "ROUTINES_FILE", str(tmp_path / "routines.json"))
     monkeypatch.setattr(chatlog, "CHATS_DB", str(tmp_path / "chats.db"))
     monkeypatch.setattr(chatlog, "OLD_CHATS_FILE", str(tmp_path / "chats.json"))
+    monkeypatch.setattr(chat_files, "FOLDER", str(tmp_path / "outbox_files"))
     return lists_file
 
 
