@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kid iPad timetable</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B8321F}a:hover{color:#8E2618}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1024px; height: 768px; box-sizing: border-box; background: #FBF9F4; color: #1A1A1A; font-family: 'Inter Tight', sans-serif; display: flex; overflow: hidden">
+  <nav aria-label="Aarav's lists" style="width: 240px; flex-shrink: 0; background: #F3F0E8; padding: 36px 20px; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box">
+    <span style="display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; margin-bottom: 24px"><span style="width: 36px; height: 36px; border-radius: 10px; background: #2F6DB5; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 16px">A</span>Aarav</span>
+    <a href="F-Kid.dc.html" style="color: #1A1A1A; text-decoration: none; border-radius: 10px; padding: 12px 14px; font-weight: 500; font-size: 17px; display: flex; justify-content: space-between">Today</a>
+    <a href="F-KidTimetable.dc.html" aria-current="page" style="background: #FFFFFF; color: #1A1A1A; text-decoration: none; border-radius: 10px; padding: 12px 14px; font-weight: 600; font-size: 17px">Timetable</a>
+    <a href="F-KidFood.dc.html" style="color: #1A1A1A; text-decoration: none; border-radius: 10px; padding: 12px 14px; font-weight: 500; font-size: 17px">Food in school</a>
+    <a href="F-KidChats.dc.html" style="color: #1A1A1A; text-decoration: none; border-radius: 10px; padding: 12px 14px; font-weight: 500; font-size: 17px; display: flex; justify-content: space-between">Chats<span style="color: #B8321F">2</span></a>
+    <a href="F-KidGroceries.dc.html" style="color: #1A1A1A; text-decoration: none; border-radius: 10px; padding: 12px 14px; font-weight: 500; font-size: 17px">Groceries</a>
+  </nav>
+
+  <main style="flex-grow: 1; padding: 36px 40px 28px; display: flex; flex-direction: column; gap: 16px; min-width: 0">
+    <header style="display: flex; justify-content: space-between; align-items: flex-end">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h1 style="margin: 0; font-weight: 800; font-size: 44px; letter-spacing: -0.03em; line-height: 1">Timetable</h1>
+        <span style="font-size: 16px; color: #5F5B53">Class 3B · week of 18 Nov</span>
+      </div>
+      <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 8px">
+        <span style="background: #E3F1E8; color: #1E6B3C; border-radius: 8px; padding: 6px 10px; font-size: 14px; font-weight: 600">Next holiday: winter break, from 24 Dec</span>
+        <div role="tablist" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #EFEBE2; border-radius: 10px; padding: 3px; width: 300px">
+          <button role="tab" style="border: 0; border-radius: 8px; padding: 8px; font-size: 15px; font-weight: 500; background: transparent; color: #4E4A43">Day</button>
+          <button role="tab" aria-selected="true" style="border: 0; border-radius: 8px; padding: 8px; font-size: 15px; font-weight: 600; background: #FFFFFF; color: #1A1A1A; box-shadow: 0 1px 3px rgba(0,0,0,0.12)">Week</button>
+          <button role="tab" style="border: 0; border-radius: 8px; padding: 8px; font-size: 15px; font-weight: 500; background: transparent; color: #4E4A43">Events</button>
+        </div>
+      </div>
+    </header>
+
+    <div style="display: grid; grid-template-columns: 54px repeat(5, minmax(0, 1fr)); gap: 4px; font-size: 13px">
+      <span></span>
+      <span style="text-align: center; font-weight: 600; color: #6B675E; padding: 6px 0">Mon 18</span>
+      <span style="text-align: center; font-weight: 600; color: #6B675E; padding: 6px 0">Tue 19</span>
+      <span style="text-align: center; font-weight: 600; color: #1A1A1A; padding: 6px 0; text-decoration: underline; text-underline-offset: 4px">Wed 20 · today</span>
+      <span style="text-align: center; font-weight: 700; color: #FFFFFF; background: #1A1A1A; border-radius: 8px; padding: 6px 0">Thu 21</span>
+      <span style="text-align: center; font-weight: 600; color: #6B675E; padding: 6px 0">Fri 22</span>
+
+      <sc-for list="{{ cells }}" as="c" hint-placeholder-count="48">
+        <div style="{{ c.style }}"><span style="{{ c.nameStyle }}">{{ c.name }}</span><span style="font-size: 14px; color: #3A3732">{{ c.note }}</span></div>
+      </sc-for>
+    </div>
+    <span style="font-size: 13px; color: #5F5B53">Thursday shows what to bring tomorrow. From the PDF Papa shared on Sun 17 Nov.</span>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1024,"height":768}}'>
+class Component extends DCLogic {
+renderVals() {
+  const cell = (bg, bar) => 'display: flex; flex-direction: column; gap: 1px; background: ' + bg + '; border-left: 3px solid ' + bar + '; border-radius: 6px; padding: 6px 8px; min-height: 54px; box-sizing: border-box';
+  const s = cell('#E6EEF8', '#2F6DB5');
+  const f = cell('#FBE9D6', '#C2701E');
+  const g = cell('#E3F1E8', '#1E6B3C');
+  const subj = (name, note) => ({ name: name, note: note || '', style: s });
+  const food = (name, note) => ({ name: name, note: note, style: f });
+  const games = (name, note) => ({ name: name, note: note || '', style: g });
+  const rows = [
+      { time: '8:10', cells: [subj('Maths'), subj('English'), subj('Maths'), subj('Maths', 'Maths book'), subj('Hindi')] },
+      { time: '8:50', cells: [subj('Hindi'), subj('EVS'), subj('Hindi'), subj('Hindi', 'Hindi book'), subj('English')] },
+      { time: '9:30', cells: [food('Breakfast', 'Idli'), food('Breakfast', 'Upma'), food('Breakfast', 'Paratha'), food('Breakfast', 'Poha'), food('Breakfast', 'Sprouts')] },
+      { time: '9:50', cells: [subj('EVS'), subj('Maths'), subj('EVS'), subj('EVS', 'EVS notebook'), subj('Maths')] },
+      { time: '10:30', cells: [subj('English'), games('Music'), subj('English'), subj('English', 'Stays in class'), subj('EVS')] },
+      { time: '11:10', cells: [games('Library'), subj('Hindi'), games('Computers'), games('PE', 'White kit'), games('PE', 'White kit')] },
+      { time: '11:50', cells: [food('Lunch', 'Dal rice'), food('Lunch', 'Chole'), food('Lunch', 'Pulao'), food('Lunch', 'Rajma rice'), food('Lunch', 'Paneer')] },
+      { time: '12:30', cells: [games('Art'), subj('GK'), games('Dance'), games('Art', 'Stays in class'), games('Clubs')] }
+  ];
+  const timeStyle = 'display: flex; flex-direction: column; align-items: flex-end; padding: 8px 6px 0 0; color: #6B675E';
+  const cells = [];
+  rows.forEach((r) => {
+    cells.push({ name: r.time, note: '', style: timeStyle, nameStyle: 'font-size: 15px; font-weight: 500' });
+    r.cells.forEach((c) => cells.push({ name: c.name, note: c.note, style: c.style, nameStyle: 'font-weight: 700; font-size: 16px' }));
+  });
+  return { cells: cells };
+}
+}
+</script>
+</body>
+</html>

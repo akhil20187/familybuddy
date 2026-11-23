@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>School food this week</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B8321F}a:hover{color:#8E2618}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FBF9F4; color: #1A1A1A; font-family: 'Inter Tight', sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 54px 20px 10px; display: flex; flex-direction: column; gap: 8px">
+    <a href="F-Parent.dc.html" style="color: #B8321F; text-decoration: none; font-size: 16px; font-weight: 500; min-height: 32px; display: flex; align-items: center">‹ Today</a>
+    <h1 style="margin: 0; font-weight: 800; font-size: 34px; letter-spacing: -0.03em; line-height: 1">Food in school</h1>
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <button aria-label="Previous week" style="border: 0; background: #EFEBE2; border-radius: 10px; width: 44px; height: 44px; font-size: 20px; color: #1A1A1A">‹</button>
+      <span style="font-size: 16px; font-weight: 600">This week · 18 – 22 Nov</span>
+      <button aria-label="Next week" style="border: 0; background: #EFEBE2; border-radius: 10px; width: 44px; height: 44px; font-size: 20px; color: #1A1A1A">›</button>
+    </div>
+    <span style="font-size: 14px; color: #5F5B53">From the menu screenshot shared on Sun 17 Nov · same for Aarav and Riya</span>
+  </header>
+
+  <div style="display: flex; flex-direction: column; padding: 4px 20px 12px; gap: 8px; flex-grow: 1">
+    <sc-for list="{{ days }}" as="d" hint-placeholder-count="5">
+      <div style="{{ d.cardStyle }}">
+        <div style="display: flex; justify-content: space-between; align-items: baseline">
+          <span style="font-weight: 700; font-size: 16px">{{ d.day }}</span>
+          <span style="{{ d.tagStyle }}">{{ d.tag }}</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 2px 10px; font-size: 14px">
+          <span style="color: #5F5B53">Breakfast</span><span style="font-weight: 500">{{ d.breakfast }}</span>
+          <span style="color: #5F5B53">Lunch</span><span style="font-weight: 500">{{ d.lunch }}</span>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+
+  <nav aria-label="Main" style="display: flex; border-top: 1px solid #E8E4DA; background: #FFFFFF; padding: 8px 6px 24px; flex-shrink: 0">
+    <a href="F-Parent.dc.html" aria-current="page" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #B8321F; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Today</a>
+    <a href="F-Calendar.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Calendar</a>
+    <a href="F-Chats.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Chats · 3</a>
+    <a href="F-Lists.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"></path></svg>Lists</a>
+    <a href="F-Settings.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>Me</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const base = 'display: flex; flex-direction: column; gap: 6px; border-radius: 12px; padding: 11px 14px; ';
+  const plain = base + 'background: #FFFFFF; border: 1px solid #E8E4DA';
+  const past = base + 'background: transparent; border: 1px solid #E8E4DA; opacity: 0.6';
+  const hi = base + 'background: #FFFFFF; border: 2px solid #1A1A1A';
+  const tagOn = 'font-size: 13px; font-weight: 600; color: #FFFFFF; background: #1A1A1A; border-radius: 6px; padding: 2px 8px';
+  const tagMuted = 'font-size: 13px; font-weight: 600; color: #5F5B53';
+  const none = 'display: none';
+  return {
+    days: [
+      { day: 'Mon 18', tag: 'Done', tagStyle: tagMuted, cardStyle: past, breakfast: 'Idli and chutney', lunch: 'Dal, rice, beans sabzi' },
+      { day: 'Tue 19', tag: 'Done', tagStyle: tagMuted, cardStyle: past, breakfast: 'Upma', lunch: 'Chole and jeera rice' },
+      { day: 'Wed 20', tag: 'Today', tagStyle: tagMuted, cardStyle: plain, breakfast: 'Aloo paratha and curd', lunch: 'Veg pulao and raita' },
+      { day: 'Thu 21', tag: 'Tomorrow', tagStyle: tagOn, cardStyle: hi, breakfast: 'Poha and banana', lunch: 'Rajma rice and salad' },
+      { day: 'Fri 22', tag: '', tagStyle: none, cardStyle: plain, breakfast: 'Sprouts chaat and milk', lunch: 'Roti, paneer, dal fry' }
+    ]
+  };
+}
+}
+</script>
+</body>
+</html>
