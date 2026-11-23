@@ -20,6 +20,9 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        // Leaving a tab puts it back on its main screen, so Lists always opens on all the lists
+        // (even after opening Groceries from Today).
+        popToTopOnBlur: true,
         tabBarActiveTintColor: colors.redText,
         tabBarInactiveTintColor: colors.soft,
         tabBarStyle: {
