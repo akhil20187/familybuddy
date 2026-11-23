@@ -50,6 +50,11 @@ export type AiChoice = {
   keys: { claude: string | null; sarvam: string | null };
   ready: boolean;
 };
+/** The kinds of fact Buddy keeps about a person, and how each is shown. */
+export const FACT_KINDS = { health: "Health", food: "Food", likes: "Likes and dislikes", other: "Other" } as const;
+export type FactKind = keyof typeof FACT_KINDS;
+/** One thing Buddy remembers about a family member (or "Whole family"). */
+export type Fact = { id: string; person: string; kind: FactKind; text: string; by: "buddy" | "grown-up"; at: string };
 export type FamilyPerson = { id: string; name: string; kind: "kid" | "grown-up"; class_name: string; colour: string };
 export type CalEvent = {
   id: string;
@@ -140,9 +145,13 @@ export const api = {
   archiveList: (name: string, archived: boolean) =>
     call("POST", `/api/lists/${encodeURIComponent(name)}/archive`, { archived }),
   family: () => call<Person[]>("GET", "/api/family"),
+  facts: () => call<{ facts: Fact[] }>("GET", "/api/notes"),
+  addFact: (fact: { person: string; kind: FactKind; text: string }) => call<{ fact: Fact }>("POST", "/api/notes", fact),
+  editFact: (id: string, changes: Partial<{ person: string; kind: FactKind; text: string }>) =>
+    call<{ fact: Fact }>("POST", `/api/notes/${encodeURIComponent(id)}/edit`, changes),
+  removeFact: (id: string) => call("POST", `/api/notes/${encodeURIComponent(id)}/remove`, {}),
   /** The admin changes a grown-up's display name. */
   renameGrownUp: (id: string, name: string) => call<{ name: string }>("POST", `/api/family/${encodeURIComponent(id)}/name`, { name }),
-  notes: () => call<{ notes: string[] }>("GET", "/api/notes"),
   ai: () => call<AiChoice>("GET", "/api/ai"),
   saveAi: (provider: string, model: string, key: string, fileProvider: "same" | "claude", fileKey: string, voice: "browser" | "sarvam", voiceKey: string) =>
     call<AiChoice>("PUT", "/api/ai", { provider, model, key, file_provider: fileProvider, file_key: fileKey, voice, voice_key: voiceKey }),

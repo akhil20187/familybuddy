@@ -1043,13 +1043,27 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     return c.json(rows.map((r) => ({ id: r.id, name: r.name, username: r.username, role: r.role, joinedAt: r.createdAt })));
   });
 
+  // What Buddy remembers about each family member (Me, About the family). Grown-ups only,
+  // health facts included; a kid on the family iPad can't reach any of it.
   app.get("/api/notes", async (c) => {
-    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
-    try {
-      return c.json(await botGet(config, "/notes"));
-    } catch {
-      return c.json({ error: LISTS_DOWN }, 502);
-    }
+    if (!(await signedIn(c))) return needSignIn(c);
+    return viaBot(c, "GET", "/notes");
+  });
+  app.post("/api/notes", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const b = await c.req.json().catch(() => ({}));
+    return viaBot(c, "POST", "/notes", { person: b.person ?? "", kind: b.kind ?? "", text: b.text ?? "" });
+  });
+  app.post("/api/notes/:id/edit", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const b = await c.req.json().catch(() => ({}));
+    const changes: Record<string, unknown> = {};
+    for (const key of ["person", "kind", "text"]) if (key in b) changes[key] = b[key];
+    return viaBot(c, "POST", `/notes/${safeId(c)}/edit`, changes);
+  });
+  app.post("/api/notes/:id/remove", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    return viaBot(c, "POST", `/notes/${safeId(c)}/remove`, {});
   });
 
   app.get("/api/ai", async (c) => {

@@ -92,8 +92,8 @@ test("everyone can see who is in the family", async () => {
 
 test("everyone can read what Buddy remembers", async () => {
   const admin = await signInAdmin(server);
-  bot.notes.push("Dadi avoids sugar");
-  expect((await admin.call("GET", "/api/notes")).body).toEqual({ notes: ["Dadi avoids sugar"] });
+  bot.facts.push({ id: "f00001", person: "Dadi", kind: "health", text: "Avoids sugar.", by: "buddy", at: "" });
+  expect((await admin.call("GET", "/api/notes")).body).toEqual({ facts: bot.facts });
 });
 
 test("a member can change their own password", async () => {
