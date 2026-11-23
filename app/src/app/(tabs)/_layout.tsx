@@ -1,4 +1,4 @@
-// The bottom tabs: Chat, Lists and Me. Today and Calendar come back once they work.
+// The bottom tabs: Chat, Calendar, Lists and Me. Today comes back once it works.
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Tabs } from "expo-router";
 import type { ColorValue } from "react-native";
@@ -36,6 +36,7 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: "Chat", tabBarIcon: icon("chatbubble-outline") }} />
+      <Tabs.Screen name="calendar" options={{ title: "Calendar", tabBarIcon: icon("calendar-outline") }} />
       <Tabs.Screen name="lists" options={{ title: "Lists", tabBarIcon: icon("list-outline") }} />
       <Tabs.Screen name="me" options={{ title: "Me", tabBarIcon: icon("person-outline") }} />
     </Tabs>

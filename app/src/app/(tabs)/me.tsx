@@ -3,10 +3,10 @@
 import { router, useFocusEffect, type Href } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { api, type Person } from "@/lib/api";
+import { api, type FamilyPerson, type Person } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { colors, font, personColour } from "@/lib/theme";
-import { Button, Page, SectionHeading, styles } from "@/lib/ui";
+import { Button, ErrorText, Field, Page, SectionHeading, styles } from "@/lib/ui";
 
 function Avatar({ name, size, colour }: { name: string; size: number; colour: string }) {
   return (
@@ -30,12 +30,31 @@ const roleName = (role: string) => (role === "admin" ? "Family admin" : "Grown-u
 export default function Me() {
   const { me, setMe } = useSession();
   const [family, setFamily] = useState<Person[]>([]);
+  const [kids, setKids] = useState<FamilyPerson[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [kidName, setKidName] = useState("");
+  const [kidClass, setKidClass] = useState("");
+  const [kidError, setKidError] = useState("");
 
-  useFocusEffect(
-    useCallback(() => {
-      api.family().then(setFamily).catch(() => {});
-    }, []),
-  );
+  const loadFamily = useCallback(() => {
+    api.family().then(setFamily).catch(() => {});
+    api.people().then(setKids).catch(() => {});
+  }, []);
+  useFocusEffect(loadFamily);
+
+  async function addKid() {
+    setKidError("");
+    if (!kidName.trim()) return setKidError("Type the child's name.");
+    try {
+      await api.addPerson(kidName.trim(), kidClass.trim());
+      setKidName("");
+      setKidClass("");
+      setAdding(false);
+      loadFamily();
+    } catch (problem) {
+      setKidError((problem as Error).message);
+    }
+  }
 
   async function signOut() {
     await api.signOut().catch(() => {});
@@ -63,7 +82,7 @@ export default function Me() {
         </View>
 
         <View style={{ gap: 4 }}>
-          <SectionHeading>Family · {family.length || 1} {family.length === 1 ? "person" : "people"}</SectionHeading>
+          <SectionHeading>Family · {family.length + kids.length || 1} {family.length + kids.length === 1 ? "person" : "people"}</SectionHeading>
           <View>
             {others.map((p) => (
               <View key={p.id} style={[styles.row, { paddingVertical: 10 }]}>
@@ -72,7 +91,29 @@ export default function Me() {
                 <Text style={[styles.rowMeta, { fontSize: 13, marginLeft: "auto" }]}>{roleName(p.role)}</Text>
               </View>
             ))}
+            {kids.map((k) => (
+              <View key={k.id} style={[styles.row, { paddingVertical: 10 }]}>
+                <Avatar name={k.name} size={32} colour={k.colour} />
+                <Text style={s.personName}>{k.name}</Text>
+                <Text style={[styles.rowMeta, { fontSize: 13, marginLeft: "auto" }]}>{k.class_name ? `Kid · Class ${k.class_name}` : "Kid"}</Text>
+              </View>
+            ))}
           </View>
+          {adding ? (
+            <View style={s.addKid}>
+              <Field label="Child's name" value={kidName} onChangeText={setKidName} autoCapitalize="words" placeholder="Aarav" />
+              <Field label="Class (optional)" value={kidClass} onChangeText={setKidClass} autoCapitalize="characters" placeholder="3B" onSubmitEditing={addKid} />
+              <ErrorText>{kidError}</ErrorText>
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View style={{ flex: 1 }}><Button title="Add" onPress={addKid} /></View>
+                <View style={{ flex: 1 }}><Button title="Cancel" kind="outline" onPress={() => setAdding(false)} /></View>
+              </View>
+            </View>
+          ) : (
+            <Pressable accessibilityRole="button" onPress={() => setAdding(true)} style={{ paddingTop: 10 }}>
+              <Text style={s.invite}>+ Add a child</Text>
+            </Pressable>
+          )}
           {admin ? (
             <Pressable accessibilityRole="link" onPress={() => router.push("/invites")} style={{ paddingTop: 10 }}>
               <Text style={s.invite}>+ Invite someone</Text>
@@ -114,5 +155,6 @@ const s = StyleSheet.create({
   avatar: { alignItems: "center", justifyContent: "center" },
   avatarText: { fontFamily: font.bold, color: colors.paper },
   personName: { fontFamily: font.semibold, fontSize: 16, color: colors.ink },
+  addKid: { gap: 12, paddingTop: 12 },
   invite: { fontFamily: font.semibold, fontSize: 15, color: colors.redText },
 });

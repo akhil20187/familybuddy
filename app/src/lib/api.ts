@@ -25,6 +25,24 @@ export type AiChoice = {
   keys: { claude: string | null; sarvam: string | null };
   ready: boolean;
 };
+export type FamilyPerson = { id: string; name: string; kind: "kid" | "grown-up"; class_name: string; colour: string };
+export type CalEvent = {
+  id: string;
+  title: string;
+  date: string;
+  end_date?: string;
+  time?: string;
+  end_time?: string;
+  who: string[];
+  repeat?: "" | "weekly";
+  place?: string;
+  link?: string;
+  note?: string;
+  added_by?: string;
+  source?: string;
+};
+/** An event found in an uploaded file, not yet saved. */
+export type FoundEvent = Omit<CalEvent, "id">;
 export type Invite = { code: string; status: "open" | "used" | "expired"; expiresAt: string; usedBy: string | null };
 
 export class ApiError extends Error {
@@ -84,6 +102,26 @@ export const api = {
   notes: () => call<{ notes: string[] }>("GET", "/api/notes"),
   ai: () => call<AiChoice>("GET", "/api/ai"),
   saveAi: (provider: string, model: string, key: string) => call<AiChoice>("PUT", "/api/ai", { provider, model, key }),
+  people: () => call<FamilyPerson[]>("GET", "/api/people"),
+  addPerson: (name: string, class_name: string) => call<{ person: FamilyPerson }>("POST", "/api/people", { name, class_name, kind: "kid" }),
+  removePerson: (id: string) => call("POST", `/api/people/${encodeURIComponent(id)}/remove`, {}),
+  calendar: (from: string, to: string) => call<CalEvent[]>("GET", `/api/calendar?from=${from}&to=${to}`),
+  addEvent: (event: Partial<CalEvent>) => call<{ event: CalEvent }>("POST", "/api/calendar", { event }),
+  changeEvent: (id: string, changes: Partial<CalEvent>) => call("POST", `/api/calendar/${encodeURIComponent(id)}/edit`, { changes }),
+  removeEvent: (id: string) => call("POST", `/api/calendar/${encodeURIComponent(id)}/remove`, {}),
+  addEvents: (events: FoundEvent[]) => call<{ added: number }>("POST", "/api/calendar/add-many", { events }),
+  /** Send a school calendar PDF or photo; Buddy reads it and sends back what it found, unsaved. */
+  readCalendarFile: async (form: FormData) => {
+    let res: Response;
+    try {
+      res = await fetch(BASE + "/api/calendar/read", { method: "POST", credentials: "include", body: form });
+    } catch {
+      throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? "Buddy couldn't read that file.", body);
+    return body as { events: FoundEvent[] };
+  },
   changePassword: (currentPassword: string, newPassword: string) =>
     call("POST", "/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: true }),
 };
