@@ -101,6 +101,8 @@ export async function createTables(pool: pg.Pool) {
     );
     -- A Family paper Buddy sent: a link, not a copy, so a removed paper is gone from chats too.
     ALTER TABLE messages ADD COLUMN IF NOT EXISTS paper_id integer;
+    -- A grown-up deleted this message's file (Me → Files); the message says so.
+    ALTER TABLE messages ADD COLUMN IF NOT EXISTS file_removed boolean NOT NULL DEFAULT false;
   `);
   await moveOldMessagesIntoThreads(pool);
 }

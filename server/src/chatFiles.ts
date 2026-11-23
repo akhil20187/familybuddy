@@ -73,6 +73,7 @@ export async function buddyCanForget(config: Config, outboxId: number) {
 export function fileOfMessage(r: any) {
   const url = `/api/chats/${r.thread_id}/messages/${r.id}/file`;
   if (r.file_name) return { name: r.file_name, mime: r.file_mime, size: r.file_size, url };
+  if (r.file_removed) return { name: "File", mime: "", size: 0, url, removed: true as const };
   if (r.paper_id != null) {
     if (r.paper_title == null) return { name: "Family paper", mime: "", size: 0, url, removed: true as const };
     return { name: r.paper_title, mime: r.paper_mime, size: r.paper_size, url };

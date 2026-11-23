@@ -422,6 +422,81 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     });
   });
 
+  // Me → Files. Every grown-up sees every family file (kids' chats too) and may delete any;
+  // a kid sees only files in their own chats and can't delete. Family papers stay in Family papers.
+  async function ownerNames() {
+    const people = await pool.query(`SELECT id, name FROM "user"`);
+    const names = new Map<string, string>(people.rows.map((r) => [r.id, r.name]));
+    for (const k of await kidsInFamily().catch(() => [])) names.set(`kid:${k.id}`, k.name);
+    return names;
+  }
+
+  app.get("/api/files", async (c) => {
+    const me = await whoAny(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const kid = me.role === "kid";
+    const { rows } = await pool.query(
+      `SELECT m.id, m.thread_id, m.user_id, m.sender, m.created_at, f.filename, f.mime, f.size
+       FROM chat_files f JOIN messages m ON m.id = f.message_id
+       WHERE ($1::text IS NULL OR m.user_id = $1) ORDER BY m.id DESC LIMIT 500`,
+      [kid ? me.id : null],
+    );
+    const names = await ownerNames();
+    return c.json(rows.map((r) => ({
+      id: r.id,
+      chat: r.thread_id,
+      owner: names.get(r.user_id) ?? "Someone",
+      from: r.sender === "me" ? "me" : "buddy",
+      name: r.filename,
+      mime: r.mime,
+      size: r.size,
+      createdAt: r.created_at,
+      url: `/api/files/${r.id}`,
+    })));
+  });
+
+  app.get("/api/files/:id", async (c) => {
+    const me = await whoAny(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id)) return c.json({ error: "That file isn't here." }, 404);
+    const { rows } = await pool.query(
+      `SELECT f.filename, f.mime, f.data FROM chat_files f JOIN messages m ON m.id = f.message_id
+       WHERE f.message_id = $1 AND ($2::text IS NULL OR m.user_id = $2)`,
+      [id, me.role === "kid" ? me.id : null],
+    );
+    const file = rows[0];
+    if (!file) return c.json({ error: "That file isn't here." }, 404);
+    return c.body(new Uint8Array(file.data), 200, {
+      "content-type": file.mime,
+      "content-disposition": `${showsInline(file.mime) ? "inline" : "attachment"}; filename="${safeFileName(file.filename)}"`,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "sandbox",
+      "cache-control": "private, no-store",
+    });
+  });
+
+  app.post("/api/files/:id/remove", async (c) => {
+    const me = await whoAny(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    if (me.role === "kid") return c.json({ error: "Only grown-ups can delete files." }, 403);
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id)) return c.json({ error: "That file isn't here." }, 404);
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      const gone = await db.query(`DELETE FROM chat_files WHERE message_id = $1`, [id]);
+      if (gone.rowCount) await db.query(`UPDATE messages SET file_removed = true WHERE id = $1`, [id]);
+      await db.query("COMMIT");
+      return gone.rowCount ? c.json({ ok: true }) : c.json({ error: "That file isn't here." }, 404);
+    } catch (problem) {
+      await db.query("ROLLBACK");
+      throw problem;
+    } finally {
+      db.release();
+    }
+  });
+
   // Upload a file into one of my chats (grown-ups and kids). Kept with my message, and Buddy is sent it.
   app.post("/api/chats/:id/files", async (c) => {
     const me = await whoAny(c);

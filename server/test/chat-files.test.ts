@@ -237,3 +237,54 @@ test("a big file is kept but only named to Buddy, not handed over", async () => 
   const sent: any = bot.received.at(-1);
   expect(sent.file).toEqual({ name: "scan.pdf", mime: "application/pdf" });
 });
+
+// --- Me → Files: every grown-up sees every family file; a kid sees only their own and can't delete ---
+
+async function aKidOnTheIpad() {
+  bot.people.push({ id: "p1", name: "Aarav", kind: "kid", class_name: "3B", colour: "#2F6DB5" });
+  const ipad = await signInAdmin(server);
+  await ipad.call("POST", "/api/device");
+  await ipad.call("POST", "/api/device/kid", { id: "p1" });
+  const chat = (await ipad.call("POST", "/api/chats")).body.id as number;
+  return { ipad, chat };
+}
+
+test("a grown-up sees every family file, and a kid sees only their own", async () => {
+  const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha", "Asha");
+  const { chat } = await meAndChat(admin);
+  await uploadTo(admin, chat, PDF, "bill.pdf", "application/pdf");
+  const kid = await aKidOnTheIpad();
+  await uploadTo(kid.ipad, kid.chat, PNG, "drawing.png", "image/png");
+  const seen = (await asha.call("GET", "/api/files")).body;
+  expect(seen.map((f: any) => [f.name, f.owner]).sort()).toEqual([["bill.pdf", "admin"], ["drawing.png", "Aarav"]].sort());
+  const kidSees = (await kid.ipad.call("GET", "/api/files")).body;
+  expect(kidSees.map((f: any) => f.name)).toEqual(["drawing.png"]);
+  // Another grown-up can open a file from the list, even though it's not their chat.
+  const bill = seen.find((f: any) => f.name === "bill.pdf");
+  expect((await download(asha, bill.url)).status).toBe(200);
+  // A kid can't open someone else's file by its number.
+  expect((await download(kid.ipad, bill.url)).status).toBe(404);
+});
+
+test("a kid cannot delete, but a grown-up can delete a kid's file and the chat says so", async () => {
+  const admin = await signInAdmin(server);
+  const kid = await aKidOnTheIpad();
+  await uploadTo(kid.ipad, kid.chat, PNG, "drawing.png", "image/png");
+  const [file] = (await kid.ipad.call("GET", "/api/files")).body;
+  expect((await kid.ipad.call("POST", `/api/files/${file.id}/remove`)).status).toBe(403);
+  expect((await admin.call("POST", `/api/files/${file.id}/remove`)).status).toBe(200);
+  expect((await admin.call("GET", "/api/files")).body).toEqual([]);
+  const mine = (await kid.ipad.call("GET", `/api/chats/${kid.chat}/messages`)).body.find((m: any) => m.sender === "me");
+  expect(mine.file).toMatchObject({ removed: true });
+  expect((await download(admin, file.url)).status).toBe(404);
+});
+
+test("files Buddy sent are listed too, as from Buddy", async () => {
+  const admin = await signInAdmin(server);
+  const { id, chat } = await meAndChat(admin);
+  buddySends(60, `app:${id}#${chat}`, "page.png", PNG);
+  await server.pollOutbox();
+  const [file] = (await admin.call("GET", "/api/files")).body;
+  expect(file).toMatchObject({ name: "page.png", from: "buddy", owner: "admin", mime: "image/png", size: PNG.length, chat });
+});
