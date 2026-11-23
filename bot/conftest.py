@@ -13,7 +13,9 @@ import pytest
 collect_ignore = ["outside"]
 
 import chatlog
+import family_calendar
 import lists
+import people
 import memory
 import reminders
 import routines
@@ -26,6 +28,8 @@ def tmp_list(tmp_path, monkeypatch):
     monkeypatch.setattr(lists, "LISTS_FILE", str(lists_file))
     monkeypatch.setattr(lists, "OLD_GROCERY_FILE", str(tmp_path / "groceries.json"))
     monkeypatch.setattr(lists, "META_FILE", str(tmp_path / "lists_meta.json"))
+    monkeypatch.setattr(people, "PEOPLE_FILE", str(tmp_path / "people.json"))
+    monkeypatch.setattr(family_calendar, "CALENDAR_FILE", str(tmp_path / "calendar.json"))
     monkeypatch.setattr(reminders, "STATE_FILE", str(tmp_path / "state.json"))
     monkeypatch.setattr(reminders, "REMINDERS_FILE", str(tmp_path / "reminders.json"))
     monkeypatch.setattr(memory, "MEMORY_FILE", str(tmp_path / "memory.md"))

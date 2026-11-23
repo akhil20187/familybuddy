@@ -12,6 +12,7 @@ import plan
 import routines
 import chatlog
 import deliver
+import family_calendar
 import lists
 import mcp_tools
 import memory
@@ -29,7 +30,51 @@ LIST_NAME = {
     ),
 }
 
+EVENT_PROPS = {
+                "title": {"type": "string", "description": "What it is, short: 'Sports day', 'Riya drawing class'."},
+                "date": {"type": "string", "description": "The day, YYYY-MM-DD. Work it out from today's date. For a weekly class, the first day it happens."},
+                "end_date": {"type": "string", "description": "Last day, YYYY-MM-DD, only for things spanning several days such as holidays."},
+                "time": {"type": "string", "description": "Start time HH:MM, 24-hour. Leave out for all-day things."},
+                "end_time": {"type": "string", "description": "End time HH:MM, 24-hour, if known."},
+                "who": {"type": "array", "items": {"type": "string"}, "description": "First names of who it is for. Empty means the whole family."},
+                "repeat": {"type": "string", "enum": ["", "weekly"], "description": "'weekly' for a class every week."},
+                "place": {"type": "string", "description": "Where, if said."},
+                "link": {"type": "string", "description": "Online class or meeting link, if given."},
+                "note": {"type": "string", "description": "Anything else worth remembering, such as what to bring."},
+            }
+
 TOOLS = [
+    {
+        "name": "add_event",
+        "description": (
+            "Put something on the family calendar: a school event, holiday, exam, class, appointment, "
+            "birthday or visit. For a class that happens every week, set repeat to weekly. "
+            "Use this rather than a list for anything that happens on a date."
+        ),
+        "input_schema": {"type": "object", "properties": EVENT_PROPS, "required": ["title", "date"]},
+    },
+    {
+        "name": "find_events",
+        "description": "See what is on the family calendar between two dates. Each line ends with the event's id.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "from": {"type": "string", "description": "First day, YYYY-MM-DD."},
+                "to": {"type": "string", "description": "Last day, YYYY-MM-DD."},
+            },
+            "required": ["from", "to"],
+        },
+    },
+    {
+        "name": "change_event",
+        "description": "Change a calendar event, found first with find_events. Give its id and only the fields that change.",
+        "input_schema": {"type": "object", "properties": {"id": {"type": "string"}, **EVENT_PROPS}, "required": ["id"]},
+    },
+    {
+        "name": "remove_event",
+        "description": "Take an event off the family calendar, found first with find_events. Give its id.",
+        "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+    },
     {
         "name": "show_lists",
         "description": (
@@ -456,6 +501,24 @@ def run_tool(name, tool_input, context=None):
         return lists.show_list(list_name)
     if name == "add_items":
         return lists.add_items(list_name, tool_input.get("items", []), by=context.get("sender"))
+    if name in ("add_event", "find_events", "change_event", "remove_event"):
+        try:
+            if name == "add_event":
+                event = family_calendar.add_event(tool_input, by=context.get("sender"), source="chat")
+                return "Added to the family calendar: " + family_calendar.describe(event) + "."
+            if name == "find_events":
+                found = family_calendar.events_between(tool_input.get("from"), tool_input.get("to"))
+                if not found:
+                    return "Nothing on the family calendar between those dates."
+                return "On the family calendar:\n" + "\n".join(family_calendar.describe(e) for e in found)
+            if name == "change_event":
+                changes = {k: v for k, v in tool_input.items() if k != "id"}
+                event = family_calendar.change_event(str(tool_input.get("id", "")), changes)
+                return "Changed: " + family_calendar.describe(event) + "."
+            family_calendar.remove_event(str(tool_input.get("id", "")))
+            return "Removed it from the family calendar."
+        except ValueError as problem:
+            return "Could not do that: " + str(problem) + "."
     if name == "tick_items":
         return lists.tick_items(list_name, tool_input.get("items", []), by=context.get("sender"))
     if name == "remove_items":
