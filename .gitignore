@@ -2,7 +2,7 @@
 groceries.json
 lists.json
 __pycache__/
-.venv/
+.venv
 state.json
 reminders.json
 memory.md
