@@ -10,13 +10,14 @@ Saved in calendar.json. Each event has:
 Like lists.py, this file knows nothing about AI.
 """
 
+import paths
 import json
 import re
 import uuid
 import store
 from datetime import date, timedelta
 
-CALENDAR_FILE = "calendar.json"
+CALENDAR_FILE = paths.data("calendar.json")
 
 FIELDS = ("title", "date", "end_date", "time", "end_time", "who", "repeat", "place", "link", "note", "school", "private")
 

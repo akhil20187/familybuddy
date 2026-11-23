@@ -9,10 +9,11 @@ The difference from lists: a list is looked up when needed, but these
 notes are put in front of the model on every single message.
 """
 
+import paths
 import store
 
 # Where the notes are saved.
-MEMORY_FILE = "memory.md"
+MEMORY_FILE = paths.data("memory.md")
 # Limits, on purpose. The notes are sent with every message, so they must stay
 # short. A limit also forces the question: is this really worth keeping?
 MAX_NOTES = 40

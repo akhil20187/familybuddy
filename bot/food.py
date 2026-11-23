@@ -8,12 +8,13 @@ It is the same for all the kids. Saved in food.json:
  "votes": {"2026-11-24": {"Aarav": "yum"}}, "updated": "...", "source": "menu.jpg"}
 """
 
+import paths
 import json
 import re
 import store
 from datetime import date, datetime, timedelta
 
-FOOD_FILE = "food.json"
+FOOD_FILE = paths.data("food.json")
 MEALS = ("breakfast", "snack", "lunch")
 VOTES = ("yum", "no")
 ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")

@@ -15,6 +15,7 @@ What makes this safe:
 - The step that runs is the saved one, with exactly what it was given when shown.
 """
 
+import paths
 import json
 import os
 import re
@@ -28,9 +29,9 @@ import deliver
 import store
 import telegram
 
-FILE = "approvals.json"
+FILE = paths.data("approvals.json")
 # Steps someone said "Always allow" to, by person: {"<person id>": ["<step key>", ...]}.
-ALWAYS_FILE = "always_allowed.json"
+ALWAYS_FILE = paths.data("always_allowed.json")
 # How long a question stays open. A press after this counts as No.
 MINUTES = 10
 # The longest a question may be. A step too long to show in full is refused, never cut:

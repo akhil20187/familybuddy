@@ -18,6 +18,7 @@ To look inside:  .venv/bin/python chatlog.py
 This file knows nothing about AI or Telegram.
 """
 
+import paths
 import json
 import os
 import sqlite3
@@ -25,9 +26,9 @@ from contextlib import closing
 from datetime import datetime
 
 # Where the log is saved.
-CHATS_DB = "chats.db"
+CHATS_DB = paths.data("chats.db")
 # Where it used to be saved. Its lines are brought across once, then it is left alone.
-OLD_CHATS_FILE = "chats.json"
+OLD_CHATS_FILE = paths.data("chats.json")
 # How many recent lines a chat gets back after a restart.
 KEEP_ON_RESTART = 40
 
