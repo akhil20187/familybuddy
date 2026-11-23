@@ -35,6 +35,7 @@ import chat_files
 import chatlog
 import family_calendar
 import food
+import papers_list
 import vault
 import meals
 import people
@@ -111,7 +112,8 @@ def make_server(port, secret, ask=None):
         def do_GET(self):
             address = urlparse(self.path)
             if address.path == "/health":
-                return self.send_json(200, {"ok": True, "ai_version": ai_settings.version, "logins_version": vault.version})
+                return self.send_json(200, {"ok": True, "ai_version": ai_settings.version, "logins_version": vault.version,
+                                             "papers_version": papers_list.version})
             if not self.allowed():
                 return
             if re.fullmatch(r"/outbox/\d+/file", address.path):
@@ -177,6 +179,13 @@ def make_server(port, secret, ask=None):
         def do_PUT(self):
             if not self.allowed():
                 return
+            if urlparse(self.path).path == "/papers":
+                # Which Family papers are saved: titles only (see papers_list.py).
+                try:
+                    papers_list.apply(self.read_body() or {})
+                except (ValueError, AttributeError) as problem:
+                    return self.send_json(400, {"error": str(problem)})
+                return self.send_json(200, {"ok": True})
             if urlparse(self.path).path == "/logins":
                 # The family's saved website logins, kept in memory only (see vault.py).
                 try:

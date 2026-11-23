@@ -155,3 +155,25 @@ test("the chat list shows a paperclip and the file name", async () => {
   const list = (await admin.call("GET", "/api/chats")).body;
   expect(list.find((t: any) => t.id === chat).last.text).toBe("📎 meals.xlsx");
 });
+
+test("adding, changing or removing a paper hands Buddy the new list (titles only, never the file)", async () => {
+  const admin = await signInAdmin(server);
+  const paper = await addPaper(admin);
+  expect(bot.papers.at(-1).papers).toEqual([{ id: paper, title: "Asha's passport", person: "", expires: null }]);
+  expect(JSON.stringify(bot.papers.at(-1))).not.toContain("PDF");
+  await admin.call("POST", `/api/papers/${paper}/edit`, { title: "Asha's old passport" });
+  expect(bot.papers.at(-1).papers[0].title).toBe("Asha's old passport");
+  await admin.call("POST", `/api/papers/${paper}/remove`);
+  expect(bot.papers.at(-1).papers).toEqual([]);
+});
+
+test("if Buddy restarted and forgot the list, the next poll hands it over again", async () => {
+  const admin = await signInAdmin(server);
+  await addPaper(admin);
+  bot.papers.length = 0; // Buddy forgot
+  await server.pollOutbox();
+  expect(bot.papers.at(-1).papers).toHaveLength(1);
+  const handed = bot.papers.length;
+  await server.pollOutbox(); // already up to date: not sent again
+  expect(bot.papers.length).toBe(handed);
+});

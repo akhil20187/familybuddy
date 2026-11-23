@@ -1,4 +1,5 @@
 // The app server: sign-in, invites, and each person's private chats with Buddy.
+import { papersChanged, syncPapers } from "./papers.js";
 import { FILE_COLUMNS, FILE_JOINS, fileOfMessage, safeFileName, showsInline } from "./chatFiles.js";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -716,6 +717,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
       `INSERT INTO papers (title, person, expires, filename, mime, data, added_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
       [title, tidy(form.person, 40), expires, tidy(file.name, 120) || "paper", mime, Buffer.from(bytes), me.name],
     );
+    await papersChanged(pool, config);
     return c.json({ id: rows[0].id }, 201);
   });
 
@@ -760,6 +762,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     if (!sets.length) return c.json({ ok: true });
     values.push(id);
     const { rowCount } = await pool.query(`UPDATE papers SET ${sets.join(", ")} WHERE id = $${values.length}`, values);
+    if (rowCount) await papersChanged(pool, config);
     return rowCount ? c.json({ ok: true }) : c.json({ error: "No such paper." }, 404);
   });
 
@@ -768,6 +771,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id)) return c.json({ error: "No such paper." }, 404);
     const { rowCount } = await pool.query(`DELETE FROM papers WHERE id = $1`, [id]);
+    if (rowCount) await papersChanged(pool, config);
     return rowCount ? c.json({ ok: true }) : c.json({ error: "No such paper." }, 404);
   });
 
@@ -1110,6 +1114,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     pollOutbox: async () => {
       await syncAi(pool, config).catch(() => {});
       await syncLogins(pool, config).catch(() => {});
+      await syncPapers(pool, config).catch(() => {});
       await pollOutbox(pool, config);
     },
     close: () => pool.end(),
