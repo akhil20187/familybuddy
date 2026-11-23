@@ -12,7 +12,8 @@ import json
 from datetime import date, datetime, timedelta
 
 import lists
-from telegram import allowed_ids, send_message
+from deliver import send_message
+from telegram import allowed_ids
 
 # Send the summary at or after this hour of the day (24-hour clock, laptop's local time).
 SUMMARY_HOUR = 8

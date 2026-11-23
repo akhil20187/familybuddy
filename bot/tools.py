@@ -11,6 +11,7 @@ import browser
 import plan
 import routines
 import chatlog
+import deliver
 import lists
 import mcp_tools
 import memory
@@ -369,6 +370,8 @@ def send_screenshot(context):
     chat_id = context.get("chat_id")
     if chat_id is None:
         raise ValueError("there is no chat to send a picture to.")
+    if deliver.is_app_chat(chat_id):
+        raise ValueError(deliver.NO_PICTURES_IN_APP)
     folder = tempfile.mkdtemp()
     path = os.path.join(folder, "page.png")
     try:
@@ -397,6 +400,8 @@ def send_phone_screenshot(context):
     chat_id = context.get("chat_id")
     if chat_id is None:
         raise ValueError("there is no chat to send a picture to.")
+    if deliver.is_app_chat(chat_id):
+        raise ValueError(deliver.NO_PICTURES_IN_APP)
     folder = tempfile.mkdtemp()
     path = os.path.join(folder, "phone.png")
     try:

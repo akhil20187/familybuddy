@@ -14,7 +14,8 @@ import lists
 import reminders
 from agent import reply
 from model import ask_model
-from telegram import allowed_ids, send_message
+from deliver import send_message
+from telegram import allowed_ids
 from tools import TOOLS
 
 # Run the check-in at or after this hour of the day (24-hour clock).

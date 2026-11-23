@@ -23,6 +23,7 @@ import unicodedata
 import uuid
 
 import mcp_tools
+import deliver
 import telegram
 
 FILE = "approvals.json"
@@ -91,6 +92,8 @@ def ask(context, name, tool_input):
     if chat_id is None or asker_id is None:
         # The terminal chat and routines have nobody to press a button.
         raise ValueError("this step needs a Yes from a family member, and it can only be asked for in a Telegram chat.")
+    if deliver.is_app_chat(chat_id):
+        raise ValueError(deliver.NO_BUTTONS_IN_APP)
     words = describe(context.get("sender", "Someone"), name, tool_input)
     number = uuid.uuid4().hex[:12]
     # Send the new question first. If that fails, the old one is left exactly as it was.

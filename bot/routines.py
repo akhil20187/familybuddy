@@ -174,7 +174,7 @@ def run_due(now=None, ask=None, send=None):
     """Run every routine whose time has come. Returns what was told to whom."""
     from agent import reply
     from model import ask_model
-    from telegram import send_message
+    from deliver import send_message
     from tools import TOOLS
 
     now = now or datetime.now()
