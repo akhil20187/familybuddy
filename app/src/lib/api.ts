@@ -243,6 +243,8 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, body?.error ?? "Buddy couldn't read that menu.", body);
     return body as { days: Record<string, FoodDay> };
   },
+  familyName: () => call<{ name: string }>("GET", "/api/family-name"),
+  setFamilyName: (name: string) => call<{ name: string }>("PUT", "/api/family-name", { name }),
   changePassword: (currentPassword: string, newPassword: string) =>
     call("POST", "/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: true }),
 };

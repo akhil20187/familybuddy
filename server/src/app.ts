@@ -751,6 +751,26 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   // a kid on the family iPad says Yum or Not for me.
   const isDay = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
+  // ---- The family's name ----
+  // Shown as "<name> Buddy". Any grown-up can set it; everyone in the family (and the family
+  // iPad's "Who's using?" screen) can see it.
+  app.get("/api/family-name", async (c) => {
+    if (!(await whoAny(c)) && !(await deviceOf(c))) return needSignIn(c);
+    const { rows } = await pool.query(`SELECT value->>'name' AS name FROM settings WHERE key = 'family_name'`);
+    return c.json({ name: rows[0]?.name ?? "" });
+  });
+
+  app.put("/api/family-name", async (c) => {
+    if (!(await whoIs(c))) return needSignIn(c);
+    const b = await c.req.json().catch(() => ({}));
+    const name = String(b.name ?? "").split(/\s+/).filter(Boolean).join(" ").slice(0, 30);
+    await pool.query(
+      `INSERT INTO settings (key, value) VALUES ('family_name', $1) ON CONFLICT (key) DO UPDATE SET value = $1`,
+      [JSON.stringify({ name })],
+    );
+    return c.json({ name });
+  });
+
   // ---- The Speak button ----
   // With Sarvam chosen in AI model (and its key saved), the app sends what was said here and
   // Sarvam turns it into text. Otherwise the app uses the browser's own speech-to-text.

@@ -8,6 +8,7 @@ import { addDays, fromIso, niceTime, today } from "@/lib/dates";
 import { Composer } from "@/lib/Composer";
 import { sayInChat } from "@/lib/pendingSay";
 import { colourFor, useFamily } from "@/lib/family";
+import { brand, useFamilyName } from "@/lib/familyName";
 import { nextFoodDay, shortMenu } from "@/lib/food";
 import { bringList, holidayOn, periodsOn, schoolSummary, useTimetables } from "@/lib/school";
 import { useSession } from "@/lib/session";
@@ -17,6 +18,7 @@ import { DoorwayIcon, ErrorText, Page, SectionHeading, styles } from "@/lib/ui";
 export default function Today() {
   const { me } = useSession();
   const { members } = useFamily(me?.id);
+  const familyName = useFamilyName();
   const kids = members.filter((m) => m.kind === "kid");
   const { byKid, reload: reloadTimetables } = useTimetables(kids.map((k) => k.name));
   const [chats, setChats] = useState<ChatThread[]>([]);
@@ -81,7 +83,7 @@ export default function Today() {
         <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 20, gap: 20 }} keyboardShouldPersistTaps="handled">
           <View style={s.brand}>
             <DoorwayIcon size={26} />
-            <Text style={s.brandName}>FamilyBuddy</Text>
+            <Text style={s.brandName}>{brand(familyName)}</Text>
             <Text style={s.hi}>Hi {first}</Text>
           </View>
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10 }}>

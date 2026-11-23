@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api, type FamilyPerson, type Person } from "@/lib/api";
 import { Avatar } from "@/lib/Avatar";
+import { saveFamilyName, useFamilyName } from "@/lib/familyName";
 import { useSession } from "@/lib/session";
 import { colors, font, personColour } from "@/lib/theme";
 import { Button, ErrorText, Field, Page, SectionHeading, styles } from "@/lib/ui";
@@ -24,6 +25,9 @@ const roleName = (role: string) => (role === "admin" ? "Family admin" : "Grown-u
 export default function Me() {
   const { me, setMe, device, setDevice } = useSession();
   const [ipadStep, setIpadStep] = useState<"" | "ask" | "busy">("");
+  const familyName = useFamilyName();
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [nameError, setNameError] = useState("");
   const [ipadError, setIpadError] = useState("");
   const [family, setFamily] = useState<Person[]>([]);
   const [kids, setKids] = useState<FamilyPerson[]>([]);
@@ -80,6 +84,37 @@ export default function Me() {
         </Pressable>
 
         <View style={{ gap: 4 }}>
+          <View style={{ paddingBottom: 12, gap: 6 }}>
+            <SectionHeading>Family name</SectionHeading>
+            {nameDraft === null ? (
+              <Pressable accessibilityRole="button" aria-label="Change the family name" onPress={() => { setNameError(""); setNameDraft(familyName); }} style={styles.row}>
+                <Text style={[s.personName, { flex: 1 }]}>{familyName ? `${familyName} Buddy` : "Not set yet · shows as FamilyBuddy"}</Text>
+                <Text style={s.invite}>Change</Text>
+              </Pressable>
+            ) : (
+              <View style={s.addKid}>
+                <Field label="Family name" value={nameDraft} onChangeText={setNameDraft} autoCapitalize="words" placeholder="Sharma" />
+                <Text style={styles.rowMeta}>Shows as "{nameDraft.trim() || "Sharma"} Buddy" for the whole family.</Text>
+                <ErrorText>{nameError}</ErrorText>
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      title="Save"
+                      onPress={async () => {
+                        try {
+                          await saveFamilyName(nameDraft);
+                          setNameDraft(null);
+                        } catch (problem) {
+                          setNameError((problem as Error).message);
+                        }
+                      }}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}><Button title="Cancel" kind="outline" onPress={() => setNameDraft(null)} /></View>
+                </View>
+              </View>
+            )}
+          </View>
           <SectionHeading>Family · {family.length + kids.length || 1} {family.length + kids.length === 1 ? "person" : "people"}</SectionHeading>
           <View>
             {others.map((p) => {

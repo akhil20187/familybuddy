@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { api, type Kid } from "@/lib/api";
 import { Avatar } from "@/lib/Avatar";
+import { brand, useFamilyName } from "@/lib/familyName";
 import { reloadPhotos } from "@/lib/photos";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
@@ -12,6 +13,7 @@ import { DoorwayIcon, ErrorText } from "@/lib/ui";
 
 export default function Who() {
   const { setDevice } = useSession();
+  const familyName = useFamilyName();
   const { width } = useWindowDimensions();
   const [kids, setKids] = useState<Kid[] | null>(null);
   const [picking, setPicking] = useState("");
@@ -40,7 +42,7 @@ export default function Who() {
     <ScrollView style={{ backgroundColor: colors.cream }} contentContainerStyle={s.page}>
       <View style={s.brand}>
         <DoorwayIcon size={30} />
-        <Text style={s.brandName}>FamilyBuddy</Text>
+        <Text style={s.brandName}>{brand(familyName)}</Text>
       </View>
       <Text style={s.title}>Who's using?</Text>
       <ErrorText>{error}</ErrorText>
