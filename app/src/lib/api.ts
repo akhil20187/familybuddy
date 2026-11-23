@@ -65,5 +65,5 @@ export const api = {
   ai: () => call<AiChoice>("GET", "/api/ai"),
   saveAi: (provider: string, model: string, key: string) => call<AiChoice>("PUT", "/api/ai", { provider, model, key }),
   changePassword: (currentPassword: string, newPassword: string) =>
-    call("POST", "/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: false }),
+    call("POST", "/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: true }),
 };
