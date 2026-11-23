@@ -281,6 +281,103 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     return listAction(c, given?.archived === false ? "unarchive" : "archive", () => ({}), false);
   });
 
+  // ---- Family people (kids without accounts) and the calendar, kept by Buddy ----
+  /** Pass a request to Buddy's door and hand back its answer, with its own wording for problems. */
+  async function viaBot(c: Context, method: "GET" | "POST", path: string, body?: unknown, okStatus = 200, timeoutMs = 10_000) {
+    let res: Response;
+    try {
+      res = await fetch(`${config.botUrl}${path}`, {
+        method,
+        headers: { "content-type": "application/json", "x-worker-secret": config.workerSecret },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch {
+      return c.json({ error: LISTS_DOWN }, 502);
+    }
+    const answer = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if ([400, 409, 422].includes(res.status)) {
+      const why = String(answer.error ?? "That didn't work.");
+      return c.json({ error: why.charAt(0).toUpperCase() + why.slice(1) }, res.status as 400 | 409 | 422);
+    }
+    if (!res.ok) return c.json({ error: LISTS_DOWN }, 502);
+    return c.json(answer, okStatus as 200 | 201);
+  }
+  const signedIn = async (c: Context) => whoIs(c);
+  const needSignIn = (c: Context) => c.json({ error: "Please sign in." }, 401);
+  const safeId = (c: Context) => c.req.param("id")!.replace(/[^0-9a-zA-Z]/g, "").slice(0, 32);
+
+  app.get("/api/people", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const res = await viaBot(c, "GET", "/people");
+    if (res.status !== 200) return res;
+    return c.json(((await res.json()) as { people: unknown[] }).people);
+  });
+  app.post("/api/people", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const b = await c.req.json().catch(() => ({}));
+    return viaBot(c, "POST", "/people", { name: b.name, kind: b.kind ?? "kid", class_name: b.class_name ?? "" }, 201);
+  });
+  app.post("/api/people/:id/edit", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    return viaBot(c, "POST", `/people/${safeId(c)}/edit`, await c.req.json().catch(() => ({})));
+  });
+  app.post("/api/people/:id/remove", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    return viaBot(c, "POST", `/people/${safeId(c)}/remove`, {});
+  });
+
+  app.get("/api/calendar", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const q = new URLSearchParams({ from: c.req.query("from") ?? "", to: c.req.query("to") ?? "" });
+    const res = await viaBot(c, "GET", `/calendar?${q}`);
+    if (res.status !== 200) return res;
+    return c.json(((await res.json()) as { events: unknown[] }).events);
+  });
+  app.post("/api/calendar", async (c) => {
+    const me = await signedIn(c);
+    if (!me) return needSignIn(c);
+    const b = await c.req.json().catch(() => ({}));
+    return viaBot(c, "POST", "/calendar/add", { event: b.event ?? {}, by: me.name, source: "app" }, 201);
+  });
+  app.post("/api/calendar/add-many", async (c) => {
+    const me = await signedIn(c);
+    if (!me) return needSignIn(c);
+    const b = await c.req.json().catch(() => ({}));
+    const events = Array.isArray(b.events) ? b.events.slice(0, 200) : [];
+    for (const event of events) {
+      const res = await viaBot(c, "POST", "/calendar/add", { event, by: me.name, source: "upload" });
+      if (res.status !== 200) return res;
+    }
+    return c.json({ added: events.length }, 201);
+  });
+  app.post("/api/calendar/read", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+    const file = form["file"];
+    if (!(file instanceof File)) return c.json({ error: "Choose a PDF or a photo to upload." }, 400);
+    if (file.size > 10_000_000) return c.json({ error: "That file is too big. The most is 10 MB." }, 400);
+    let who: string[] = [];
+    try {
+      who = JSON.parse(String(form["who"] ?? "[]"));
+    } catch {
+      who = [];
+    }
+    const data = Buffer.from(await file.arrayBuffer()).toString("base64");
+    const today = new Date().toISOString().slice(0, 10);
+    // Reading can take a while on a small local model.
+    return viaBot(c, "POST", "/calendar/read", { data, kind: file.type, filename: file.name, who, today }, 200, 240_000);
+  });
+  app.post("/api/calendar/:id/edit", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const b = await c.req.json().catch(() => ({}));
+    return viaBot(c, "POST", `/calendar/${safeId(c)}/edit`, { changes: b.changes ?? {} });
+  });
+  app.post("/api/calendar/:id/remove", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    return viaBot(c, "POST", `/calendar/${safeId(c)}/remove`, {});
+  });
+
   // ---- Me ----
   app.get("/api/family", async (c) => {
     if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);

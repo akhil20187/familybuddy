@@ -1,0 +1,85 @@
+// Checks for the Calendar tab: family people, events, and reading an uploaded school calendar.
+import { afterEach, beforeEach, expect, test } from "vitest";
+import type { Server } from "../src/app.js";
+import { client, freshServer, joinAs, signInAdmin, startFakeBot, type FakeBot } from "./helpers.js";
+
+let bot: FakeBot;
+let server: Server;
+beforeEach(async () => {
+  bot = await startFakeBot();
+  server = await freshServer(bot);
+});
+afterEach(async () => {
+  await server.close();
+  await bot.close().catch(() => {});
+});
+
+test("a child can be added to the family, and a clash is explained", async () => {
+  const admin = await signInAdmin(server);
+  const r = await admin.call("POST", "/api/people", { name: "Aarav", class_name: "3B" });
+  expect(r.status).toBe(201);
+  expect(r.body.person).toMatchObject({ name: "Aarav", class_name: "3B" });
+  expect((await admin.call("GET", "/api/people")).body.map((p: any) => p.name)).toEqual(["Aarav"]);
+  const again = await admin.call("POST", "/api/people", { name: "aarav" });
+  expect(again.status).toBe(409);
+  expect(again.body.error).toBe("Aarav is already in the family");
+  const id = r.body.person.id;
+  expect((await admin.call("POST", `/api/people/${id}/edit`, { class_name: "4A" })).status).toBe(200);
+  expect((await admin.call("POST", `/api/people/${id}/remove`)).status).toBe(200);
+});
+
+test("events are added with who added them, listed by range, changed and removed", async () => {
+  const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha", "Asha");
+  const r = await asha.call("POST", "/api/calendar", { event: { title: "Sports day", date: "2026-11-28", who: ["Aarav"] } });
+  expect(r.status).toBe(201);
+  expect(r.body.event).toMatchObject({ added_by: "Asha", source: "app" });
+  const got = await asha.call("GET", "/api/calendar?from=2026-11-01&to=2026-11-30");
+  expect(got.body.map((e: any) => e.title)).toEqual(["Sports day"]);
+  const bad = await asha.call("POST", "/api/calendar", { event: { title: "x", date: "soon" } });
+  expect(bad.status).toBe(400);
+  expect(bad.body.error).toBe("Date must be a date written YYYY-MM-DD");
+  const id = r.body.event.id;
+  expect((await asha.call("POST", `/api/calendar/${id}/edit`, { changes: { time: "08:00" } })).status).toBe(200);
+  expect((await asha.call("POST", `/api/calendar/${id}/remove`)).status).toBe(200);
+  expect((await asha.call("GET", "/api/calendar?from=2026-11-01&to=2026-11-30")).body).toEqual([]);
+});
+
+test("an uploaded school calendar comes back as events to review, and chosen ones are added", async () => {
+  const admin = await signInAdmin(server);
+  bot.readResult.push({ title: "Sports day", date: "2026-11-28", who: ["Aarav"] });
+  const form = new FormData();
+  form.append("file", new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }), "school.png");
+  form.append("who", JSON.stringify(["Aarav"]));
+  const res = await server.app.request("/api/calendar/read", {
+    method: "POST",
+    body: form,
+    headers: { cookie: admin.cookie, origin: "http://localhost:8081", "x-forwarded-for": "10.5.5.5" },
+  });
+  expect(res.status).toBe(200);
+  expect((await res.json()).events[0].title).toBe("Sports day");
+  expect(bot.lastUpload).toMatchObject({ kind: "image/png", filename: "school.png", who: ["Aarav"], data: "AQID" });
+  expect(bot.events).toEqual([]); // nothing saved by reading
+  const add = await admin.call("POST", "/api/calendar/add-many", { events: bot.readResult });
+  expect(add.status).toBe(201);
+  expect(bot.events.map((e: any) => [e.title, e.source])).toEqual([["Sports day", "upload"]]);
+});
+
+test("an unreadable file gets a plain message", async () => {
+  const admin = await signInAdmin(server);
+  const form = new FormData();
+  form.append("file", new Blob([new Uint8Array([1])], { type: "application/msword" }), "x.doc");
+  const res = await server.app.request("/api/calendar/read", {
+    method: "POST", body: form, headers: { cookie: admin.cookie, origin: "http://localhost:8081" },
+  });
+  expect(res.status).toBe(422);
+  expect((await res.json()).error).toContain("PDF or a photo");
+});
+
+test("calendar and people need sign-in", async () => {
+  const c = client(server);
+  expect((await c.call("GET", "/api/calendar?from=2026-11-01&to=2026-11-30")).status).toBe(401);
+  expect((await c.call("POST", "/api/calendar", { event: {} })).status).toBe(401);
+  expect((await c.call("GET", "/api/people")).status).toBe(401);
+  expect((await c.call("POST", "/api/calendar/read")).status).toBe(401);
+});

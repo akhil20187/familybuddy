@@ -14,6 +14,11 @@ export type FakeBot = {
   lists: Record<string, { name: string; by: string | null; added: string; done?: { by: string | null; at: string } | null; archived?: string | null }[]>;
   /** Names of archived lists. */
   archivedLists: string[];
+  people: any[];
+  events: any[];
+  /** What the pretend Buddy "finds" in an uploaded file, and the last upload it was sent. */
+  readResult: any[];
+  lastUpload: any;
   notes: string[];
   /** Every AI setting the server sent, newest last. */
   ai: any[];
@@ -23,7 +28,7 @@ export type FakeBot = {
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
-    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [],
+    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], lastUpload: null,
   };
   let nextId = 1000;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -59,6 +64,12 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       return send(res, 200, { name, items: bot.lists[name] ?? [] });
     }
     if (req.method === "GET" && url.pathname === "/notes") return send(res, 200, { notes: bot.notes });
+    if (req.method === "GET" && url.pathname === "/people") return send(res, 200, { people: bot.people });
+    if (req.method === "GET" && url.pathname === "/calendar") {
+      const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return send(res, 400, { error: "from must be a date written YYYY-MM-DD" });
+      return send(res, 200, { events: bot.events.filter((e) => e.date >= from && e.date <= to) });
+    }
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
@@ -93,7 +104,37 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         bot.ai.push(JSON.parse(body));
         return send(res, 200, { ok: true });
       }
-      const msg = JSON.parse(body);
+      const b = body ? JSON.parse(body) : {};
+      if (req.method === "POST" && url.pathname === "/people") {
+        if (bot.people.some((p) => p.name.toLowerCase() === String(b.name).toLowerCase())) return send(res, 409, { error: b.name + " is already in the family" });
+        const person = { id: "p" + (bot.people.length + 1), name: b.name, kind: b.kind ?? "kid", class_name: b.class_name ?? "", colour: "#2F6DB5" };
+        bot.people.push(person);
+        return send(res, 200, { person });
+      }
+      const pm = /^\/people\/([^/]+)\/(edit|remove)$/.exec(url.pathname);
+      if (req.method === "POST" && pm) {
+        if (pm[2] === "remove") bot.people = bot.people.filter((p) => p.id !== pm[1]);
+        else Object.assign(bot.people.find((p) => p.id === pm[1]) ?? {}, b);
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === "POST" && url.pathname === "/calendar/add") {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(b.event?.date ?? "")) return send(res, 400, { error: "date must be a date written YYYY-MM-DD" });
+        const event = { ...b.event, id: "e" + (bot.events.length + 1), added_by: b.by, source: b.source ?? "app" };
+        bot.events.push(event);
+        return send(res, 200, { event });
+      }
+      const em = /^\/calendar\/([^/]+)\/(edit|remove)$/.exec(url.pathname);
+      if (req.method === "POST" && em && em[1] !== "read") {
+        if (em[2] === "remove") bot.events = bot.events.filter((e) => e.id !== em[1]);
+        else Object.assign(bot.events.find((e) => e.id === em[1]) ?? {}, b.changes);
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === "POST" && url.pathname === "/calendar/read") {
+        bot.lastUpload = b;
+        if (b.kind === "application/msword") return send(res, 422, { error: "I can read a PDF or a photo (JPEG, PNG or WebP) of the school calendar." });
+        return send(res, 200, { events: bot.readResult });
+      }
+      const msg = b;
       bot.received.push(msg);
       // Like the real door, the reply also waits in the outbox.
       const reply = "ok: " + msg.text;
