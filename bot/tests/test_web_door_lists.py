@@ -77,3 +77,10 @@ def test_chat_additions_record_who_added(tmp_list):
     tools.run_tool("add_items", {"list": "groceries", "items": ["rice"]}, {"chat_id": "app:u1", "sender": "Ravi"})
     item = lists.load_all()["groceries"][0]
     assert item["by"] == "Ravi"
+
+
+def test_the_model_cannot_choose_who_added_an_item(tmp_list):
+    import tools
+    tools.run_tool("add_items", {"list": "groceries", "items": [{"name": "cake", "by": "Dadi"}]},
+                   {"chat_id": "app:u1", "sender": "Ravi"})
+    assert lists.load_all()["groceries"][0]["by"] == "Ravi"

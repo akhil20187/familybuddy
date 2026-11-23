@@ -218,7 +218,9 @@ def add_items(list_name, entries, by=None):
         item = as_item(entry, list_name)
         if not item["name"]:
             continue
-        if by and not item.get("by"):
+        # Who added it comes only from the program, never from the item itself (the model writes those).
+        item.pop("by", None)
+        if by:
             item["by"] = str(by)
         for key, value in item["fields"].items():
             if value and key not in fields_before and key not in new_fields:
