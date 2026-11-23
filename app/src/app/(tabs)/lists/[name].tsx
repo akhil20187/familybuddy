@@ -10,6 +10,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { api, type ListItem } from "@/lib/api";
 import { BackLink } from "@/lib/BackLink";
 import { pretty } from "@/lib/pretty";
+import { justSwiped, SwipeRow } from "@/lib/SwipeRow";
 import { useSession } from "@/lib/session";
 import { colors, font, personColour } from "@/lib/theme";
 import { Button, ErrorText, Page, SectionHeading, styles } from "@/lib/ui";
@@ -106,6 +107,7 @@ export default function OneList() {
   const who = (by: string | null | undefined) => (by && me && by === me.name ? "You" : by);
 
   function startEdit(item: ListItem) {
+    if (justSwiped()) return; // the end of a swipe, not a tap
     setError("");
     setEditing({ item: item.name, text: label(item) });
   }
@@ -136,7 +138,7 @@ export default function OneList() {
           {ticked ? <Ionicons name="checkmark" size={14} color={colors.paper} /> : null}
         </Pressable>
         {isEditing ? (
-          <View style={{ flex: 1, gap: 6 }}>
+          <View style={{ flex: 1 }}>
             <TextInput
               value={editing.text}
               onChangeText={(text) => setEditing({ item: item.name, text })}
@@ -151,7 +153,6 @@ export default function OneList() {
               aria-label={`Edit ${item.name}`}
               style={s.editInput}
             />
-            <Text style={s.tip}>Put the amount after a comma: "Tomatoes, 2 kg". Enter saves, Esc cancels.</Text>
           </View>
         ) : (
           <Pressable
@@ -226,7 +227,11 @@ export default function OneList() {
           rows.length ? (
             <View key={sec || "items"}>
               {sec ? <SectionHeading>{sec}</SectionHeading> : null}
-              {rows.map((item) => <View key={item.name}>{renderRow(item)}</View>)}
+              {rows.map((item) => (
+                <SwipeRow key={item.name} disabled={editing?.item === item.name} onDelete={() => act(item.name, () => api.deleteItem(name, item.name))}>
+                  {renderRow(item)}
+                </SwipeRow>
+              ))}
             </View>
           ) : null,
         )}
@@ -238,7 +243,11 @@ export default function OneList() {
             </Pressable>
             {showDone ? (
               <>
-                {done.map((item) => <View key={item.name}>{renderRow(item)}</View>)}
+                {done.map((item) => (
+                  <SwipeRow key={item.name} onDelete={() => act(item.name, () => api.deleteItem(name, item.name))}>
+                    {renderRow(item)}
+                  </SwipeRow>
+                ))}
                 <Pressable accessibilityRole="button" onPress={() => act("archive-bought", () => api.archiveBought(name))} style={{ paddingTop: 10 }}>
                   <Text style={s.link}>{busy === "archive-bought" ? "Archiving…" : `Archive ${word.toLowerCase()} items`}</Text>
                 </Pressable>
