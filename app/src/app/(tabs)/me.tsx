@@ -92,11 +92,18 @@ export default function Me() {
               </View>
             ))}
             {kids.map((k) => (
-              <View key={k.id} style={[styles.row, { paddingVertical: 10 }]}>
+              <Pressable
+                key={k.id}
+                accessibilityRole="link"
+                aria-label={`${k.name}'s timetable`}
+                onPress={() => router.push({ pathname: "/calendar/timetable", params: { name: k.name } })}
+                style={[styles.row, { paddingVertical: 10 }]}
+              >
                 <Avatar name={k.name} size={32} colour={k.colour} />
                 <Text style={s.personName}>{k.name}</Text>
                 <Text style={[styles.rowMeta, { fontSize: 13, marginLeft: "auto" }]}>{k.class_name ? `Kid · Class ${k.class_name}` : "Kid"}</Text>
-              </View>
+                <Text style={styles.chevron}>›</Text>
+              </Pressable>
             ))}
           </View>
           {adding ? (

@@ -101,6 +101,12 @@ def first_json_object(words):
 def read_timetable(data, kind, filename, ask):
     """A week of periods found in the file, checked and tidied. Not saved."""
     import timetables
+    import timetable_grid
+    if kind == "application/pdf" and len(data) <= attachments.MAX_FILE_BYTES:
+        # A grid timetable (aSc and similar) is read exactly from its layout, with no AI.
+        exact = timetable_grid.from_pdf(data)
+        if exact:
+            return timetables.clean_week(exact, drop_broken=True)
     piece = piece_for(data, kind, filename)
     messages = [{"role": "user", "content": [{"type": "text", "text": TIMETABLE_ASK}, piece]}]
     found = first_json_object(reply_text(ask(messages, tools=None)))

@@ -43,6 +43,8 @@ export type CalEvent = {
 };
 /** An event found in an uploaded file, not yet saved. */
 export type FoundEvent = Omit<CalEvent, "id">;
+export type Period = { start: string; end: string; name: string; detail: string; kind: "subject" | "food" | "other" };
+export type Week = Record<"mon" | "tue" | "wed" | "thu" | "fri" | "sat", Period[]>;
 export type Invite = { code: string; status: "open" | "used" | "expired"; expiresAt: string; usedBy: string | null };
 
 export class ApiError extends Error {
@@ -121,6 +123,20 @@ export const api = {
     const body = await res.json().catch(() => null);
     if (!res.ok) throw new ApiError(res.status, body?.error ?? "Buddy couldn't read that file.", body);
     return body as { events: FoundEvent[] };
+  },
+  timetable: (name: string) => call<Week>("GET", `/api/timetable/${encodeURIComponent(name)}`),
+  saveTimetable: (name: string, week: Week) => call<{ week: Week }>("POST", `/api/timetable/${encodeURIComponent(name)}`, { week }),
+  /** Send a timetable PDF or photo; Buddy reads it and sends back the week it found, unsaved. */
+  readTimetableFile: async (form: FormData) => {
+    let res: Response;
+    try {
+      res = await fetch(BASE + "/api/timetable/read", { method: "POST", credentials: "include", body: form });
+    } catch {
+      throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? "Buddy couldn't read that file.", body);
+    return body as { week: Week };
   },
   changePassword: (currentPassword: string, newPassword: string) =>
     call("POST", "/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: true }),

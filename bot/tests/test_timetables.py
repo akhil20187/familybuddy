@@ -116,3 +116,23 @@ def test_door_timetable_pages(door, monkeypatch):
 def test_door_remembers_who_to_alert(door):
     status, added = door("POST", "/calendar/add", {"event": {"title": "Chess", "date": "2026-11-25"}, "by": "Asha", "by_chat": "app:u1"})
     assert added["event"]["added_by_chat"] == "app:u1"
+
+
+def test_a_grid_pdf_is_read_exactly_without_asking_the_model(tmp_list, monkeypatch):
+    import timetable_grid
+    monkeypatch.setattr(timetable_grid, "from_pdf", lambda data: {"mon": [{"start": "08:00", "end": "08:20", "name": "Assembly", "kind": "other"}]})
+
+    def never(messages, tools=None):
+        raise AssertionError("the model should not be asked")
+
+    week = calendar_reader.read_timetable(b"%PDF", "application/pdf", "tt.pdf", ask=never)
+    assert week["mon"][0]["name"] == "Assembly"
+
+
+def test_a_pdf_that_is_not_a_grid_falls_back_to_the_model(tmp_list, monkeypatch):
+    import attachments
+    import timetable_grid
+    monkeypatch.setattr(timetable_grid, "from_pdf", lambda data: None)
+    monkeypatch.setattr(attachments, "pdf_words", lambda data: ("Monday 8:00 Maths", 1, 1))
+    ask = lambda messages, tools=None: text('{"mon": [{"start": "08:00", "name": "Maths", "kind": "subject"}]}')
+    assert calendar_reader.read_timetable(b"%PDF", "application/pdf", "tt.pdf", ask=ask)["mon"][0]["name"] == "Maths"

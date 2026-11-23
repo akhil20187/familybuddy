@@ -95,6 +95,17 @@ export default function Calendar() {
           })}
         </ScrollView>
 
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, alignItems: "center" }}>
+          <Pressable accessibilityRole="link" onPress={() => router.push("/calendar/classes")}>
+            <Text style={styles.link}>Kids' classes ›</Text>
+          </Pressable>
+          {members.filter((m) => m.kind === "kid").map((k) => (
+            <Pressable key={k.name} accessibilityRole="link" onPress={() => router.push({ pathname: "/calendar/timetable", params: { name: k.name } })}>
+              <Text style={styles.link}>{k.name}'s timetable ›</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
         <View style={s.monthNav}>
           <Pressable accessibilityRole="button" aria-label="Previous month" onPress={() => step(-1)} hitSlop={10}>
             <Ionicons name="chevron-back" size={20} color={colors.soft} />
