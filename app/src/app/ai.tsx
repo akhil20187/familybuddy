@@ -164,7 +164,7 @@ export default function Ai() {
           <View style={s.card} accessibilityRole="radiogroup">
             {([
               ["browser", "The browser's own", "Free. Works in Chrome and Safari; less good with Indian accents."],
-              ["sarvam", "Sarvam", "What you say is sent to Sarvam to be turned into text. Needs a Sarvam key."],
+              ["sarvam", "Sarvam", "Understands Telugu, Hindi and English, and writes it in English letters (\"repu dance class eppudu?\"). What you say is sent to Sarvam. Needs a Sarvam key."],
             ] as const).map(([id, title, about], i) => (
               <Pressable key={id} accessibilityRole="radio" aria-checked={voice === id} onPress={() => setVoice(id)} style={[s.choice, i > 0 && s.divider]}>
                 <View style={[s.radio, voice === id && s.radioOn]}>{voice === id ? <View style={s.dot} /> : null}</View>

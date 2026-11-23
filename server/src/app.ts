@@ -772,7 +772,9 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const toSarvam = new FormData();
     toSarvam.append("file", audio, audio.name || "speech.webm");
     toSarvam.append("model", "saaras:v4");
-    toSarvam.append("mode", "transcribe");
+    // "translit": what's said comes back in English letters, so Telugu "రేపు డాన్స్ క్లాస్ ఎప్పుడు"
+    // reads "repu dance class eppudu". English stays English.
+    toSarvam.append("mode", "translit");
     toSarvam.append("language_code", "unknown"); // Sarvam works out the language: English, Hindi…
     let res: Response;
     try {

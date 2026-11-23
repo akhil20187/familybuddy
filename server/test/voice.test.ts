@@ -45,6 +45,8 @@ test("with Sarvam chosen, speech is sent to Sarvam with the saved key and comes 
   expect(await res.json()).toEqual({ text: "add milk to groceries" });
   expect(bot.heard[0].key).toBe("sarvam-test-key");
   expect(bot.heard[0].form).toContain("saaras:v4");
+  // Telugu, Hindi and English all come back in English letters ("repu dance class eppudu?").
+  expect(bot.heard[0].form).toMatch(/name="mode"\r\n\r\ntranslit/);
   expect(bot.heard[0].form).toContain('name="language_code"');
   // The screen shows the key is saved, never the key itself.
   const ai = (await admin.call("GET", "/api/ai")).body;
