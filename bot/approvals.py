@@ -136,6 +136,8 @@ def ask(context, name, tool_input):
         retire(old, "Replaced by a newer question. Nothing was done.")
     waiting[str(chat_id)] = {
         "id": number, "chat_id": chat_id, "thread": context.get("thread"),
+        # For a code: which website it was asked for, so it's typed only there.
+        **({"host": __import__("browser").current_host()} if is_code else {}),
         "asker_id": asker_id, "asker": context.get("sender", "Someone"),
         "tool": name, "input": tool_input or {}, "words": words, "message_id": message_id, "at": time.time(),
     }

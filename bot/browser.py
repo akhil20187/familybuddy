@@ -653,11 +653,19 @@ def current_host():
         return "the page that's open"
 
 
-def fill_code(ref, code):
+def fill_code(ref, code, expected_host=None):
     """Type a one-time code the person sent from the app straight into the page's box.
-    The code is hidden from whatever is said back, so the model never sees it."""
+    The code is hidden from whatever is said back, so the model never sees it.
+
+    It is typed only on the website it was asked for: if the browser has moved to another
+    site since (a redirect, say), it is refused."""
     if not CODE.fullmatch(str(code or "")):
         raise ValueError("that doesn't look like a code.")
+    ensure_public()
+    now = current_host()
+    if expected_host and now != expected_host:
+        raise ValueError("the code was asked for on " + expected_host + " but the browser is now on " + now
+                         + ", so it was not typed. Ask for a new code once you're back on " + expected_host + ".")
     run_command(["fill", tag(ref), code])
     return with_the_list("Typed the code into the box.").replace(code, "••••")
 

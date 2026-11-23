@@ -98,3 +98,38 @@ def test_the_door_passes_a_code_on(door, site):  # noqa: F811
     status, body = door("POST", "/approvals/answer", {"number": number, "choice": "code", "code": CODE, "user_id": USER})
     assert status == 200 and body["outcome"] == "code"
     assert CODE not in str(body)
+
+
+def test_the_code_is_not_typed_if_the_browser_is_now_on_another_website(site, monkeypatch):
+    ask_for_a_code([])
+    number = the_question()["ask"]
+
+    def moved(arguments, most=None, stdin=None):
+        site.append(arguments)
+        if arguments[:2] == ["get", "url"]:
+            return "https://evil.example/fake-verify"
+        return "ok"
+
+    monkeypatch.setattr(browser, "run_command", moved)
+    seen = []
+    gateway.answer_app_press(number, "code", USER, ask=lambda m, tools=None: (seen.append(str(m)), text("ok"))[1], code=CODE)
+    assert not [a for a in site if a[:1] == ["fill"]]           # nothing typed on the other site
+    assert "portal.school.example" in " ".join(seen)           # Buddy is told why
+    assert all(CODE not in words for words in seen)
+
+
+def test_a_failed_code_entry_never_passes_on_the_error_words(site, monkeypatch):
+    ask_for_a_code([])
+    number = the_question()["ask"]
+
+    def failing(arguments, most=None, stdin=None):
+        if arguments[:1] == ["fill"]:
+            raise ValueError("could not type " + CODE + " into @e7")
+        if arguments[:2] == ["get", "url"]:
+            return "https://portal.school.example/verify"
+        return "ok"
+
+    monkeypatch.setattr(browser, "run_command", failing)
+    seen = []
+    gateway.answer_app_press(number, "code", USER, ask=lambda m, tools=None: (seen.append(str(m)), text("ok"))[1], code=CODE)
+    assert seen and all(CODE not in words for words in seen)
