@@ -14,7 +14,7 @@ type Draft = { id?: string; person: string; kind: FactKind; text: string };
 
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="radio" aria-checked={on} onPress={onPress} style={[s.chip, on && s.chipOn]}>
+    <Pressable accessibilityRole="radio" aria-checked={on} aria-label={label} onPress={onPress} style={[s.chip, on && s.chipOn]}>
       <Text style={[s.chipText, on && s.chipTextOn]}>{label}</Text>
     </Pressable>
   );

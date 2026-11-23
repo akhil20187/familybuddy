@@ -69,6 +69,7 @@ def _move_old_notes_over():
         match = re.match(r"^([^:]{1,25}):\s*(.+)$", line)
         if match and len(match.group(1).split()) <= 3:
             person, words = match.group(1).strip(), match.group(2).strip()
+        words = words[:1].upper() + words[1:]
         facts.append({"id": _new_id(facts), "person": person, "kind": "other",
                       "text": words[:MAX_LETTERS], "by": "buddy", "at": _now()})
     store.write_json(MEMORY_FILE, facts[:MAX_FACTS])

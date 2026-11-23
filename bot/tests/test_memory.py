@@ -76,7 +76,7 @@ def test_two_changes_at_the_same_moment_both_survive(tmp_list):
 def test_old_notes_move_over_once(tmp_list, tmp_path):
     (tmp_path / "memory.md").write_text("- Dadi: diabetic.\nWe eat at 8.\n\nFamily of 4: A, B\nThis long thing has words: here\n")
     assert [(f["person"], f["kind"], f["text"]) for f in memory.facts()] == [
-        ("Dadi", "other", "diabetic."),
+        ("Dadi", "other", "Diabetic."),
         ("Whole family", "other", "We eat at 8."),
         ("Family of 4", "other", "A, B"),
         ("Whole family", "other", "This long thing has words: here"),
