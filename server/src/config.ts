@@ -6,6 +6,8 @@ export type Config = {
   adminPassword: string;
   authSecret: string;
   botUrl: string;
+  /** Sarvam's speech-to-text service (the Speak button). */
+  sarvamUrl: string;
   workerSecret: string;
   /** Where the app's screens are opened from (used in invite links and to allow sign-in from there). */
   appOrigin: string;
@@ -34,6 +36,7 @@ export function readConfig(env = process.env): Config {
     adminPassword: need(env, "ADMIN_PASSWORD"),
     authSecret: need(env, "AUTH_SECRET"),
     botUrl: env.BOT_URL ?? "http://127.0.0.1:8787",
+    sarvamUrl: env.SARVAM_URL ?? "https://api.sarvam.ai",
     workerSecret: need(env, "WORKER_SECRET"),
     appOrigin: env.APP_ORIGIN ?? publicUrl,
     publicUrl,

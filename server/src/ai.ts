@@ -14,6 +14,8 @@ type Stored = {
   model: string;
   /** Who reads uploaded files: the chat model ("same") or Claude. */
   fileProvider?: "same" | "claude";
+  /** What turns the Speak button's audio into text: the browser's own, or Sarvam (needs its key). */
+  voice?: "browser" | "sarvam";
   /** Scrambled keys, one per service. */
   keys: Partial<Record<Provider, string>>;
 };
@@ -47,6 +49,7 @@ export async function aiForScreen(pool: pg.Pool, config: Config) {
     provider: stored?.provider ?? null,
     model: stored?.model ?? "",
     fileProvider: stored?.fileProvider ?? "same",
+    voice: stored?.voice ?? "browser",
     keys,
     ready: Boolean(config.dataKey),
   };
@@ -55,7 +58,10 @@ export async function aiForScreen(pool: pg.Pool, config: Config) {
 export async function saveAi(
   pool: pg.Pool,
   config: Config,
-  input: { provider?: unknown; model?: unknown; key?: unknown; file_provider?: unknown; file_key?: unknown },
+  input: {
+    provider?: unknown; model?: unknown; key?: unknown; file_provider?: unknown; file_key?: unknown;
+    voice?: unknown; voice_key?: unknown;
+  },
 ) {
   if (!config.dataKey) {
     throw new AiSettingsError(503, "DATA_KEY is missing from the server's .env, so keys can't be stored safely.");
@@ -75,7 +81,14 @@ export async function saveAi(
   if (fileProvider === "claude" && !stored.keys.claude) {
     throw new AiSettingsError(400, "Paste your Claude key to have Claude read uploaded files.");
   }
-  const next: Stored = { version: randomUUID(), provider, model, fileProvider, keys: stored.keys };
+  // The Speak button: Sarvam needs its key (the same key Sarvam chat uses).
+  const voice = input.voice === "sarvam" ? "sarvam" : input.voice === "browser" ? "browser" : (stored.voice ?? "browser");
+  const voiceKey = String(input.voice_key ?? "").trim();
+  if (voiceKey) stored.keys.sarvam = scramble(voiceKey, config.dataKey);
+  if (voice === "sarvam" && !stored.keys.sarvam) {
+    throw new AiSettingsError(400, "Paste your Sarvam key to use Sarvam for the Speak button.");
+  }
+  const next: Stored = { version: randomUUID(), provider, model, fileProvider, voice, keys: stored.keys };
   await pool.query(
     `INSERT INTO settings (key, value) VALUES ('ai', $1) ON CONFLICT (key) DO UPDATE SET value = $1`,
     [JSON.stringify(next)],
@@ -114,4 +127,15 @@ export async function syncAi(pool: pg.Pool, config: Config) {
   const res = await fetch(`${config.botUrl}/health`, { signal: AbortSignal.timeout(5_000) });
   const health = (await res.json()) as { ai_version?: string | null };
   if (health.ai_version !== stored.version) await pushToBot(pool, config);
+}
+
+/** The Sarvam key for the Speak button, when Sarvam is chosen for it; otherwise null. */
+export async function voiceKey(pool: pg.Pool, config: Config): Promise<string | null> {
+  const stored = await load(pool);
+  if (stored?.voice !== "sarvam" || !stored.keys.sarvam || !config.dataKey) return null;
+  try {
+    return unscramble(stored.keys.sarvam, config.dataKey);
+  } catch {
+    return null;
+  }
 }

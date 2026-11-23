@@ -31,6 +31,8 @@ export default function Ai() {
   const [key, setKey] = useState("");
   const [fileProvider, setFileProvider] = useState<"same" | "claude">("same");
   const [fileKey, setFileKey] = useState("");
+  const [voice, setVoice] = useState<"browser" | "sarvam">("browser");
+  const [voiceKey, setVoiceKey] = useState("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,6 +45,7 @@ export default function Ai() {
         if (ai.provider) setProvider(ai.provider);
         setModel(ai.model);
         setFileProvider(ai.fileProvider ?? "same");
+        setVoice(ai.voice ?? "browser");
       })
       .catch((p) => setError((p as Error).message));
   }, []);
@@ -54,7 +57,7 @@ export default function Ai() {
     setError("");
     setSaved(false);
     try {
-      setCurrent(await api.saveAi(provider, model, key, fileProvider, fileKey));
+      setCurrent(await api.saveAi(provider, model, key, fileProvider, fileKey, voice, voiceKey));
       setKey("");
       setFileKey("");
       setSaved(true);
@@ -149,6 +152,36 @@ export default function Ai() {
               onChangeText={setFileKey}
               secureTextEntry
               placeholder={current?.keys.claude ? "Leave empty to keep the saved key" : "Paste your Claude key here"}
+            />
+          ) : null}
+        </View>
+
+        <View style={{ gap: 8 }}>
+          <Text style={styles.label}>The Speak button</Text>
+          <Text style={styles.rowMeta}>
+            Hold Speak, talk, and your words appear in the box. Sarvam understands Indian English and Hindi much better than the browser does.
+          </Text>
+          <View style={s.card} accessibilityRole="radiogroup">
+            {([
+              ["browser", "The browser's own", "Free. Works in Chrome and Safari; less good with Indian accents."],
+              ["sarvam", "Sarvam", "What you say is sent to Sarvam to be turned into text. Needs a Sarvam key."],
+            ] as const).map(([id, title, about], i) => (
+              <Pressable key={id} accessibilityRole="radio" aria-checked={voice === id} onPress={() => setVoice(id)} style={[s.choice, i > 0 && s.divider]}>
+                <View style={[s.radio, voice === id && s.radioOn]}>{voice === id ? <View style={s.dot} /> : null}</View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={s.choiceTitle}>{title}</Text>
+                  <Text style={s.choiceAbout}>{about}</Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+          {voice === "sarvam" && provider !== "sarvam" ? (
+            <Field
+              label={current?.keys.sarvam ? `Sarvam key (saved, ending ${current.keys.sarvam.replace("…", "")})` : "Sarvam key"}
+              value={voiceKey}
+              onChangeText={setVoiceKey}
+              secureTextEntry
+              placeholder={current?.keys.sarvam ? "Leave empty to keep the saved key" : "Paste your Sarvam key here"}
             />
           ) : null}
         </View>

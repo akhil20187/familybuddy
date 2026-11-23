@@ -9,7 +9,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cors } from "hono/cors";
 import pg from "pg";
 import { ensureAdmin, hiddenEmail, makeAuth, migrateAuth, type Auth } from "./auth.js";
-import { aiForScreen, AiSettingsError, saveAi, syncAi } from "./ai.js";
+import { aiForScreen, AiSettingsError, saveAi, syncAi, voiceKey } from "./ai.js";
 import { askBot, BotUnreachable, botGet, botPost, pollOutbox } from "./bot.js";
 import type { Config } from "./config.js";
 import { createTables, wipe } from "./db.js";
@@ -42,7 +42,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   app.use("/api/*", cors({ origin: [config.appOrigin, config.publicUrl], credentials: true }));
   // Refuse oversized requests before reading them: uploads up to about 10 MB, everything else 100 KB.
   const tooBig = (c: Context) => c.json({ error: "That's too big to send." }, 413);
-  const UPLOADS = ["/api/calendar/read", "/api/timetable/read", "/api/papers", "/api/food/read"];
+  const UPLOADS = ["/api/calendar/read", "/api/timetable/read", "/api/papers", "/api/food/read", "/api/transcribe"];
   for (const path of UPLOADS) app.use(path, bodyLimit({ maxSize: 10_500_000, onError: tooBig }));
   // Profile photos are small: the app shrinks them before sending.
   const isPhotoUpload = (path: string) => /^\/api\/photos\/[^/]+$/.test(path);
@@ -750,6 +750,48 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   // The school's menu by day. Grown-ups upload or fix it; everyone, kids too, can see it;
   // a kid on the family iPad says Yum or Not for me.
   const isDay = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+  // ---- The Speak button ----
+  // With Sarvam chosen in AI model (and its key saved), the app sends what was said here and
+  // Sarvam turns it into text. Otherwise the app uses the browser's own speech-to-text.
+  app.get("/api/transcribe", async (c) => {
+    if (!(await whoAny(c))) return needSignIn(c);
+    return c.json({ sarvam: Boolean(await voiceKey(pool, config)) });
+  });
+
+  app.post("/api/transcribe", async (c) => {
+    if (!(await whoAny(c))) return needSignIn(c);
+    const key = await voiceKey(pool, config);
+    if (!key) return c.json({ error: "Sarvam isn't set up for the Speak button.", useBrowser: true }, 409);
+    const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+    const audio = form["audio"];
+    if (!(audio instanceof File) || !audio.type.startsWith("audio/") && !audio.type.startsWith("video/webm") && !audio.type.startsWith("video/mp4")) {
+      return c.json({ error: "That isn't a recording." }, 400);
+    }
+    if (audio.size > 5_000_000) return c.json({ error: "That's too long. Keep it under 30 seconds." }, 400);
+    const toSarvam = new FormData();
+    toSarvam.append("file", audio, audio.name || "speech.webm");
+    toSarvam.append("model", "saaras:v4");
+    toSarvam.append("mode", "transcribe");
+    toSarvam.append("language_code", "unknown"); // Sarvam works out the language: English, Hindi…
+    let res: Response;
+    try {
+      res = await fetch(`${config.sarvamUrl}/speech-to-text`, {
+        method: "POST",
+        headers: { "api-subscription-key": key },
+        body: toSarvam,
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch {
+      return c.json({ error: "Couldn't reach Sarvam. Try again, or type instead." }, 502);
+    }
+    if (!res.ok) {
+      const plain = res.status === 401 || res.status === 403 ? "Sarvam didn't accept the key. Check it in Me → AI model." : "Sarvam couldn't turn that into text. Try again, or type instead.";
+      return c.json({ error: plain }, 502);
+    }
+    const body = (await res.json().catch(() => ({}))) as { transcript?: string };
+    return c.json({ text: String(body.transcript ?? "").trim() });
+  });
 
   // ---- Meals at home ----
   // What the family plans to eat. Grown-ups plan; everyone, kids too, can see.

@@ -4,7 +4,17 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, type Href } from "expo-router";
 import { useRef, useState } from "react";
 import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { api } from "./api";
 import { colors, font } from "./theme";
+
+/** Whether Speak uses Sarvam (chosen in Me → AI model), asked once per visit. */
+let sarvamMode: Promise<boolean> | null = null;
+const useSarvam = () => (sarvamMode ??= api.voiceMode().then((r) => r.sarvam, () => false));
+const SARVAM_MOST_MS = 30_000; // Sarvam takes up to 30 seconds at a time
+
+/** The browser can record sound (to send to Sarvam). */
+const canRecord = () =>
+  Platform.OS === "web" && typeof window !== "undefined" && typeof (window as any).MediaRecorder !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
 
 /** The browser's own speech-to-text, where it has one (Chrome, Edge, Safari). */
 function speechRecognition(): any {
@@ -31,23 +41,74 @@ export function Composer({ value, onChange, onSend, placeholder = "Add or ask…
 }) {
   const [attaching, setAttaching] = useState(false);
   const [listening, setListening] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const recorder = useRef<any>(null);
+  // Let go before the microphone was ready: stop as soon as it starts.
+  const released = useRef(false);
   const [note, setNote] = useState("");
   const recogniser = useRef<any>(null);
   const before = useRef("");
   const ready = Boolean(value.trim()) && !busy;
 
-  function startSpeaking() {
+  async function startSpeaking() {
+    released.current = false;
+    setNote("");
+    before.current = value ? value.trimEnd() + " " : "";
+    if (canRecord() && (await useSarvam())) return startRecording();
+    browserSpeech();
+  }
+
+  /** Record while Speak is held; on letting go, Sarvam turns it into text in the box. */
+  async function startRecording() {
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      setNote("Allow the microphone for this site to speak to Buddy.");
+      return;
+    }
+    const Recorder = (window as any).MediaRecorder;
+    const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => Recorder.isTypeSupported?.(t));
+    const rec = new Recorder(stream, type ? { mimeType: type } : undefined);
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e: any) => e.data?.size && chunks.push(e.data);
+    const limit = setTimeout(() => rec.state === "recording" && rec.stop(), SARVAM_MOST_MS);
+    rec.onstop = async () => {
+      clearTimeout(limit);
+      stream.getTracks().forEach((t) => t.stop());
+      setListening(false);
+      const kind = rec.mimeType || type || "audio/webm";
+      const audio = new Blob(chunks, { type: kind });
+      if (audio.size < 2_000) return setNote("Hold Speak while you talk, then let go.");
+      setWriting(true);
+      try {
+        const { text } = await api.transcribe(audio, kind.includes("mp4") ? "speech.m4a" : "speech.webm");
+        if (text) onChange(before.current + text);
+        else setNote("Didn't catch that. Try again a little closer.");
+      } catch (problem) {
+        const p = problem as { message: string; body?: { useBrowser?: boolean } };
+        if (p.body?.useBrowser) sarvamMode = Promise.resolve(false); // Sarvam was switched off: use the browser next time
+        setNote(p.message);
+      } finally {
+        setWriting(false);
+      }
+    };
+    recorder.current = rec;
+    rec.start();
+    setListening(true);
+    if (released.current) rec.stop();
+  }
+
+  function browserSpeech() {
     const Speech = speechRecognition();
     if (!Speech) {
       setNote("Speaking isn't available in this browser. Try Chrome or Safari, or type instead.");
       return;
     }
-    setNote("");
     const r = new Speech();
     r.lang = navigator.language || "en-IN";
     r.interimResults = true;
     r.continuous = true;
-    before.current = value ? value.trimEnd() + " " : "";
     r.onresult = (e: any) => {
       let said = "";
       for (let i = 0; i < e.results.length; i++) said += e.results[i][0].transcript;
@@ -64,7 +125,9 @@ export function Composer({ value, onChange, onSend, placeholder = "Add or ask…
   }
 
   function stopSpeaking() {
+    released.current = true;
     recogniser.current?.stop();
+    if (recorder.current?.state === "recording") recorder.current.stop();
   }
 
   return (
@@ -79,7 +142,7 @@ export function Composer({ value, onChange, onSend, placeholder = "Add or ask…
         <TextInput
           value={value}
           onChangeText={onChange}
-          placeholder={listening ? "Listening…" : placeholder}
+          placeholder={listening ? "Listening…" : writing ? "Writing it down…" : placeholder}
           placeholderTextColor={colors.faint}
           style={s.input}
           multiline={multiline}
@@ -105,7 +168,7 @@ export function Composer({ value, onChange, onSend, placeholder = "Add or ask…
           style={[s.speak, listening && s.speaking]}
         >
           <Ionicons name="mic-outline" size={18} color={colors.paper} />
-          <Text style={s.speakText}>{listening ? "Listening" : "Speak"}</Text>
+          <Text style={s.speakText}>{listening ? "Listening" : writing ? "Writing…" : "Speak"}</Text>
         </Pressable>
       </View>
 

@@ -23,6 +23,8 @@ export type FakeBot = {
   /** The pretend menu: { days: {date: day}, votes: {date: {kid: vote}} }. */
   food: { days: Record<string, any>; votes: Record<string, Record<string, string>>; source: string };
   meals: Record<string, any>;
+  /** What the pretend Sarvam was sent to transcribe: the key and the form. */
+  heard: { key: string; form: string }[];
   notes: string[];
   /** Every AI setting the server sent, newest last. */
   ai: any[];
@@ -32,7 +34,7 @@ export type FakeBot = {
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
-    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {},
+    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [],
   };
   let nextId = 1000;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -42,7 +44,8 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const server = http.createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://x").pathname;
     if (path === "/health") return send(res, 200, { ok: true, ai_version: bot.ai.at(-1)?.version ?? null });
-    if (req.headers["x-worker-secret"] !== secret) {
+    // (The pretend Sarvam at /speech-to-text checks its own key instead of Buddy's secret.)
+    if (path !== "/speech-to-text" && req.headers["x-worker-secret"] !== secret) {
       res.writeHead(401).end("{}");
       return;
     }
@@ -96,6 +99,13 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
+      // The pretend Sarvam: speech to text (the tests point sarvamUrl here).
+      if (req.method === "POST" && url.pathname === "/speech-to-text") {
+        const key = String(req.headers["api-subscription-key"] ?? "");
+        bot.heard.push({ key, form: body });
+        if (key !== "sarvam-test-key") return send(res, 403, { error: { message: "Invalid API key" } });
+        return send(res, 200, { request_id: "r1", transcript: "add milk to groceries", language_code: "en-IN" });
+      }
       const change = /^\/lists\/([^/]+)\/(add|remove|tick|untick|archive-done|clear|archive|unarchive)$/.exec(url.pathname);
       if (req.method === "POST" && change) {
         const name = decodeURIComponent(change[1]).toLowerCase();
@@ -224,6 +234,7 @@ export function testConfig(botUrl: string): Config {
     botTimeoutMs: 2000,
     appDist: undefined,
     dataKey: "a".repeat(64),
+    sarvamUrl: botUrl,
   };
 }
 
