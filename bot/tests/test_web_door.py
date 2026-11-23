@@ -64,7 +64,7 @@ def test_wrong_secret_is_401(door):
 
 def test_message_returns_reply_and_is_recorded(door):
     status, body = door("POST", "/message", message())
-    assert (status, body) == (200, {"reply": "Hello from Buddy."})
+    assert status == 200 and body["reply"] == "Hello from Buddy."
     lines = str(chatlog.lines_of("app:u1"))
     assert "Asha: hello" in lines
     assert "Hello from Buddy." in lines
@@ -97,3 +97,43 @@ def test_two_chats_stay_apart(door):
     assert [r[0] for r in results] == [200, 200]
     assert "Asha" in str(chatlog.lines_of("app:u1")) and "Ravi" not in str(chatlog.lines_of("app:u1"))
     assert "Ravi" in str(chatlog.lines_of("app:u2")) and "Asha" not in str(chatlog.lines_of("app:u2"))
+
+
+def test_reply_also_waits_in_outbox_so_a_late_reply_is_not_lost(door):
+    status, body = door("POST", "/message", message())
+    assert status == 200
+    items = deliver.outbox_since(0)
+    assert [(i["id"], i["chat_id"], i["text"]) for i in items] == [(body["outbox_id"], "app:u1", "Hello from Buddy.")]
+
+
+def test_button_press_waits_its_turn(tmp_list, monkeypatch):
+    """A Yes press runs a step; it must not run while another message is being handled."""
+    import approvals
+    import tools
+    monkeypatch.setenv("TELEGRAM_ALLOWED_IDS", "111")
+    monkeypatch.setattr(gateway.telegram, "answer_press", lambda *a, **k: None)
+    question = {"chat_id": 111, "asker": "Asha", "asker_id": 111, "tool": "practice__pretend_order", "input": {}}
+    monkeypatch.setattr(approvals, "answer", lambda data, presser: ("yes", question))
+    monkeypatch.setattr(approvals, "retire", lambda q, outcome: None)
+    seen = {}
+
+    def run_tool(name, tool_input, context=None):
+        # From another thread, try to take the turn. It must be busy.
+        free = []
+
+        def try_turn():
+            got = gateway.TURN_LOCK.acquire(timeout=0.05)
+            free.append(got)
+            if got:
+                gateway.TURN_LOCK.release()
+
+        t = threading.Thread(target=try_turn)
+        t.start()
+        t.join()
+        seen["free"] = free[0]
+        return "ok"
+
+    monkeypatch.setattr(tools, "run_tool", run_tool)
+    gateway.conversations.clear()
+    gateway.handle_press({"id": "p1", "from": {"id": 111}, "data": "yes:x"}, ask=always("Done."))
+    assert seen["free"] is False

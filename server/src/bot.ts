@@ -17,8 +17,9 @@ export async function askBot(config: Config, msg: { chatId: string; name: string
     throw new BotUnreachable(String(problem));
   }
   if (!res.ok) throw new BotUnreachable(`bot answered ${res.status}`);
-  const body = (await res.json()) as { reply?: string };
-  return body.reply ?? "";
+  const body = (await res.json()) as { reply?: string; outbox_id?: number | null };
+  // The bot also leaves the reply in its outbox under this number, so a reply is never added twice.
+  return { reply: body.reply ?? "", outboxId: body.outbox_id ?? null };
 }
 
 /**

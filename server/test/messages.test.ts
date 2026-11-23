@@ -81,3 +81,25 @@ test("the outbox is collected only from where it left off", async () => {
   await server.pollOutbox();
   expect((await asha.call("GET", "/api/messages")).body.map((m: any) => m.text)).toEqual(["one", "two"]);
 });
+
+test("a reply that comes after the server stopped waiting still reaches the chat, once", async () => {
+  const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha");
+  bot.options.delayMs = 2500; // longer than the server waits in the checks (2 s)
+  const r = await asha.call("POST", "/api/messages", { text: "slow one" });
+  expect(r.status).toBe(502);
+  await new Promise((done) => setTimeout(done, 800));
+  await server.pollOutbox();
+  await server.pollOutbox();
+  const texts = (await asha.call("GET", "/api/messages")).body.map((m: any) => m.text);
+  expect(texts).toEqual(["slow one", "ok: slow one"]);
+});
+
+test("a reply that arrives both ways is shown once", async () => {
+  const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha");
+  await asha.call("POST", "/api/messages", { text: "hello" });
+  await server.pollOutbox();
+  const texts = (await asha.call("GET", "/api/messages")).body.map((m: any) => m.text);
+  expect(texts).toEqual(["hello", "ok: hello"]);
+});

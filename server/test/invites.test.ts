@@ -92,3 +92,23 @@ test("weak passwords and odd usernames are refused", async () => {
   expect(odd.status).toBe(400);
   expect((await client(server).call("GET", "/api/join/" + invite.code)).body).toEqual({ valid: true });
 });
+
+test("members cannot change their own name or username behind the app's back", async () => {
+  const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha");
+  const r = await asha.call("POST", "/api/auth/update-user", { name: "Admin", username: "boss" });
+  expect(r.status).toBe(403);
+  expect((await asha.call("GET", "/api/me")).body).toMatchObject({ username: "asha", name: "asha" });
+});
+
+test("a username whose hidden email is already used gets the plain 'taken' answer, not a crash", async () => {
+  const admin = await signInAdmin(server);
+  await joinAs(server, admin, "mem");
+  // An account that once had the username 'mem' still holds mem@familybuddy.local.
+  await server.pool.query(`UPDATE "user" SET username = 'other' WHERE username = 'mem'`);
+  const { body: invite } = await admin.call("POST", "/api/invites");
+  const r = await client(server).call("POST", "/api/join", { code: invite.code, name: "Mem", username: "mem", password: "member-pass-1" });
+  expect(r.status).toBe(409);
+  expect(r.body.error).toBe("That username is taken");
+  expect((await client(server).call("GET", "/api/join/" + invite.code)).body).toEqual({ valid: true });
+});

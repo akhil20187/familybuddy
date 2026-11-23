@@ -36,15 +36,19 @@ def open_outbox():
 
 
 def send_message(chat_id, text):
-    """Send the bot's own message: into the outbox for an app chat, otherwise by Telegram."""
+    """Send the bot's own message: into the outbox for an app chat, otherwise by Telegram.
+
+    Returns the outbox number for an app chat, and None for Telegram.
+    """
     if not is_app_chat(chat_id):
         telegram.send_message(chat_id, text)
-        return
+        return None
     db = open_outbox()
     with db:
-        db.execute("INSERT INTO outbox (chat, text, at) VALUES (?, ?, ?)",
-                   (str(chat_id), text, datetime.now().isoformat(timespec="seconds")))
+        number = db.execute("INSERT INTO outbox (chat, text, at) VALUES (?, ?, ?)",
+                            (str(chat_id), text, datetime.now().isoformat(timespec="seconds"))).lastrowid
     db.close()
+    return number
 
 
 def outbox_since(after_id):

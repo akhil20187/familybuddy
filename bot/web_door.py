@@ -91,7 +91,10 @@ def make_server(port, secret, ask=None):
             except Exception as problem:
                 print("The door could not answer:", type(problem).__name__)
                 return self.send_json(500, {"error": "Something went wrong on my side. Please try again."})
-            self.send_json(200, {"reply": answer or ""})
+            # The reply also waits in the outbox. If the server stopped waiting because this took
+            # long, it still collects the reply from there; the number stops it being added twice.
+            number = deliver.send_message(chat_id, answer) if answer else None
+            self.send_json(200, {"reply": answer or "", "outbox_id": number})
 
     return ThreadingHTTPServer(("127.0.0.1", port), Door)
 

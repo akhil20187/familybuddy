@@ -185,6 +185,12 @@ def handle_press(press, ask=ask_model):
     The buttons sit under a question the bot asked before taking a step that matters
     (see approvals.py). Only the person who was asked can answer, and only once.
     """
+    # The step and the reply wait their turn, like any message (the app door runs alongside).
+    with TURN_LOCK:
+        return _handle_press(press, ask)
+
+
+def _handle_press(press, ask):
     presser = press["from"]
     if str(presser["id"]) not in allowed_ids():
         return None  # strangers get silence here too

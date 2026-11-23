@@ -38,6 +38,8 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
 
   // Nobody signs up by themselves; accounts come only from /api/join.
   app.all("/api/auth/sign-up/*", (c) => c.json({ error: "Ask the family's admin for an invite." }, 403));
+  // Names and usernames are set when joining; changing them is not offered yet.
+  app.all("/api/auth/update-user", (c) => c.json({ error: "Your name can't be changed here yet." }, 403));
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
   async function whoIs(c: Context): Promise<Me | null> {
@@ -84,10 +86,16 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const taken = await pool.query(`SELECT 1 FROM "user" WHERE username = $1`, [username]);
     if (taken.rowCount) return c.json({ error: "That username is taken" }, 409);
 
-    const made = await auth.api.signUpEmail({
-      body: { email: hiddenEmail(username), password, name, username },
-      returnHeaders: true,
-    });
+    let made;
+    try {
+      made = await auth.api.signUpEmail({
+        body: { email: hiddenEmail(username), password, name, username },
+        returnHeaders: true,
+      });
+    } catch {
+      // Most often the name was taken a moment ago, or an old account still holds it.
+      return c.json({ error: "That username is taken" }, 409);
+    }
     const userId = made.response.user.id;
     const db = await pool.connect();
     try {
@@ -129,19 +137,23 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
       text,
     ]);
     const mine = asMessage(saved.rows[0]);
-    let reply: string;
+    let answer: { reply: string; outboxId: number | null };
     try {
-      reply = await askBot(config, { chatId: `app:${me.id}`, name: me.name, userId: me.id, text });
+      answer = await askBot(config, { chatId: `app:${me.id}`, name: me.name, userId: me.id, text });
     } catch (problem) {
+      // If Buddy answers later, the reply arrives through the outbox.
       if (problem instanceof BotUnreachable) return c.json({ mine, error: BOT_DOWN }, 502);
       throw problem;
     }
-    if (!reply) return c.json({ mine, reply: null }, 201);
-    const answer = await pool.query(
-      `INSERT INTO messages (user_id, sender, text) VALUES ($1, 'buddy', $2) RETURNING *`,
-      [me.id, reply],
+    if (!answer.reply) return c.json({ mine, reply: null }, 201);
+    const saved2 = await pool.query(
+      `INSERT INTO messages (user_id, sender, text, outbox_id) VALUES ($1, 'buddy', $2, $3)
+       ON CONFLICT (outbox_id) DO NOTHING RETURNING *`,
+      [me.id, answer.reply, answer.outboxId],
     );
-    return c.json({ mine, reply: asMessage(answer.rows[0]) }, 201);
+    // Already collected from the outbox a moment ago: use that copy.
+    const row = saved2.rows[0] ?? (await pool.query(`SELECT * FROM messages WHERE outbox_id = $1`, [answer.outboxId])).rows[0];
+    return c.json({ mine, reply: asMessage(row) }, 201);
   });
 
   // ---- The web app's screens ----

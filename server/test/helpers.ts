@@ -8,12 +8,15 @@ export type FakeBot = {
   url: string;
   outbox: { id: number; chat_id: string; text: string; at: string }[];
   received: { chat_id: string; name: string; user_id: string; text: string }[];
+  /** How long the pretend Buddy takes to answer. */
+  options: { delayMs: number };
   close: () => Promise<void>;
 };
 
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
-  const bot: Omit<FakeBot, "url" | "close"> = { outbox: [], received: [] };
+  const bot: Omit<FakeBot, "url" | "close"> = { outbox: [], received: [], options: { delayMs: 0 } };
+  let nextId = 1000;
   const server = http.createServer((req, res) => {
     if (req.headers["x-worker-secret"] !== secret) {
       res.writeHead(401).end("{}");
@@ -31,8 +34,15 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
     req.on("end", () => {
       const msg = JSON.parse(body);
       bot.received.push(msg);
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ reply: "ok: " + msg.text }));
+      // Like the real door, the reply also waits in the outbox.
+      const reply = "ok: " + msg.text;
+      const outbox_id = nextId++;
+      setTimeout(() => {
+        bot.outbox.push({ id: outbox_id, chat_id: msg.chat_id, text: reply, at: "x" });
+        if (res.destroyed) return;
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ reply, outbox_id }));
+      }, bot.options.delayMs);
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
