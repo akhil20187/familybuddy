@@ -180,9 +180,12 @@ def test_asking_for_a_part_that_is_not_there_says_how_many_there_are(sent):
 
 def test_an_action_we_do_not_offer_is_refused(sent):
     # agent-browser can do far more: run scripts, upload files, read cookies. We pass on none of that.
-    for action in ["eval", "upload", "cookies", "auth", "download", ""]:
+    for action in ["eval", "upload", "cookies", "auth", ""]:
         with pytest.raises(ValueError, match="action"):
             browser.use({"action": action})
+    # A download is offered, but only through a chat that can receive the file (see tools.send_download).
+    with pytest.raises(ValueError, match="inside a chat"):
+        browser.use({"action": "download", "ref": "e1"})
     assert sent == []
 
 
