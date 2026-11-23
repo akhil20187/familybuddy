@@ -136,3 +136,32 @@ def test_a_pdf_that_is_not_a_grid_falls_back_to_the_model(tmp_list, monkeypatch)
     monkeypatch.setattr(attachments, "pdf_words", lambda data: ("Monday 8:00 Maths", 1, 1))
     ask = lambda messages, tools=None: text('{"mon": [{"start": "08:00", "name": "Maths", "kind": "subject"}]}')
     assert calendar_reader.read_timetable(b"%PDF", "application/pdf", "tt.pdf", ask=ask)["mon"][0]["name"] == "Maths"
+
+
+# ---- When and from which file a timetable was saved; what to bring ----
+
+def test_a_saved_timetable_remembers_when_and_from_which_file(tmp_list):
+    timetables.set_week("Aarav", WEEK, source="Tatva 4A.pdf")
+    info = timetables.info("aarav")
+    assert info["source"] == "Tatva 4A.pdf" and info["updated"]
+    assert info["week"]["mon"][0]["name"] == "P1 · Maths"
+
+
+def test_older_saved_timetables_still_read(tmp_list):
+    import json
+    with open(timetables.TIMETABLE_FILE, "w") as f:
+        json.dump({"aarav": {"mon": [{"start": "08:00", "name": "Maths"}]}}, f)
+    assert timetables.week("Aarav")["mon"][0]["name"] == "Maths"
+    assert timetables.info("Aarav")["updated"] is None
+
+
+def test_a_period_can_say_what_to_bring(tmp_list):
+    timetables.set_week("Aarav", {"mon": [{"start": "08:00", "name": "PE", "bring": "White PE kit"}]})
+    assert timetables.week("Aarav")["mon"][0]["bring"] == "White PE kit"
+    assert "White PE kit" in timetables.describe_day("Aarav", "mon")
+
+
+def test_door_returns_when_and_where_from(door):
+    door("POST", "/timetable/Aarav", {"week": WEEK, "source": "Tatva 4A.pdf"})
+    got = door("GET", "/timetable/Aarav")[1]
+    assert got["source"] == "Tatva 4A.pdf" and got["updated"] and got["week"]["mon"]

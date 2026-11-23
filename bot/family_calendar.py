@@ -17,7 +17,19 @@ from datetime import date, timedelta
 
 CALENDAR_FILE = "calendar.json"
 
-FIELDS = ("title", "date", "end_date", "time", "end_time", "who", "repeat", "place", "link", "note")
+FIELDS = ("title", "date", "end_date", "time", "end_time", "who", "repeat", "place", "link", "note", "school")
+
+# School event tags, as in the design (F-Timetable's School events tab).
+TAGS = [
+    ("Holiday", re.compile(r"holiday|vacation|break|closed|diwali|christmas|winter|summer|republic|independence", re.I)),
+    ("Exam", re.compile(r"exam|test|assessment|quiz", re.I)),
+    ("Due", re.compile(r"\bdue\b|submit|project|homework|assignment", re.I)),
+    ("Meeting", re.compile(r"meeting|\bptm\b|parent|teacher", re.I)),
+]
+
+
+def tag_for(title):
+    return next((name for name, words in TAGS if words.search(title)), "Event")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 # The longest stretch one look at the calendar may cover, so a weekly class is never listed thousands of times.
@@ -73,6 +85,8 @@ def clean(given, base=None):
         who = [part for part in re.split(r"[,&]| and ", who) if part.strip()]
     event["who"] = [" ".join(str(name).split())[:40] for name in who if str(name).strip()][:12]
     event["repeat"] = "weekly" if str(event.get("repeat") or "").lower() == "weekly" else ""
+    event["school"] = bool(event.get("school"))
+    event["tag"] = tag_for(event["title"]) if event["school"] else ""
     for key in ("place", "link", "note"):
         event[key] = str(event.get(key) or "").strip()[:300]
     # Only web links: a link is opened with one tap ("Join"), so nothing like "javascript:".
@@ -83,6 +97,8 @@ def clean(given, base=None):
 
 def add_event(given, by=None, source="app", by_chat=None):
     """Save a new event. by_chat is the chat of whoever added it, for class alerts."""
+    if source == "upload":
+        given = {**given, "school": True}  # anything read from a school calendar is a school event
     event = clean(given)
     event["id"] = uuid.uuid4().hex[:10]
     event["added_by"] = str(by) if by else ""
@@ -102,6 +118,11 @@ def change_event(event_id, changes):
             save(events)
             return events[i]
     raise ValueError("no event with that id")
+
+
+def get_event(event_id):
+    """One event as saved (a weekly one with its first day), or None."""
+    return next((e for e in load() if e["id"] == event_id), None)
 
 
 def remove_event(event_id):

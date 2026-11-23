@@ -7,6 +7,7 @@ Saved in timetables.json as {"aarav": {"mon": [periods], ...}}. A period has:
 
 import json
 import re
+from datetime import datetime
 
 TIMETABLE_FILE = "timetables.json"
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat"]
@@ -43,6 +44,7 @@ def clean_period(given):
         "end": end,
         "name": name,
         "detail": " ".join(str(given.get("detail") or "").split())[:120],
+        "bring": " ".join(str(given.get("bring") or "").split())[:80],
         "kind": kind if kind in KINDS else "other",
     }
 
@@ -66,20 +68,35 @@ def clean_week(given, drop_broken=False):
     return week
 
 
-def set_week(person, given):
+def set_week(person, given, source=None):
+    """Save a child's week. source is the file it came from, shown as "from Tatva 4A.pdf"."""
     if not key(person):
         raise ValueError("whose timetable?")
     week = clean_week(given)
     everyone = load()
-    everyone[key(person)] = week
+    everyone[key(person)] = {
+        "days": week,
+        "updated": datetime.now().isoformat(timespec="minutes"),
+        "source": " ".join(str(source or "").split())[:120],
+    }
     with open(TIMETABLE_FILE, "w") as f:
         json.dump(everyone, f, indent=2)
     return week
 
 
-def week(person):
+def info(person):
+    """{"week", "updated", "source"}: the week plus when it was saved and from which file."""
     saved = load().get(key(person))
-    return clean_week(saved, drop_broken=True) if saved else {day: [] for day in DAYS}
+    if isinstance(saved, dict) and "days" in saved:
+        return {"week": clean_week(saved["days"], drop_broken=True),
+                "updated": saved.get("updated"), "source": saved.get("source") or ""}
+    # Saved before the date and file were kept: just the days.
+    return {"week": clean_week(saved, drop_broken=True) if saved else {day: [] for day in DAYS},
+            "updated": None, "source": ""}
+
+
+def week(person):
+    return info(person)["week"]
 
 
 def has_timetable(person):
@@ -91,5 +108,6 @@ def describe_day(person, day):
     if not periods:
         return day + ": no school periods saved."
     return day + ": " + "; ".join(
-        p["start"] + (("–" + p["end"]) if p["end"] else "") + " " + p["name"] + ((" (" + p["detail"] + ")") if p["detail"] else "")
+        p["start"] + (("–" + p["end"]) if p["end"] else "") + " " + p["name"]
+        + ((" (" + p["detail"] + ")") if p["detail"] else "") + ((" — bring " + p["bring"]) if p["bring"] else "")
         for p in periods)

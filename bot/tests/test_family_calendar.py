@@ -170,3 +170,21 @@ def test_a_bad_link_from_an_upload_is_dropped_not_the_event(tmp_list):
     ask = lambda messages, tools=None: text('[{"title": "Class", "date": "2026-12-01", "link": "javascript:alert(1)"}]')
     found = calendar_reader.read_events(b"\x89PNG", "image/png", "x.png", for_whom=[], today="2026-11-23", ask=ask)
     assert [(e["title"], e["link"]) for e in found] == [("Class", "")]
+
+
+# ---- School events and opening one event ----
+
+def test_uploaded_school_events_are_marked_school_with_a_tag(tmp_list):
+    e = cal.add_event({"title": "Winter holidays", "date": "2026-12-24", "end_date": "2027-01-01"}, source="upload")
+    assert e["school"] is True and e["tag"] == "Holiday"
+    exam = cal.add_event({"title": "Unit test 2", "date": "2026-12-10", "school": True})
+    assert exam["school"] is True and exam["tag"] == "Exam"
+    home = cal.add_event({"title": "Dentist", "date": "2026-12-03"})
+    assert home["school"] is False
+
+
+def test_one_event_can_be_fetched_by_id(tmp_list, door):
+    e = cal.add_event({"title": "Drawing", "date": "2026-11-04", "repeat": "weekly"})
+    assert cal.get_event(e["id"])["date"] == "2026-11-04"  # the first day, not a later week
+    assert door("GET", f"/calendar/{e['id']}")[1]["event"]["title"] == "Drawing"
+    assert door("GET", "/calendar/ffffffff")[0] == 404

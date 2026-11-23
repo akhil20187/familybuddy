@@ -110,7 +110,11 @@ def make_server(port, secret, ask=None):
             if address.path == "/people":
                 return self.send_json(200, {"people": people.all_people()})
             if address.path.startswith("/timetable/"):
-                return self.send_json(200, {"week": timetables.week(unquote(address.path[len("/timetable/"):]))})
+                return self.send_json(200, timetables.info(unquote(address.path[len("/timetable/"):])))
+            one = re.fullmatch(r"/calendar/([0-9a-f]{1,32})", address.path)
+            if one:
+                event = family_calendar.get_event(one.group(1))
+                return self.send_json(200, {"event": event}) if event else self.send_json(404, {"error": "no such event"})
             if address.path == "/calendar":
                 query = parse_qs(address.query)
                 try:
@@ -144,7 +148,8 @@ def make_server(port, secret, ask=None):
                 body = self.read_body() or {}
                 try:
                     with gateway.TURN_LOCK:
-                        week = timetables.set_week(unquote(address[len("/timetable/"):]), body.get("week") or {})
+                        week = timetables.set_week(unquote(address[len("/timetable/"):]), body.get("week") or {},
+                                                   source=body.get("source"))
                 except ValueError as problem:
                     return self.send_json(400, {"error": str(problem)})
                 return self.send_json(200, {"week": week})
