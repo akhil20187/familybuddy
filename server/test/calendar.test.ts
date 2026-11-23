@@ -83,3 +83,15 @@ test("calendar and people need sign-in", async () => {
   expect((await c.call("GET", "/api/people")).status).toBe(401);
   expect((await c.call("POST", "/api/calendar/read")).status).toBe(401);
 });
+
+test("oversized requests are refused before they are read", async () => {
+  const admin = await signInAdmin(server);
+  const big = await admin.call("POST", "/api/calendar", { event: { title: "x".repeat(200_000), date: "2026-11-28" } });
+  expect(big.status).toBe(413);
+  const form = new FormData();
+  form.append("file", new Blob([new Uint8Array(11_000_000)], { type: "image/png" }), "huge.png");
+  const res = await server.app.request("/api/calendar/read", {
+    method: "POST", body: form, headers: { cookie: admin.cookie, origin: "http://localhost:8081" },
+  });
+  expect(res.status).toBe(413);
+});

@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import pg from "pg";
 import { ensureAdmin, hiddenEmail, makeAuth, migrateAuth, type Auth } from "./auth.js";
@@ -36,6 +37,12 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
 
   const app = new Hono();
   app.use("/api/*", cors({ origin: [config.appOrigin, config.publicUrl], credentials: true }));
+  // Refuse oversized requests before reading them: uploads up to about 10 MB, everything else 100 KB.
+  const tooBig = (c: Context) => c.json({ error: "That's too big to send." }, 413);
+  app.use("/api/calendar/read", bodyLimit({ maxSize: 10_500_000, onError: tooBig }));
+  app.use("/api/*", async (c, next) =>
+    c.req.path === "/api/calendar/read" ? next() : bodyLimit({ maxSize: 100_000, onError: tooBig })(c, next),
+  );
 
   // Nobody signs up by themselves; accounts come only from /api/join.
   app.all("/api/auth/sign-up/*", (c) => c.json({ error: "Ask the family's admin for an invite." }, 403));
