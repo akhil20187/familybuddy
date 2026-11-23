@@ -14,7 +14,7 @@ import anthropic
 from dotenv import load_dotenv
 
 # Which Claude model to use, and the most text one reply may contain.
-MODEL = "claude-opus-5-5"  # the default; CLAUDE_MODEL (set from the app) can pick another
+MODEL = "claude-haiku-5-5"  # the default (fast and cheap); CLAUDE_MODEL (set from the app) can pick another
 MAX_TOKENS = 16000
 
 # Ask the provider to remember the start of each request for 5 minutes.

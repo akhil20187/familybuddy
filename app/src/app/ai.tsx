@@ -10,8 +10,15 @@ import { Button, ErrorText, Field, Page, styles } from "@/lib/ui";
 
 type Provider = "claude" | "sarvam" | "local";
 
+// Claude models to pick from. The first is the default (what Buddy uses when none is picked).
+const CLAUDE_MODELS = [
+  { id: "claude-haiku-5-5", title: "Haiku 5.5", about: "Fastest and cheapest. Good for everyday family chat." },
+  { id: "claude-sonnet-5-5", title: "Sonnet 5.5", about: "Smarter, a little slower and costs more." },
+  { id: "claude-opus-5-5", title: "Opus 5.5", about: "Smartest. Slowest and costs the most." },
+];
+
 const CHOICES: { id: Provider; title: string; about: string; modelHint: string }[] = [
-  { id: "claude", title: "Claude (Anthropic)", about: "Fast and smart. Messages go to Anthropic to be answered.", modelHint: "claude-opus-5-5" },
+  { id: "claude", title: "Claude (Anthropic)", about: "Fast and smart. Messages go to Anthropic to be answered.", modelHint: "claude-haiku-5-5" },
   { id: "sarvam", title: "Sarvam", about: "Made in India, good with Indian languages. Messages go to Sarvam.", modelHint: "sarvam-m" },
   { id: "local", title: "Local model", about: "Runs on your own computer, so messages stay home. Slower.", modelHint: "qwen3.5:4b" },
 ];
@@ -109,7 +116,11 @@ export default function Ai() {
               placeholder={savedKey ? "Leave empty to keep the saved key" : "Paste the key here"}
             />
           ) : null}
-          <Field label="Model name (optional)" value={model} onChangeText={setModel} placeholder={choice.modelHint} />
+          {provider === "claude" ? (
+            <ModelPicker value={model} onChange={setModel} />
+          ) : (
+            <Field label="Model name (optional)" value={model} onChangeText={setModel} placeholder={choice.modelHint} />
+          )}
         </View>
 
         <View style={{ gap: 8 }}>
@@ -152,7 +163,40 @@ export default function Ai() {
   );
 }
 
+/** A drop-down of Claude models: shows the one picked, tap to see the others. */
+function ModelPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const known = CLAUDE_MODELS.find((m) => m.id === value);
+  const picked = known ?? (value ? { id: value, title: value, about: "Set earlier by name." } : CLAUDE_MODELS[0]);
+  const options = known || !value ? CLAUDE_MODELS : [...CLAUDE_MODELS, picked];
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={styles.label}>Model</Text>
+      <View style={s.card}>
+        <Pressable accessibilityRole="button" aria-expanded={open} aria-label={`Model: ${picked.title}`} onPress={() => setOpen(!open)} style={s.choice}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={s.choiceTitle}>{picked.title}{picked.id === CLAUDE_MODELS[0].id ? " (default)" : ""}</Text>
+            <Text style={s.choiceAbout}>{picked.about}</Text>
+          </View>
+          <Text style={s.chevron}>{open ? "⌃" : "⌄"}</Text>
+        </Pressable>
+        {open
+          ? options.filter((m) => m.id !== picked.id).map((m) => (
+              <Pressable key={m.id} accessibilityRole="menuitem" onPress={() => { onChange(m.id); setOpen(false); }} style={[s.choice, s.divider]}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={s.choiceTitle}>{m.title}{m.id === CLAUDE_MODELS[0].id ? " (default)" : ""}</Text>
+                  <Text style={s.choiceAbout}>{m.about}</Text>
+                </View>
+              </Pressable>
+            ))
+          : null}
+      </View>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  chevron: { fontFamily: font.semibold, fontSize: 20, color: colors.soft },
   card: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 16 },
   choice: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 14 },
   divider: { borderTopWidth: 1, borderTopColor: colors.line },
