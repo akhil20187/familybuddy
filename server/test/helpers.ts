@@ -30,7 +30,7 @@ export type FakeBot = {
   meals: Record<string, any>;
   /** What the pretend Sarvam was sent to transcribe: the key and the form. */
   heard: { key: string; form: string }[];
-  notes: string[];
+  facts: any[];
   /** Every AI setting the server sent, newest last. */
   ai: any[];
   close: () => Promise<void>;
@@ -39,7 +39,7 @@ export type FakeBot = {
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
-    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [], logins: [], always: {},
+    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, facts: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [], logins: [], always: {},
   };
   let nextId = 1000;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -75,7 +75,7 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       const name = decodeURIComponent(url.pathname.slice(7)).toLowerCase();
       return send(res, 200, { name, items: bot.lists[name] ?? [] });
     }
-    if (req.method === "GET" && url.pathname === "/notes") return send(res, 200, { notes: bot.notes });
+    if (req.method === "GET" && url.pathname === "/notes") return send(res, 200, { facts: bot.facts });
     if (req.method === "GET" && url.pathname === "/people") return send(res, 200, { people: bot.people });
     const oneEvent = /^\/calendar\/([0-9a-z]+)$/.exec(url.pathname);
     if (req.method === "GET" && oneEvent) {
@@ -162,6 +162,23 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         const person = { id: "p" + (bot.people.length + 1), name: b.name, kind: b.kind ?? "kid", class_name: b.class_name ?? "", colour: "#2F6DB5" };
         bot.people.push(person);
         return send(res, 200, { person });
+      }
+      if (req.method === "POST" && url.pathname === "/notes") {
+        if (!String(b.text ?? "").trim()) return send(res, 400, { error: "type the fact" });
+        const fact = { id: "f0000" + bot.facts.length, person: b.person, kind: b.kind, text: b.text, by: "grown-up", at: "2026-11-24T10:00:00" };
+        bot.facts.push(fact);
+        return send(res, 200, { fact });
+      }
+      const nm = /^\/notes\/([^/]+)\/(edit|remove)$/.exec(url.pathname);
+      if (req.method === "POST" && nm) {
+        const fact = bot.facts.find((f) => f.id === nm[1]);
+        if (!fact) return send(res, 404, { error: "That fact is gone." });
+        if (nm[2] === "remove") {
+          bot.facts.splice(bot.facts.indexOf(fact), 1);
+          return send(res, 200, { ok: true });
+        }
+        Object.assign(fact, b, { by: "grown-up" });
+        return send(res, 200, { fact });
       }
       const pm = /^\/people\/([^/]+)\/(edit|remove)$/.exec(url.pathname);
       if (req.method === "POST" && pm) {
