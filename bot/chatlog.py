@@ -99,6 +99,40 @@ def bring_across_old_file(db):
                     last_line = add_line(db, chat_id, who, text, line.get("at"))
 
 
+# In the family app one person can keep several chats with Buddy, called threads.
+# Each thread's lines are kept under its own name, 'app:<person>#<thread>', so the
+# model is only handed that thread. Reminders, routines and the like still belong
+# to the person ('app:<person>'), whichever thread they were set from.
+THREAD_MARK = "#"
+
+
+def log_name(chat_id, thread=None):
+    """The name a chat's lines are kept under: the chat itself, or one thread of it."""
+    return str(chat_id) + THREAD_MARK + str(thread) if thread else chat_id
+
+
+# Every log that belongs to one chat: the chat itself and each of its threads.
+BELONGS_TO = " (chat = ? OR substr(chat, 1, length(?) + 1) = ? || '" + THREAD_MARK + "') "
+
+
+def latest_log(chat_id):
+    """The log of this chat's most recently used thread, or the chat itself if it has none."""
+    chat_id = str(chat_id)
+    with closing(connect()) as db:
+        row = db.execute("SELECT chat FROM lines WHERE" + BELONGS_TO + "AND who != 'summary' ORDER BY id DESC LIMIT 1",
+                         (chat_id, chat_id, chat_id)).fetchone()
+    return row[0] if row else chat_id
+
+
+def lines_of_every_thread(chat_id):
+    """Every spoken line of a chat and all its threads, oldest first. Summaries are left out."""
+    chat_id = str(chat_id)
+    with closing(connect()) as db:
+        rows = db.execute("SELECT who, text, at FROM lines WHERE" + BELONGS_TO + "AND who != 'summary' ORDER BY id",
+                          (chat_id, chat_id, chat_id)).fetchall()
+    return [{"who": who, "text": text, "at": at} for who, text, at in rows]
+
+
 def lines_of(chat_id):
     """Every line of one chat, oldest first, with summaries in their places."""
     with closing(connect()) as db:
@@ -143,7 +177,7 @@ def when(line):
 
 
 def look_back(chat_id, words="", day=""):
-    """Find lines from the whole of one chat, however old, by words, by day, or both.
+    """Find lines from the whole of one chat (all its threads), however old, by words, by day, or both.
 
     Returns them as plain text with the time each was said. This reads the full
     diary, not just the recent part the model is normally handed.
@@ -158,7 +192,8 @@ def look_back(chat_id, words="", day=""):
         except ValueError:
             return "Error: write the day as YYYY-MM-DD, for example 2026-11-15."
 
-    everything = [line for line in lines_of(chat_id) if line.get("who") in ("user", "bot")]
+    # Every thread of the chat is searched, so a new thread can still find what was said in an old one.
+    everything = [line for line in lines_of_every_thread(chat_id) if line.get("who") in ("user", "bot")]
 
     def said_on(line):
         return str(line.get("at", ""))[:10]

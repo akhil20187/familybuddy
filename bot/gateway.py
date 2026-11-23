@@ -141,19 +141,24 @@ def handle_message(message, ask=ask_model, bot_username=None):
     return answer_text(chat["id"], name, sender["id"], text, ask=ask, piece=piece, note=note)
 
 
-def answer_text(chat_id, name, sender_id, text, ask=ask_model, piece=None, note=""):
+def answer_text(chat_id, name, sender_id, text, ask=ask_model, piece=None, note="", thread=None):
     """Run one message through the agent and write the exchange down. Used by Telegram and the app door.
+
+    `thread` is one of the person's chats in the family app. The model is handed only that
+    thread's lines, but tools still work for the whole chat, so a reminder set in any thread
+    reaches the person.
 
     Only one message is handled at a time, so two people writing at once never mix up the lists or chats.
     """
     with TURN_LOCK:
-        return _answer_text(chat_id, name, sender_id, text, ask, piece, note)
+        return _answer_text(chat_id, name, sender_id, text, ask, piece, note, thread)
 
 
-def _answer_text(chat_id, name, sender_id, text, ask, piece, note):
-    # Add the message to this chat's conversation, with the speaker's name,
+def _answer_text(chat_id, name, sender_id, text, ask, piece, note, thread=None):
+    log = chatlog.log_name(chat_id, thread)
+    # Add the message to this thread's conversation, with the speaker's name,
     # then run the agent loop exactly as the terminal chat does.
-    messages = conversation_for(chat_id)
+    messages = conversation_for(log)
     # The chat record keeps the words and a short note, never the file itself.
     said = (name + ": " + text + " " + note).strip()
     if piece:
@@ -168,8 +173,8 @@ def _answer_text(chat_id, name, sender_id, text, ask, piece, note):
         time.time() - started, stats["rounds"], stats["sent"], stats["from_cache"]))
     # Write the exchange down, so it is still there after a restart.
     if answer:
-        chatlog.record(chat_id, said, answer)
-        tidy_up(chat_id, messages, stats["sent"], ask)
+        chatlog.record(log, said, answer)
+        tidy_up(log, messages, stats["sent"], ask)
     return answer
 
 
@@ -295,10 +300,12 @@ def _run_scheduled_jobs():
     # Any routines whose time has come? The model is woken for each one.
     for told in run_due():
         print("A routine ran and had something to say.")
-        # Written down like any exchange, so a follow-up question makes sense.
-        chatlog.record(told["chat_id"], told["said"], told["answer"])
-        if told["chat_id"] in conversations:
-            conversations[told["chat_id"]] += [
+        # Written down like any exchange, so a follow-up question makes sense. In the family app
+        # it goes into the thread used last, which is where the app shows it too.
+        log = chatlog.latest_log(told["chat_id"])
+        chatlog.record(log, told["said"], told["answer"])
+        if log in conversations:
+            conversations[log] += [
                 {"role": "user", "content": told["said"]},
                 {"role": "assistant", "content": told["answer"]},
             ]

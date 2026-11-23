@@ -4,6 +4,14 @@ const BASE = process.env.EXPO_PUBLIC_SERVER_URL ?? "";
 
 export type Me = { id: string; name: string; username: string; role: "admin" | "member" };
 export type Message = { id: number; sender: "me" | "buddy"; text: string; createdAt: string };
+/** One of my chats with Buddy. `title` is empty until the first message; `last` is its newest message. */
+export type ChatThread = {
+  id: number;
+  title: string | null;
+  createdAt: string;
+  activeAt: string;
+  last: { sender: "me" | "buddy"; text: string; createdAt: string } | null;
+};
 export type ListSummary = { name: string; count: number; done: number; archived: boolean };
 export type ListItem = {
   name: string;
@@ -90,8 +98,12 @@ export const api = {
   checkInvite: (code: string) => call<{ valid: boolean }>("GET", `/api/join/${encodeURIComponent(code)}`),
   join: (code: string, name: string, username: string, password: string) =>
     call<{ me: Me }>("POST", "/api/join", { code, name, username, password }),
-  messages: () => call<Message[]>("GET", "/api/messages"),
-  send: (text: string) => call<{ mine: Message; reply: Message | null }>("POST", "/api/messages", { text }),
+  chats: () => call<ChatThread[]>("GET", "/api/chats"),
+  newChat: () => call<ChatThread>("POST", "/api/chats"),
+  chat: (id: number) => call<{ id: number; title: string | null }>("GET", `/api/chats/${id}`),
+  messages: (chat: number) => call<Message[]>("GET", `/api/chats/${chat}/messages`),
+  send: (chat: number, text: string) =>
+    call<{ mine: Message; reply: Message | null }>("POST", `/api/chats/${chat}/messages`, { text }),
   makeInvite: () => call<{ code: string; link: string; expiresAt: string }>("POST", "/api/invites"),
   invites: () => call<Invite[]>("GET", "/api/invites"),
   lists: () => call<ListSummary[]>("GET", "/api/lists"),

@@ -1,4 +1,4 @@
-// The app server: sign-in, invites, and each person's private chat with Buddy.
+// The app server: sign-in, invites, and each person's private chats with Buddy.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -11,6 +11,7 @@ import { aiForScreen, AiSettingsError, saveAi, syncAi } from "./ai.js";
 import { askBot, BotUnreachable, botGet, botPost, pollOutbox } from "./bot.js";
 import type { Config } from "./config.js";
 import { createTables, wipe } from "./db.js";
+import { botThread, latestThread, listThreads, nameThreadIfNew, newThread, ownThread, type Thread } from "./threads.js";
 import { claim, INVITE_GONE, isOpen, listInvites, makeInvite, tidyCode } from "./invites.js";
 
 export const BOT_DOWN = "Buddy isn't answering right now. Your message is saved; try again in a minute.";
@@ -157,35 +158,35 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     return c.json({ me: { id: userId, name, username, role: "member" } }, 201);
   });
 
-  // ---- Messages ----
+  // ---- Chats and messages ----
+  // Each person has several chats ("threads") with Buddy. /api/messages still works, on the
+  // chat they used last, for anything that hasn't moved to /api/chats yet.
   const asMessage = (r: any) => ({ id: r.id, sender: r.sender, text: r.text, createdAt: r.created_at });
 
-  app.get("/api/messages", async (c) => {
-    const me = await whoIs(c);
-    if (!me) return c.json({ error: "Please sign in." }, 401);
-    const before = Number(c.req.query("before") ?? 0);
+  async function messagesOf(c: Context, thread: Thread | null) {
+    if (!thread) return c.json([]);
+    const before = Number(c.req.query("before") ?? 0) || 0;
     const { rows } = await pool.query(
-      `SELECT * FROM (SELECT * FROM messages WHERE user_id = $1 AND ($2 = 0 OR id < $2) ORDER BY id DESC LIMIT 100) t
+      `SELECT * FROM (SELECT * FROM messages WHERE thread_id = $1 AND ($2 = 0 OR id < $2) ORDER BY id DESC LIMIT 100) t
        ORDER BY id`,
-      [me.id, before],
+      [thread.id, before],
     );
     return c.json(rows.map(asMessage));
-  });
+  }
 
-  app.post("/api/messages", async (c) => {
-    const me = await whoIs(c);
-    if (!me) return c.json({ error: "Please sign in." }, 401);
+  async function sendIn(c: Context, me: Me, thread: Thread) {
     const body = await c.req.json().catch(() => ({}));
     const text = String(body.text ?? "").trim();
     if (!text || text.length > MAX_TEXT) return c.json({ error: `A message is 1 to ${MAX_TEXT} characters.` }, 400);
-    const saved = await pool.query(`INSERT INTO messages (user_id, sender, text) VALUES ($1, 'me', $2) RETURNING *`, [
-      me.id,
-      text,
-    ]);
+    const saved = await pool.query(
+      `INSERT INTO messages (user_id, thread_id, sender, text) VALUES ($1, $2, 'me', $3) RETURNING *`,
+      [me.id, thread.id, text],
+    );
+    await nameThreadIfNew(pool, thread, text);
     const mine = asMessage(saved.rows[0]);
     let answer: { reply: string; outboxId: number | null };
     try {
-      answer = await askBot(config, { chatId: `app:${me.id}`, name: me.name, userId: me.id, text });
+      answer = await askBot(config, { chatId: `app:${me.id}`, name: me.name, userId: me.id, text, thread: botThread(thread) });
     } catch (problem) {
       // If Buddy answers later, the reply arrives through the outbox.
       if (problem instanceof BotUnreachable) return c.json({ mine, error: BOT_DOWN }, 502);
@@ -193,13 +194,62 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     }
     if (!answer.reply) return c.json({ mine, reply: null }, 201);
     const saved2 = await pool.query(
-      `INSERT INTO messages (user_id, sender, text, outbox_id) VALUES ($1, 'buddy', $2, $3)
+      `INSERT INTO messages (user_id, thread_id, sender, text, outbox_id) VALUES ($1, $2, 'buddy', $3, $4)
        ON CONFLICT (outbox_id) DO NOTHING RETURNING *`,
-      [me.id, answer.reply, answer.outboxId],
+      [me.id, thread.id, answer.reply, answer.outboxId],
     );
     // Already collected from the outbox a moment ago: use that copy.
     const row = saved2.rows[0] ?? (await pool.query(`SELECT * FROM messages WHERE outbox_id = $1`, [answer.outboxId])).rows[0];
     return c.json({ mine, reply: asMessage(row) }, 201);
+  }
+
+  app.get("/api/chats", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    return c.json(await listThreads(pool, me.id));
+  });
+
+  app.post("/api/chats", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const t = await newThread(pool, me.id);
+    return c.json({ id: t.id, title: t.title, createdAt: t.created_at, activeAt: t.created_at, last: null }, 201);
+  });
+
+  app.get("/api/chats/:id", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const t = await ownThread(pool, me.id, c.req.param("id"));
+    if (!t) return c.json({ error: "That chat isn't here." }, 404);
+    return c.json({ id: t.id, title: t.title, createdAt: t.created_at });
+  });
+
+  app.get("/api/chats/:id/messages", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const t = await ownThread(pool, me.id, c.req.param("id"));
+    if (!t) return c.json({ error: "That chat isn't here." }, 404);
+    return messagesOf(c, t);
+  });
+
+  app.post("/api/chats/:id/messages", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const t = await ownThread(pool, me.id, c.req.param("id"));
+    if (!t) return c.json({ error: "That chat isn't here." }, 404);
+    return sendIn(c, me, t);
+  });
+
+  app.get("/api/messages", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    return messagesOf(c, await latestThread(pool, me.id, false));
+  });
+
+  app.post("/api/messages", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    return sendIn(c, me, (await latestThread(pool, me.id))!);
   });
 
   // ---- Lists (kept by Buddy; the server passes them through) ----

@@ -4,8 +4,10 @@ Only the app's server talks to it. It listens on this computer alone
 (127.0.0.1), and every request except /health must carry the secret from
 .env (WORKER_SECRET) in the X-Worker-Secret header.
 
-  POST /message      {"chat_id": "app:<id>", "name": "...", "user_id": "...", "text": "..."}  ->  {"reply": "..."}
+  POST /message      {"chat_id": "app:<id>", "name": "...", "user_id": "...", "text": "...", "thread": "7"}  ->  {"reply": "..."}
+                     "thread" is optional: which of the person's chats this is. Buddy is handed only that thread's lines.
   GET  /outbox?after=N                                       ->  {"items": [...]}  reminders and routines for app chats
+                     A reply's chat_id names its thread ("app:<id>#7"); reminders and routines name only the person.
   GET  /health                                               ->  {"ok": true}
 
 Run it alone with:  .venv/bin/python web_door.py     (gateway.py also opens it when WORKER_SECRET is set)
@@ -27,6 +29,7 @@ from dotenv import load_dotenv
 import ai_settings
 import attachments
 import calendar_reader
+import chatlog
 import family_calendar
 import people
 import timetables
@@ -38,6 +41,8 @@ from model import ask_for_files, ask_model
 
 PORT = 8787
 MAX_TEXT = 4000
+# A thread's name: short, plain letters and numbers, so it can't be mistaken for anything else.
+THREAD_NAME = re.compile(r"[A-Za-z0-9_-]{1,40}")
 MAX_BODY = 64_000
 # An uploaded file arrives as base64 inside JSON: 10 MB of file is about 13.4 MB of text.
 MAX_UPLOAD_BODY = 14_000_000
@@ -164,20 +169,25 @@ def make_server(port, secret, ask=None):
             try:
                 chat_id, name = str(body["chat_id"]), str(body["name"]).strip() or "Someone"
                 user_id, text = str(body["user_id"]), str(body["text"]).strip()
+                thread = body.get("thread")
+                thread = None if thread is None else str(thread)
             except (KeyError, TypeError):
                 return self.send_json(400, {"error": "bad message"})
-            if not deliver.is_app_chat(chat_id):
-                return self.send_json(400, {"error": "chat_id must start with app:"})
+            if thread is not None and not THREAD_NAME.fullmatch(thread):
+                return self.send_json(400, {"error": "thread must be 1 to 40 letters, numbers, - or _"})
+            if not deliver.is_app_chat(chat_id) or chatlog.THREAD_MARK in chat_id:
+                return self.send_json(400, {"error": "chat_id must start with app: and name no thread"})
             if not text or len(text) > MAX_TEXT:
                 return self.send_json(400, {"error": "text must be 1 to " + str(MAX_TEXT) + " characters"})
             try:
-                answer = gateway.answer_text(chat_id, name, user_id, text, ask=ask or ask_model)
+                answer = gateway.answer_text(chat_id, name, user_id, text, ask=ask or ask_model, thread=thread)
             except Exception as problem:
                 print("The door could not answer:", type(problem).__name__)
                 return self.send_json(500, {"error": "Something went wrong on my side. Please try again."})
             # The reply also waits in the outbox. If the server stopped waiting because this took
             # long, it still collects the reply from there; the number stops it being added twice.
-            number = deliver.send_message(chat_id, answer) if answer else None
+            # It is labelled with its thread, so it lands back in the thread it answers.
+            number = deliver.send_message(chatlog.log_name(chat_id, thread), answer) if answer else None
             self.send_json(200, {"reply": answer or "", "outbox_id": number})
 
         def family_and_calendar(self, address):
