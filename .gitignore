@@ -25,3 +25,7 @@ lists_meta.json
 *.damaged-*
 .*.part
 always_allowed.json
+
+# Railway settings kit (root package.json)
+/node_modules/
+/.railway-config-pull-*/
