@@ -46,8 +46,10 @@ SYSTEM_PROMPT = read_instructions()
 NOTES_LABEL = "Family notes"
 
 
-def briefing(messages):
+def briefing(messages, with_notes=True):
     """A short note for this turn: the time, and the family notes if they are new.
+
+    `with_notes` is False for a kid on the family iPad: the family notes are for grown-ups.
 
     Why it is a message inside the conversation and not part of SYSTEM_PROMPT:
     the API needs the standing instructions to stay exactly the same for a whole
@@ -59,6 +61,8 @@ def briefing(messages):
     """
     # The model does not know the date or time unless we tell it.
     words = "It is now " + datetime.now().strftime("%A, %Y-%m-%d, %H:%M") + "."
+    if not with_notes:
+        return {"role": "system", "content": words}
 
     saved = memory.as_text()
     if saved:

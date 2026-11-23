@@ -33,7 +33,9 @@ export function BackLink({ label, fallback, to }: { label: string; fallback: Hre
   const navigation = useNavigation();
   const state = navigation.getState();
   const previous = state && state.index > 0 ? (state.routes[state.index - 1] as Previous) : undefined;
-  const canGoBack = !to && router.canGoBack();
+  // Back within this tab's own screens (so "‹ Lists" really goes to Lists, even if you came
+  // from another tab); otherwise to `fallback`.
+  const canGoBack = !to && Boolean(previous);
   const shown = to ? label : canGoBack ? nameFor(previous, label) : label;
   return (
     <Pressable
@@ -44,7 +46,7 @@ export function BackLink({ label, fallback, to }: { label: string; fallback: Hre
           // so the tab bar opens it fresh next time.
           router.replace(fallback);
           setTimeout(() => router.navigate(to), 0);
-        } else if (canGoBack) router.back();
+        } else if (canGoBack) navigation.goBack();
         else router.replace(fallback);
       }}
     >

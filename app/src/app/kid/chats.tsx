@@ -30,9 +30,12 @@ export default function KidChats() {
       setError((problem as Error).message);
     }
   }, [twoPanes]);
+  // Fresh when shown, and now and then while open, so a chat's name and newest message keep up.
   useFocusEffect(
     useCallback(() => {
       load();
+      const timer = setInterval(load, 8_000);
+      return () => clearInterval(timer);
     }, [load]),
   );
   useEffect(() => {
@@ -105,8 +108,9 @@ export default function KidChats() {
 }
 
 const s = StyleSheet.create({
-  list: { flex: 1, paddingTop: 28 },
-  listPane: { flex: 0, width: 280, borderRightWidth: 1, borderRightColor: colors.line },
+  list: { flexGrow: 1, flexShrink: 1, paddingTop: 28 },
+  // On the iPad, the list is a fixed column beside the open chat.
+  listPane: { flexGrow: 0, flexShrink: 0, flexBasis: 280, width: 280, borderRightWidth: 1, borderRightColor: colors.line },
   listHead: { paddingHorizontal: 20, paddingBottom: 12, gap: 8 },
   title: { fontFamily: font.heavy, fontSize: 34, letterSpacing: -1, color: colors.ink },
   newChat: { alignSelf: "flex-start", backgroundColor: colors.red, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },

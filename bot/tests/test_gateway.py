@@ -162,3 +162,19 @@ def test_a_kid_finds_only_their_own_and_whole_family_events(tmp_list):
     kid = {"kid": True, "sender": "Aarav", "chat_id": "app:kid:p1"}
     found = tools.run_tool("find_events", {"from": "2026-11-01", "to": "2026-11-30"}, kid)
     assert "Sports day" in found and "Diwali party" in found and "Wedding" not in found
+
+
+def test_a_kid_is_never_shown_the_family_notes(tmp_list, monkeypatch):
+    import memory
+    monkeypatch.setattr(memory, "as_text", lambda: "- Papa's bank PIN hint: birthday.")
+    gateway.conversations.clear()
+    seen = []
+
+    def ask(messages, tools=None):
+        seen.append(str(messages))
+        return text("Hi.")
+
+    gateway.answer_text("app:kid:p1", "Aarav", "kid:p1", "what do you remember?", ask=ask, kid=True)
+    assert "bank PIN" not in seen[0]
+    gateway.answer_text("app:u1", "Asha", "u1", "hello", ask=ask)
+    assert "bank PIN" in seen[1]
