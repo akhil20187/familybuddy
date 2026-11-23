@@ -16,9 +16,11 @@ export function useFamily(myId?: string) {
       api.people().catch(() => [] as FamilyPerson[]),
     ]);
     setKids(others);
+    // Kids first, then grown-ups. The setup account called "admin" isn't a family member.
+    const people = accounts.filter((p) => p.username !== "admin" && p.name.toLowerCase() !== "admin");
     setMembers([
-      ...accounts.map((p) => ({ name: p.name, colour: personColour(p.name), kind: "grown-up" as const, isMe: p.id === myId })),
       ...others.map((p) => ({ name: p.name, colour: p.colour, kind: p.kind, className: p.class_name, id: p.id })),
+      ...people.map((p) => ({ name: p.name, colour: personColour(p.name), kind: "grown-up" as const, isMe: p.id === myId })),
     ]);
   }, [myId]);
 

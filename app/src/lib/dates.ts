@@ -52,3 +52,30 @@ export function safeLink(link?: string) {
     return null;
   }
 }
+
+export const WEEKDAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export type WeekdayKey = (typeof WEEKDAY_KEYS)[number];
+
+/** The Monday of the week a date is in. */
+export const weekStart = (s: string) => addDays(s, -((fromIso(s).getDay() + 6) % 7));
+
+/** "mon".."sun" for a date. */
+export const weekdayKey = (s: string): WeekdayKey => WEEKDAY_KEYS[(fromIso(s).getDay() + 6) % 7];
+
+/** "16 – 22 Nov" for the week starting on a Monday. */
+export function weekLabel(monday: string) {
+  const a = fromIso(monday);
+  const b = fromIso(addDays(monday, 6));
+  const month = (d: Date) => d.toLocaleDateString(undefined, { month: "short" });
+  return a.getMonth() === b.getMonth()
+    ? `${a.getDate()} – ${b.getDate()} ${month(b)}`
+    : `${a.getDate()} ${month(a)} – ${b.getDate()} ${month(b)}`;
+}
+
+/** "Updated today, 8:12 pm" from a saved time like "2026-11-23T20:12". */
+export function updatedLabel(stamp: string | null) {
+  if (!stamp) return "";
+  const day = stamp.slice(0, 10);
+  const when = day === today() ? "today" : day === addDays(today(), -1) ? "yesterday" : fromIso(day).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return `Updated ${when}, ${niceTime(stamp.slice(11, 16))}`;
+}

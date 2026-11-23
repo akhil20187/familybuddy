@@ -1,38 +1,35 @@
-// Add or change one calendar event. Opened with ?date=YYYY-MM-DD to add, or ?id=... to change.
+// Add or change one calendar event. Opened with ?date=YYYY-MM-DD to add, ?weekly=1 to add a
+// weekly class, or ?id=... to change one.
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { api, type CalEvent } from "@/lib/api";
 import { BackLink } from "@/lib/BackLink";
 import { DateField, TimeField } from "@/lib/DateField";
-import { addDays, today } from "@/lib/dates";
+import { today } from "@/lib/dates";
 import { useFamily } from "@/lib/family";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
 import { Button, ErrorText, Field, Page, SectionHeading, styles } from "@/lib/ui";
 
-const BLANK: Partial<CalEvent> = { title: "", date: "", time: "", end_time: "", end_date: "", who: [], repeat: "", place: "", link: "", note: "" };
+const BLANK: Partial<CalEvent> = { title: "", date: "", time: "", end_time: "", end_date: "", who: [], repeat: "", place: "", link: "", note: "", school: false };
 
 export default function EventScreen() {
-  const { id, date } = useLocalSearchParams<{ id?: string; date?: string }>();
+  const { id, date, weekly } = useLocalSearchParams<{ id?: string; date?: string; weekly?: string }>();
   const { me } = useSession();
   const { members } = useFamily(me?.id);
-  const [event, setEvent] = useState<Partial<CalEvent>>({ ...BLANK, date: date || today() });
+  const [event, setEvent] = useState<Partial<CalEvent>>({ ...BLANK, date: date || today(), repeat: weekly ? "weekly" : "" });
   const [loading, setLoading] = useState(Boolean(id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // To change an event, find it: look a year either side of today.
+  // To change an event, open it by its id.
   useEffect(() => {
     if (!id) return;
     api
-      .calendar(addDays(today(), -200), addDays(today(), 200))
-      .then((all) => {
-        const found = all.find((e) => e.id === id);
-        if (found) setEvent({ ...BLANK, ...found });
-        else setError("That event couldn't be found. It may have been removed.");
-      })
+      .event(id)
+      .then((found) => setEvent({ ...BLANK, ...found }))
       .catch((p) => setError((p as Error).message))
       .finally(() => setLoading(false));
   }, [id]);
@@ -84,7 +81,7 @@ export default function EventScreen() {
     <Page>
       <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 28, gap: 16 }} keyboardShouldPersistTaps="handled">
         <BackLink label="Calendar" fallback="/calendar" />
-        <Text style={styles.title}>{id ? "Change event" : "New event"}</Text>
+        <Text style={styles.title}>{id ? "Change event" : weekly ? "New weekly class" : "New event"}</Text>
 
         <Field label="What" value={event.title ?? ""} onChangeText={(v) => set("title", v)} autoCapitalize="sentences" placeholder="Sports day" />
 
@@ -125,6 +122,19 @@ export default function EventScreen() {
             onValueChange={(on) => set("repeat", on ? "weekly" : "")}
             trackColor={{ true: colors.red, false: colors.line }}
             aria-label="Every week"
+          />
+        </View>
+
+        <View style={s.repeat}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>School event</Text>
+            <Text style={styles.rowMeta}>Shows on the child's School events, with a tag like Holiday or Exam</Text>
+          </View>
+          <Switch
+            value={Boolean(event.school)}
+            onValueChange={(on) => set("school", on)}
+            trackColor={{ true: colors.red, false: colors.line }}
+            aria-label="School event"
           />
         </View>
 

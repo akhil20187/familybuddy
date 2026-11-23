@@ -96,7 +96,7 @@ export default function Me() {
                 key={k.id}
                 accessibilityRole="link"
                 aria-label={`${k.name}'s timetable`}
-                onPress={() => router.push({ pathname: "/calendar/timetable", params: { name: k.name } })}
+                onPress={() => router.push({ pathname: "/calendar/timetable", params: { name: k.name, from: "me" } })}
                 style={[styles.row, { paddingVertical: 10 }]}
               >
                 <Avatar name={k.name} size={32} colour={k.colour} />

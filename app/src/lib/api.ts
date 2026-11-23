@@ -41,10 +41,15 @@ export type CalEvent = {
   note?: string;
   added_by?: string;
   source?: string;
+  /** True for events from the school (uploaded school calendar, or marked so). */
+  school?: boolean;
+  /** For school events: Event, Holiday, Exam, Due or Meeting. */
+  tag?: string;
 };
 /** An event found in an uploaded file, not yet saved. */
 export type FoundEvent = Omit<CalEvent, "id">;
-export type Period = { start: string; end: string; name: string; detail: string; kind: "subject" | "food" | "other" };
+export type Period = { start: string; end: string; name: string; detail: string; bring?: string; kind: "subject" | "food" | "other" };
+export type TimetableInfo = { week: Week; updated: string | null; source: string };
 export type Week = Record<"mon" | "tue" | "wed" | "thu" | "fri" | "sat", Period[]>;
 export type Invite = { code: string; status: "open" | "used" | "expired"; expiresAt: string; usedBy: string | null };
 
@@ -126,8 +131,10 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, body?.error ?? "Buddy couldn't read that file.", body);
     return body as { events: FoundEvent[] };
   },
-  timetable: (name: string) => call<Week>("GET", `/api/timetable/${encodeURIComponent(name)}`),
-  saveTimetable: (name: string, week: Week) => call<{ week: Week }>("POST", `/api/timetable/${encodeURIComponent(name)}`, { week }),
+  timetable: (name: string) => call<TimetableInfo>("GET", `/api/timetable/${encodeURIComponent(name)}`),
+  saveTimetable: (name: string, week: Week, source = "") =>
+    call<{ week: Week }>("POST", `/api/timetable/${encodeURIComponent(name)}`, { week, source }),
+  event: (id: string) => call<CalEvent>("GET", `/api/calendar/${encodeURIComponent(id)}`),
   /** Send a timetable PDF or photo; Buddy reads it and sends back the week it found, unsaved. */
   readTimetableFile: async (form: FormData) => {
     let res: Response;
