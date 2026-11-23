@@ -329,7 +329,7 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None, outside
                 result["is_error"] = True
                 results.append(result)
                 continue
-            if needs_yes(block.name):
+            if needs_yes(block.name, block.input) and not approvals.always_allowed(context, block.name, block.input):
                 # A step that matters is never run on the model's say-so. It is set aside,
                 # and the family is asked with Yes and No buttons (see approvals.py).
                 if asked_first:

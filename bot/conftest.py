@@ -17,6 +17,7 @@ import family_calendar
 import lists
 import people
 import timetables
+import approvals
 import class_alerts
 import food
 import meals
@@ -36,6 +37,7 @@ def tmp_list(tmp_path, monkeypatch):
     monkeypatch.setattr(family_calendar, "CALENDAR_FILE", str(tmp_path / "calendar.json"))
     monkeypatch.setattr(timetables, "TIMETABLE_FILE", str(tmp_path / "timetables.json"))
     monkeypatch.setattr(food, "FOOD_FILE", str(tmp_path / "food.json"))
+    monkeypatch.setattr(approvals, "ALWAYS_FILE", str(tmp_path / "always_allowed.json"))
     monkeypatch.setattr(meals, "MEALS_FILE", str(tmp_path / "meals.json"))
     monkeypatch.setattr(class_alerts, "SENT_FILE", str(tmp_path / "class_alerts.json"))
     monkeypatch.setattr(reminders, "STATE_FILE", str(tmp_path / "state.json"))

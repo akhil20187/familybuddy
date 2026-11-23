@@ -44,11 +44,13 @@ def test_is_app_chat():
     assert not deliver.is_app_chat("12345")
 
 
-def test_approval_in_app_chat_is_refused(tmp_list, no_telegram):
+def test_approval_in_app_chat_is_asked_in_the_app_not_telegram(tmp_list, no_telegram, tmp_path, monkeypatch):
+    monkeypatch.setattr(approvals, "FILE", str(tmp_path / "approvals.json"))
     context = {"chat_id": "app:u1", "sender": "Asha", "sender_id": "u1"}
-    with pytest.raises(ValueError, match="only available in Telegram"):
-        approvals.ask(context, "practice__pretend_order", {})
+    assert approvals.ask(context, "practice__pretend_order", {}) == approvals.NOT_DONE
     assert no_telegram == []
+    [question] = [i for i in deliver.outbox_since(0) if i.get("ask")]
+    assert question["chat_id"] == "app:u1" and question["choices"] == ["yes", "no"]
 
 
 def test_phone_picture_in_app_chat_is_refused(tmp_list, no_telegram, monkeypatch):

@@ -276,7 +276,14 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   // ---- Chats and messages ----
   // Each person has several chats ("threads") with Buddy. /api/messages still works, on the
   // chat they used last, for anything that hasn't moved to /api/chats yet.
-  const asMessage = (r: any) => ({ id: r.id, sender: r.sender, text: r.text, createdAt: r.created_at });
+  const asMessage = (r: any) => ({
+    id: r.id,
+    sender: r.sender,
+    text: r.text,
+    createdAt: r.created_at,
+    // A question with buttons: which buttons, and whether it's still open (Buddy's own number stays here).
+    ...(r.ask_id ? { ask: { choices: String(r.ask_choices ?? "yes,no").split(","), state: r.ask_state ?? "open" } } : {}),
+  });
 
   async function messagesOf(c: Context, thread: Thread | null) {
     if (!thread) return c.json([]);
@@ -353,6 +360,55 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const t = await ownThread(pool, me.id, c.req.param("id"));
     if (!t) return c.json({ error: "That chat isn't here." }, 404);
     return sendIn(c, me, t);
+  });
+
+  // A tap on Yes / Always allow / No under one of Buddy's questions. Only the person it was
+  // asked in the chat of can tap, once, and only a button it offered. Buddy checks again.
+  app.post("/api/chats/:id/messages/:mid/answer", async (c) => {
+    const me = await whoAny(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const t = await ownThread(pool, me.id, c.req.param("id"));
+    if (!t) return c.json({ error: "That chat isn't here." }, 404);
+    const mid = Number(c.req.param("mid"));
+    const { rows } = await pool.query(
+      `SELECT * FROM messages WHERE id = $1 AND thread_id = $2 AND ask_id IS NOT NULL`,
+      [Number.isInteger(mid) ? mid : 0, t.id],
+    );
+    const question = rows[0];
+    if (!question) return c.json({ error: "That question isn't here." }, 404);
+    if (question.ask_state !== "open") return c.json({ error: "This question was already answered." }, 409);
+    const choice = String((await c.req.json().catch(() => ({}))).choice ?? "");
+    if (!String(question.ask_choices).split(",").includes(choice)) return c.json({ error: "That isn't one of the buttons." }, 400);
+    // Closed first, so a second tap can't slip in while Buddy works on the first.
+    const claimed = await pool.query(`UPDATE messages SET ask_state = $2 WHERE id = $1 AND ask_state = 'open'`, [question.id, choice]);
+    if (!claimed.rowCount) return c.json({ error: "This question was already answered." }, 409);
+    let answer: { outcome: string; reply: string | null; outbox_id: number | null };
+    try {
+      const res = await fetch(`${config.botUrl}/approvals/answer`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-worker-secret": config.workerSecret },
+        body: JSON.stringify({ number: question.ask_id, choice, user_id: me.id }),
+        signal: AbortSignal.timeout(config.botTimeoutMs),
+      });
+      if (!res.ok) throw new Error(`bot answered ${res.status}`);
+      answer = (await res.json()) as typeof answer;
+    } catch {
+      await pool.query(`UPDATE messages SET ask_state = 'open' WHERE id = $1`, [question.id]);
+      return c.json({ error: BOT_DOWN }, 502);
+    }
+    const state = ["yes", "always", "no", "late"].includes(answer.outcome) ? answer.outcome : "closed";
+    await pool.query(`UPDATE messages SET ask_state = $2 WHERE id = $1`, [question.id, state]);
+    let reply = null;
+    if (answer.reply) {
+      const saved = await pool.query(
+        `INSERT INTO messages (user_id, thread_id, sender, text, outbox_id) VALUES ($1, $2, 'buddy', $3, $4)
+         ON CONFLICT (outbox_id) DO NOTHING RETURNING *`,
+        [me.id, t.id, answer.reply, answer.outbox_id],
+      );
+      const row = saved.rows[0] ?? (await pool.query(`SELECT * FROM messages WHERE outbox_id = $1`, [answer.outbox_id])).rows[0];
+      reply = row ? asMessage(row) : null;
+    }
+    return c.json({ state, reply });
   });
 
   app.get("/api/messages", async (c) => {

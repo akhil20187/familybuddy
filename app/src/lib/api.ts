@@ -11,7 +11,9 @@ export type FoodWeek = { days: Record<string, FoodDay>; votes: Record<string, Re
 /** One day's meals at home. */
 export type MealDay = { breakfast: string; lunch: string; dinner: string; note: string };
 export type Me = { id: string; name: string; username: string; role: "admin" | "member" };
-export type Message = { id: number; sender: "me" | "buddy"; text: string; createdAt: string };
+/** A question from Buddy with buttons, and whether it's been answered. */
+export type Ask = { choices: ("yes" | "always" | "no")[]; state: "open" | "yes" | "always" | "no" | "late" | "closed" };
+export type Message = { id: number; sender: "me" | "buddy"; text: string; createdAt: string; ask?: Ask };
 /** One of my chats with Buddy. `title` is empty until the first message; `last` is its newest message. */
 export type ChatThread = {
   id: number;
@@ -118,6 +120,9 @@ export const api = {
   messages: (chat: number) => call<Message[]>("GET", `/api/chats/${chat}/messages`),
   send: (chat: number, text: string) =>
     call<{ mine: Message; reply: Message | null }>("POST", `/api/chats/${chat}/messages`, { text }),
+  /** Tap Yes / Always allow / No under one of Buddy's questions. */
+  answerQuestion: (chat: number, message: number, choice: "yes" | "always" | "no") =>
+    call<{ state: Ask["state"]; reply: Message | null }>("POST", `/api/chats/${chat}/messages/${message}/answer`, { choice }),
   makeInvite: () => call<{ code: string; link: string; expiresAt: string }>("POST", "/api/invites"),
   invites: () => call<Invite[]>("GET", "/api/invites"),
   lists: () => call<ListSummary[]>("GET", "/api/lists"),

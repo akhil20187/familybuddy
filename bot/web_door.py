@@ -174,6 +174,12 @@ def make_server(port, secret, ask=None):
                 return self.read_upload(timetable=True)
             if address == "/food/read":
                 return self.read_upload(menu=True)
+            if address == "/approvals/answer":
+                body = self.read_body() or {}
+                if body.get("choice") not in ("yes", "always", "no") or not body.get("number") or not body.get("user_id"):
+                    return self.send_json(400, {"error": "number, choice (yes, always or no) and user_id are needed"})
+                return self.send_json(200, gateway.answer_app_press(str(body["number"]), body["choice"],
+                                                                     str(body["user_id"]), ask=ask or ask_model))
             if address == "/meals":
                 body = self.read_body() or {}
                 with gateway.TURN_LOCK:

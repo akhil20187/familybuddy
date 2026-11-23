@@ -73,6 +73,11 @@ export async function createTables(pool: pg.Pool) {
     CREATE INDEX IF NOT EXISTS threads_by_user ON threads (user_id, id);
     CREATE UNIQUE INDEX IF NOT EXISTS one_legacy_thread ON threads (user_id) WHERE legacy;
     ALTER TABLE messages ADD COLUMN IF NOT EXISTS thread_id integer REFERENCES threads(id) ON DELETE CASCADE;
+    -- A question from Buddy with buttons (Yes / Always allow / No): Buddy's number for it,
+    -- the buttons it offers, and open, yes, always, no, late or closed.
+    ALTER TABLE messages ADD COLUMN IF NOT EXISTS ask_id text;
+    ALTER TABLE messages ADD COLUMN IF NOT EXISTS ask_choices text;
+    ALTER TABLE messages ADD COLUMN IF NOT EXISTS ask_state text;
     CREATE INDEX IF NOT EXISTS messages_by_thread ON messages (thread_id, id);
   `);
   await moveOldMessagesIntoThreads(pool);

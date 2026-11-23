@@ -20,7 +20,6 @@ CREATE TABLE IF NOT EXISTS outbox (
 """
 
 # What the model is told when it tries something only Telegram can show.
-NO_BUTTONS_IN_APP = "Steps that need a Yes are only available in Telegram for now."
 NO_PICTURES_IN_APP = "Pictures can't be sent to the app yet."
 
 
@@ -32,12 +31,19 @@ def is_app_chat(chat_id):
 def open_outbox():
     db = chatlog.connect()
     db.execute(OUTBOX)
+    # A question with buttons: its number, and which buttons ("yes,no" or "yes,always,no").
+    columns = {row[1] for row in db.execute("PRAGMA table_info(outbox)")}
+    if "ask" not in columns:
+        db.execute("ALTER TABLE outbox ADD COLUMN ask TEXT")
+    if "choices" not in columns:
+        db.execute("ALTER TABLE outbox ADD COLUMN choices TEXT")
     return db
 
 
-def send_message(chat_id, text):
+def send_message(chat_id, text, ask=None, choices=None):
     """Send the bot's own message: into the outbox for an app chat, otherwise by Telegram.
 
+    `ask` and `choices` make it a question with buttons in the app (see approvals.py).
     Returns the outbox number for an app chat, and None for Telegram.
     """
     if not is_app_chat(chat_id):
@@ -45,8 +51,9 @@ def send_message(chat_id, text):
         return None
     db = open_outbox()
     with db:
-        number = db.execute("INSERT INTO outbox (chat, text, at) VALUES (?, ?, ?)",
-                            (str(chat_id), text, datetime.now().isoformat(timespec="seconds"))).lastrowid
+        number = db.execute("INSERT INTO outbox (chat, text, at, ask, choices) VALUES (?, ?, ?, ?, ?)",
+                            (str(chat_id), text, datetime.now().isoformat(timespec="seconds"),
+                             ask, ",".join(choices) if choices else None)).lastrowid
     db.close()
     return number
 
@@ -54,6 +61,8 @@ def send_message(chat_id, text):
 def outbox_since(after_id):
     """Every outbox message with a number above after_id, oldest first."""
     db = open_outbox()
-    rows = db.execute("SELECT id, chat, text, at FROM outbox WHERE id > ? ORDER BY id", (int(after_id),)).fetchall()
+    rows = db.execute("SELECT id, chat, text, at, ask, choices FROM outbox WHERE id > ? ORDER BY id",
+                      (int(after_id),)).fetchall()
     db.close()
-    return [{"id": row[0], "chat_id": row[1], "text": row[2], "at": row[3]} for row in rows]
+    return [{"id": row[0], "chat_id": row[1], "text": row[2], "at": row[3],
+             **({"ask": row[4], "choices": (row[5] or "yes,no").split(",")} if row[4] else {})} for row in rows]

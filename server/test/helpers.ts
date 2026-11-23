@@ -6,7 +6,9 @@ import type { Config } from "../src/config.js";
 
 export type FakeBot = {
   url: string;
-  outbox: { id: number; chat_id: string; text: string; at: string }[];
+  outbox: { id: number; chat_id: string; text: string; at: string; ask?: string; choices?: string[] }[];
+  /** Taps on Yes / Always allow / No the server passed on. */
+  taps: { number: string; choice: string; user_id: string }[];
   received: { chat_id: string; name: string; user_id: string; text: string; thread?: string; kid?: boolean }[];
   /** How long the pretend Buddy takes to answer. */
   options: { delayMs: number };
@@ -34,7 +36,7 @@ export type FakeBot = {
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
-    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [],
+    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [],
   };
   let nextId = 1000;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -175,6 +177,15 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         if (b.week?.mon?.some((p: any) => !/^\d\d:\d\d$/.test(p.start))) return send(res, 400, { error: "a period's start must be HH:MM, like 08:10" });
         bot.timetables[who] = { week: b.week, updated: "2026-11-23T20:12", source: b.source ?? "" };
         return send(res, 200, { week: b.week });
+      }
+      if (req.method === "POST" && url.pathname === "/approvals/answer") {
+        bot.taps.push(b);
+        const asked = bot.outbox.find((i) => i.ask === b.number);
+        if (!asked) return send(res, 200, { outcome: "gone", reply: null, outbox_id: null });
+        const reply = b.choice === "no" ? "Cancelled. Nothing was done." : "Done: " + b.choice;
+        const outbox_id = nextId++;
+        bot.outbox.push({ id: outbox_id, chat_id: asked.chat_id, text: reply, at: "x" });
+        return send(res, 200, { outcome: b.choice, reply, outbox_id });
       }
       if (req.method === "POST" && url.pathname === "/meals") {
         Object.assign(bot.meals, b.days);

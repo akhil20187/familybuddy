@@ -22,11 +22,15 @@ import time
 import unicodedata
 import uuid
 
+import chatlog
 import mcp_tools
 import deliver
+import store
 import telegram
 
 FILE = "approvals.json"
+# Steps someone said "Always allow" to, by person: {"<person id>": ["<step key>", ...]}.
+ALWAYS_FILE = "always_allowed.json"
 # How long a question stays open. A press after this counts as No.
 MINUTES = 10
 # The longest a question may be. A step too long to show in full is refused, never cut:
@@ -92,18 +96,24 @@ def ask(context, name, tool_input):
     if chat_id is None or asker_id is None:
         # The terminal chat and routines have nobody to press a button.
         raise ValueError("this step needs a Yes from a family member, and it can only be asked for in a Telegram chat.")
-    if deliver.is_app_chat(chat_id):
-        raise ValueError(deliver.NO_BUTTONS_IN_APP)
     words = describe(context.get("sender", "Someone"), name, tool_input)
     number = uuid.uuid4().hex[:12]
+    choices = ["yes", "always", "no"] if always_key(name, tool_input) else ["yes", "no"]
     # Send the new question first. If that fails, the old one is left exactly as it was.
-    message_id = telegram.send_buttons(chat_id, words, [("Yes", "yes:" + number), ("No", "no:" + number)])
+    if deliver.is_app_chat(chat_id):
+        # In the app the question waits in the outbox with its buttons, in the chat it was asked in.
+        message_id = deliver.send_message(chatlog.log_name(chat_id, context.get("thread")), words,
+                                          ask=number, choices=choices)
+    else:
+        buttons = [(LABELS[c], c + ":" + number) for c in choices]
+        message_id = telegram.send_buttons(chat_id, words, buttons)
     waiting = load()
     old = waiting.pop(str(chat_id), None)
     if old:
         retire(old, "Replaced by a newer question. Nothing was done.")
     waiting[str(chat_id)] = {
-        "id": number, "chat_id": chat_id, "asker_id": asker_id, "asker": context.get("sender", "Someone"),
+        "id": number, "chat_id": chat_id, "thread": context.get("thread"),
+        "asker_id": asker_id, "asker": context.get("sender", "Someone"),
         "tool": name, "input": tool_input or {}, "words": words, "message_id": message_id, "at": time.time(),
     }
     save(waiting)
@@ -111,7 +121,10 @@ def ask(context, name, tool_input):
 
 
 def retire(question, outcome):
-    """Rewrite a question's message so its buttons go away and it says how it ended."""
+    """Rewrite a question's message so its buttons go away and it says how it ended.
+    (In the app, the server marks the question answered itself.)"""
+    if deliver.is_app_chat(question["chat_id"]):
+        return
     try:
         telegram.edit_message(question["chat_id"], question["message_id"], question["words"] + "\n\n" + outcome)
     except Exception:
@@ -128,8 +141,10 @@ def answer(data, presser_id):
     choice, _, number = str(data).partition(":")
     waiting = load()
     question = next((one for one in waiting.values() if one["id"] == number), None)
-    if question is None or choice not in ("yes", "no"):
+    if question is None or choice not in ("yes", "no", "always"):
         return "gone", None
+    if choice == "always" and not always_key(question["tool"], question["input"]):
+        return "gone", None  # "Always" was never offered for this step
     if str(presser_id) != str(question["asker_id"]):
         return "not yours", question
     del waiting[str(question["chat_id"])]
@@ -137,4 +152,44 @@ def answer(data, presser_id):
     question["pressed"] = choice
     if time.time() - question["at"] > MINUTES * 60:
         return "late", question
+    if choice == "always":
+        allow_always(question["asker_id"], always_key(question["tool"], question["input"]))
     return choice, question
+
+
+# ---- "Always allow" ----
+# Offered only for steps that can't spend money or be taken back: signing in to a saved
+# login. Never for orders or payments, which always ask.
+LABELS = {"yes": "Yes", "always": "Always allow", "no": "No"}
+
+
+def always_key(name, tool_input):
+    """What "Always allow" would cover for this step, or None if it can't be offered."""
+    tool_input = tool_input or {}
+    if name == "browser" and tool_input.get("action") == "sign_in" and tool_input.get("login"):
+        return "sign_in:" + str(tool_input["login"]).strip().lower()
+    return None
+
+
+def allow_always(person_id, key):
+    everyone = store.read_json(ALWAYS_FILE, dict)
+    keys = set(everyone.get(str(person_id), []))
+    keys.add(key)
+    everyone[str(person_id)] = sorted(keys)
+    store.write_json(ALWAYS_FILE, everyone)
+
+
+def stop_always(person_id, key):
+    everyone = store.read_json(ALWAYS_FILE, dict)
+    keys = set(everyone.get(str(person_id), [])) - {key}
+    everyone[str(person_id)] = sorted(keys)
+    store.write_json(ALWAYS_FILE, everyone)
+
+
+def always_allowed(context, name, tool_input):
+    """Whether the person asking already said "Always allow" to this step."""
+    key = always_key(name, tool_input)
+    person = (context or {}).get("sender_id")
+    if not key or person is None:
+        return False
+    return key in store.read_json(ALWAYS_FILE, dict).get(str(person), [])

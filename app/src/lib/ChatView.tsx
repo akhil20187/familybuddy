@@ -4,7 +4,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { api, ApiError, type Message } from "@/lib/api";
+import { api, ApiError, type Ask, type Message } from "@/lib/api";
 import { BackLink } from "@/lib/BackLink";
 import { Composer } from "@/lib/Composer";
 import { RichText } from "@/lib/RichText";
@@ -31,6 +31,35 @@ function BuddyBubble({ children }: { children: React.ReactNode }) {
     <View style={{ alignSelf: "flex-start", maxWidth: "86%", gap: 2 }}>
       <Text style={s.buddyName}>Buddy</Text>
       <View style={[s.bubble, s.theirs]}>{children}</View>
+    </View>
+  );
+}
+
+const ANSWERED: Record<string, string> = {
+  yes: "You said Yes.",
+  always: "You said Always allow. Buddy won't ask again for this.",
+  no: "You said No. Nothing was done.",
+  late: "Answered too late. Nothing was done.",
+  closed: "This question is closed.",
+};
+const BUTTON: Record<string, string> = { yes: "Yes", always: "Always allow", no: "No" };
+
+/** Yes / Always allow / No under a question, or what was answered. */
+function QuestionButtons({ ask, busy, onAnswer }: { ask: Ask; busy: boolean; onAnswer: (choice: "yes" | "always" | "no") => void }) {
+  if (ask.state !== "open") return <Text style={s.answered}>{ANSWERED[ask.state] ?? ANSWERED.closed}</Text>;
+  return (
+    <View style={s.choices}>
+      {ask.choices.map((c) => (
+        <Pressable
+          key={c}
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={() => onAnswer(c)}
+          style={({ pressed }) => [s.choice, c === "yes" && s.choiceYes, c === "no" && s.choiceNo, (pressed || busy) && { opacity: 0.6 }]}
+        >
+          <Text style={[s.choiceText, c === "yes" && { color: colors.paper }]}>{BUTTON[c]}</Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -84,6 +113,29 @@ export function ChatView({ chat, kid }: {
     if (text) send(text);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat]);
+
+  // A tap on one of Buddy's question buttons: only the person asked can, once.
+  const [answering, setAnswering] = useState<number | null>(null);
+  async function answer(question: Message, choice: "yes" | "always" | "no") {
+    if (answering) return;
+    setAnswering(question.id);
+    setError("");
+    sending.current = true;
+    loadNumber.current++;
+    try {
+      const { state, reply } = await api.answerQuestion(chat, question.id, choice);
+      setMessages((m) => [
+        ...m.map((x) => (x.id === question.id && x.ask ? { ...x, ask: { ...x.ask, state } } : x)),
+        ...(reply && !m.some((x) => x.id === reply.id) ? [reply] : []),
+      ]);
+    } catch (problem) {
+      setError((problem as Error).message);
+      load();
+    } finally {
+      sending.current = false;
+      setAnswering(null);
+    }
+  }
 
   async function send(given?: string) {
     const text = (given ?? draft).trim();
@@ -158,6 +210,7 @@ export function ChatView({ chat, kid }: {
                 ) : (
                   <BuddyBubble>
                     <RichText text={item.text} style={s.text} />
+                    {item.ask ? <QuestionButtons ask={item.ask} busy={answering === item.id} onAnswer={(choice) => answer(item, choice)} /> : null}
                   </BuddyBubble>
                 )}
               </View>
@@ -198,6 +251,12 @@ const s = StyleSheet.create({
   buddyName: { fontFamily: font.semibold, fontSize: 12, color: colors.redText, marginLeft: 4 },
   text: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: colors.ink },
   error: { fontFamily: font.semibold, fontSize: 14, color: colors.redDark, paddingBottom: 6 },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingTop: 10 },
+  choice: { borderRadius: 10, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: colors.fill },
+  choiceYes: { backgroundColor: colors.red },
+  choiceNo: { backgroundColor: colors.fill },
+  choiceText: { fontFamily: font.bold, fontSize: 15, color: colors.ink },
+  answered: { fontFamily: font.semibold, fontSize: 13, color: colors.meta, paddingTop: 8 },
   composerBar: { paddingVertical: 10 },
   composer: {
     flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.paper,

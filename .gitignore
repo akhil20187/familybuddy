@@ -24,3 +24,4 @@ class_alerts.json
 lists_meta.json
 *.damaged-*
 .*.part
+always_allowed.json

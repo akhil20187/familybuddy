@@ -69,7 +69,7 @@ export async function pollOutbox(pool: pg.Pool, config: Config) {
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new BotUnreachable(`bot answered ${res.status}`);
-  const { items } = (await res.json()) as { items: { id: number; chat_id: string; text: string }[] };
+  const { items } = (await res.json()) as { items: { id: number; chat_id: string; text: string; ask?: string; choices?: string[] }[] };
   let last = after;
   for (const item of items) {
     last = Math.max(last, item.id);
@@ -86,10 +86,12 @@ export async function pollOutbox(pool: pg.Pool, config: Config) {
     if (already.rows[0]) continue;
     const thread =
       (threadName ? await ownThread(pool, userId, threadName) : null) ?? (await latestThread(pool, userId))!;
+    // A question with buttons keeps Buddy's number for it and which buttons it offers.
+    const ask = item.ask ? [item.ask, (item.choices ?? ["yes", "no"]).join(","), "open"] : [null, null, null];
     await pool.query(
-      `INSERT INTO messages (user_id, thread_id, sender, text, outbox_id) VALUES ($1, $2, 'buddy', $3, $4)
-       ON CONFLICT (outbox_id) DO NOTHING`,
-      [userId, thread.id, item.text, item.id],
+      `INSERT INTO messages (user_id, thread_id, sender, text, outbox_id, ask_id, ask_choices, ask_state)
+       VALUES ($1, $2, 'buddy', $3, $4, $5, $6, $7) ON CONFLICT (outbox_id) DO NOTHING`,
+      [userId, thread.id, item.text, item.id, ...ask],
     );
   }
   if (last !== after) {
