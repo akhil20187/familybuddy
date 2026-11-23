@@ -81,10 +81,12 @@ def clean(given, base=None):
     return event
 
 
-def add_event(given, by=None, source="app"):
+def add_event(given, by=None, source="app", by_chat=None):
+    """Save a new event. by_chat is the chat of whoever added it, for class alerts."""
     event = clean(given)
     event["id"] = uuid.uuid4().hex[:10]
     event["added_by"] = str(by) if by else ""
+    event["added_by_chat"] = str(by_chat) if by_chat else ""
     event["source"] = source
     events = load()
     events.append(event)

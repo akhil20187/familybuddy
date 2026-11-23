@@ -13,6 +13,7 @@ import routines
 import chatlog
 import deliver
 import family_calendar
+import timetables
 import lists
 import mcp_tools
 import memory
@@ -44,6 +45,22 @@ EVENT_PROPS = {
             }
 
 TOOLS = [
+    {
+        "name": "show_timetable",
+        "description": (
+            "A child's school timetable: the periods of a school day, with what to bring. "
+            "Use for questions like 'what does Aarav have tomorrow?' or 'does he need his PE kit?'."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "person": {"type": "string", "description": "The child's first name."},
+                "day": {"type": "string", "enum": ["mon", "tue", "wed", "thu", "fri", "sat"],
+                        "description": "One day. Leave out for the whole week."},
+            },
+            "required": ["person"],
+        },
+    },
     {
         "name": "add_event",
         "description": (
@@ -501,10 +518,17 @@ def run_tool(name, tool_input, context=None):
         return lists.show_list(list_name)
     if name == "add_items":
         return lists.add_items(list_name, tool_input.get("items", []), by=context.get("sender"))
+    if name == "show_timetable":
+        person = str(tool_input.get("person") or "")
+        if not timetables.has_timetable(person):
+            return "There is no timetable saved for " + person + " yet. It can be uploaded in the app's Calendar."
+        days = [tool_input["day"]] if tool_input.get("day") in timetables.DAYS else timetables.DAYS
+        return person + "'s timetable:\n" + "\n".join(timetables.describe_day(person, d) for d in days)
     if name in ("add_event", "find_events", "change_event", "remove_event"):
         try:
             if name == "add_event":
-                event = family_calendar.add_event(tool_input, by=context.get("sender"), source="chat")
+                event = family_calendar.add_event(tool_input, by=context.get("sender"), source="chat",
+                                                  by_chat=context.get("chat_id"))
                 return "Added to the family calendar: " + family_calendar.describe(event) + "."
             if name == "find_events":
                 found = family_calendar.events_between(tool_input.get("from"), tool_input.get("to"))

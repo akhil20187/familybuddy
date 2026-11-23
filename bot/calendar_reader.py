@@ -70,3 +70,38 @@ def read_events(data, kind, filename, for_whom, today, ask):
             continue  # a broken item is dropped; the rest still come through
         found.append(event)
     return found
+
+
+TIMETABLE_ASK = (
+    "This is a school timetable. Reply with ONLY a JSON object, no other words, with a key for each "
+    "school day: \"mon\", \"tue\", \"wed\", \"thu\", \"fri\", \"sat\". Each day is a list of periods in order: "
+    '{"start": "HH:MM" 24-hour, "end": "HH:MM" if shown, "name": e.g. "P1 · Maths", "detail": teacher or '
+    'what to bring if shown, "kind": "subject", "food" for breakfast/lunch/snacks, or "other" for assembly, '
+    'breaks and home time}. Leave a day out if the timetable does not show it.'
+)
+
+
+def first_json_object(words):
+    """The first {...} in the reply that parses as a JSON object, or an empty dict."""
+    for start in [m.start() for m in re.finditer(r"\{", words)]:
+        depth = 0
+        for end in range(start, len(words)):
+            depth += {"{": 1, "}": -1}.get(words[end], 0)
+            if depth == 0:
+                try:
+                    found = json.loads(words[start:end + 1])
+                except ValueError:
+                    break
+                if isinstance(found, dict):
+                    return found
+                break
+    return {}
+
+
+def read_timetable(data, kind, filename, ask):
+    """A week of periods found in the file, checked and tidied. Not saved."""
+    import timetables
+    piece = piece_for(data, kind, filename)
+    messages = [{"role": "user", "content": [{"type": "text", "text": TIMETABLE_ASK}, piece]}]
+    found = first_json_object(reply_text(ask(messages, tools=None)))
+    return timetables.clean_week(found, drop_broken=True)

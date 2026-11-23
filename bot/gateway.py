@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 import approvals
 import attachments
 import chatlog
+import class_alerts
 import compaction
 from agent import reply
 from model import ask_model
@@ -285,6 +286,9 @@ def _run_scheduled_jobs():
     sent = send_due_reminders()
     if sent:
         print("Sent", sent, "reminder(s).")
+    # Any online class starting in the next 10 minutes? Its link goes to whoever added it.
+    if class_alerts.send_due():
+        print("Sent a class alert.")
     # Is it time for the agent to look things over by itself?
     if check_in_if_due():
         print("The agent checked in and had something to say.")

@@ -29,6 +29,7 @@ import attachments
 import calendar_reader
 import family_calendar
 import people
+import timetables
 import deliver
 import gateway
 import lists
@@ -45,6 +46,11 @@ MAX_UPLOAD_BODY = 14_000_000
 def read_with_model(data, kind, filename, who, today, ask):
     """Kept separate so the checks can stand in for the model."""
     return calendar_reader.read_events(data, kind, filename, who, today, ask)
+
+
+def read_timetable_with_model(data, kind, filename, ask):
+    """Kept separate so the checks can stand in for the model."""
+    return calendar_reader.read_timetable(data, kind, filename, ask)
 
 
 def make_server(port, secret, ask=None):
@@ -103,6 +109,8 @@ def make_server(port, secret, ask=None):
                 return self.send_json(200, {"notes": memory.notes()})
             if address.path == "/people":
                 return self.send_json(200, {"people": people.all_people()})
+            if address.path.startswith("/timetable/"):
+                return self.send_json(200, {"week": timetables.week(unquote(address.path[len("/timetable/"):]))})
             if address.path == "/calendar":
                 query = parse_qs(address.query)
                 try:
@@ -130,6 +138,16 @@ def make_server(port, secret, ask=None):
             address = urlparse(self.path).path
             if address == "/calendar/read":
                 return self.read_upload()
+            if address == "/timetable/read":
+                return self.read_upload(timetable=True)
+            if address.startswith("/timetable/"):
+                body = self.read_body() or {}
+                try:
+                    with gateway.TURN_LOCK:
+                        week = timetables.set_week(unquote(address[len("/timetable/"):]), body.get("week") or {})
+                except ValueError as problem:
+                    return self.send_json(400, {"error": str(problem)})
+                return self.send_json(200, {"week": week})
             if address == "/people" or address.startswith("/people/") or address.startswith("/calendar/"):
                 return self.family_and_calendar(address)
             match = re.fullmatch(r"/lists/([^/]+)/(add|remove|tick|untick|archive-done|clear|archive|unarchive|edit)", address)
@@ -166,7 +184,8 @@ def make_server(port, secret, ask=None):
                         person = people.add_person(body.get("name"), body.get("kind", "kid"), body.get("class_name", ""))
                         return self.send_json(200, {"person": person})
                     if address == "/calendar/add":
-                        event = family_calendar.add_event(body.get("event") or {}, by=body.get("by"), source=body.get("source") or "app")
+                        event = family_calendar.add_event(body.get("event") or {}, by=body.get("by"),
+                                                          source=body.get("source") or "app", by_chat=body.get("by_chat"))
                         return self.send_json(200, {"event": event})
                     found = re.fullmatch(r"/(people|calendar)/([0-9a-f]{1,32})/(edit|remove)", address)
                     if not found:
@@ -185,8 +204,8 @@ def make_server(port, secret, ask=None):
                 status = 409 if "already" in str(problem) else 400
                 return self.send_json(status, {"error": str(problem)})
 
-        def read_upload(self):
-            """Read a school calendar PDF or photo into events to review. Nothing is saved."""
+        def read_upload(self, timetable=False):
+            """Read a school calendar (or timetable) PDF or photo for review. Nothing is saved."""
             body = self.read_body(most=MAX_UPLOAD_BODY)
             try:
                 data = base64.b64decode(str((body or {})["data"]), validate=True)
@@ -197,6 +216,8 @@ def make_server(port, secret, ask=None):
                 return self.send_json(400, {"error": "bad upload"})
             try:
                 with gateway.TURN_LOCK:
+                    if timetable:
+                        return self.send_json(200, {"week": read_timetable_with_model(data, kind, filename, ask or ask_model)})
                     found = read_with_model(data, kind, filename, who, today, ask or ask_model)
             except attachments.Unreadable as problem:
                 return self.send_json(422, {"error": str(problem)})
