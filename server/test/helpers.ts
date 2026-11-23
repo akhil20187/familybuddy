@@ -11,7 +11,9 @@ export type FakeBot = {
   /** How long the pretend Buddy takes to answer. */
   options: { delayMs: number };
   /** The pretend Buddy's lists: list name -> items. */
-  lists: Record<string, { name: string; by: string | null; added: string }[]>;
+  lists: Record<string, { name: string; by: string | null; added: string; done?: { by: string | null; at: string } | null; archived?: string | null }[]>;
+  /** Names of archived lists. */
+  archivedLists: string[];
   notes: string[];
   /** Every AI setting the server sent, newest last. */
   ai: any[];
@@ -21,7 +23,7 @@ export type FakeBot = {
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
-    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [],
+    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [],
   };
   let nextId = 1000;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -43,7 +45,14 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       return;
     }
     if (req.method === "GET" && url.pathname === "/lists") {
-      return send(res, 200, { lists: Object.entries(bot.lists).map(([name, items]) => ({ name, count: items.length })) });
+      return send(res, 200, {
+        lists: Object.entries(bot.lists).map(([name, items]) => ({
+          name,
+          count: items.filter((i) => !i.done && !i.archived).length,
+          done: items.filter((i) => i.done && !i.archived).length,
+          archived: bot.archivedLists.includes(name),
+        })),
+      });
     }
     if (req.method === "GET" && url.pathname.startsWith("/lists/")) {
       const name = decodeURIComponent(url.pathname.slice(7)).toLowerCase();
@@ -53,13 +62,21 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
-      const change = /^\/lists\/([^/]+)\/(add|remove)$/.exec(url.pathname);
+      const change = /^\/lists\/([^/]+)\/(add|remove|tick|untick|archive-done|clear|archive|unarchive)$/.exec(url.pathname);
       if (req.method === "POST" && change) {
         const name = decodeURIComponent(change[1]).toLowerCase();
-        const { items, by } = JSON.parse(body);
+        const { items = [], by } = JSON.parse(body || "{}");
+        const names = items.map((i: string) => i.toLowerCase());
         const list = (bot.lists[name] ??= []);
-        if (change[2] === "add") for (const i of items) list.push({ name: i.toLowerCase(), by: by ?? null, added: "2026-11-23" });
-        else bot.lists[name] = list.filter((x) => !items.map((i: string) => i.toLowerCase()).includes(x.name));
+        const how = change[2];
+        if (how === "add") for (const i of names) list.push({ name: i, by: by ?? null, added: "2026-11-23" });
+        if (how === "remove") bot.lists[name] = list.filter((x) => !names.includes(x.name));
+        if (how === "tick") for (const x of list) if (names.includes(x.name)) x.done = { by: by ?? null, at: "2026-11-23T10:00" };
+        if (how === "untick") for (const x of list) if (names.includes(x.name)) x.done = null;
+        if (how === "archive-done") for (const x of list) if (x.done) x.archived = "2026-11-23T10:00";
+        if (how === "clear") for (const x of list) x.archived = "2026-11-23T10:00";
+        if (how === "archive") bot.archivedLists.push(name);
+        if (how === "unarchive") bot.archivedLists = bot.archivedLists.filter((n) => n !== name);
         return send(res, 200, { ok: true });
       }
       if (req.method === "PUT" && url.pathname === "/ai") {

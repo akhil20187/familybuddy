@@ -20,7 +20,7 @@ test("the Lists screen shows every list with its count", async () => {
   bot.lists = Object.assign(bot.lists, { groceries: [{ name: "milk", by: "Asha", added: "2026-11-23" }] });
   const r = await admin.call("GET", "/api/lists");
   expect(r.status).toBe(200);
-  expect(r.body).toEqual([{ name: "groceries", count: 1 }]);
+  expect(r.body).toEqual([{ name: "groceries", count: 1, done: 0, archived: false }]);
 });
 
 test("adding from the app records who added it", async () => {
@@ -31,11 +31,35 @@ test("adding from the app records who added it", async () => {
   expect(r.body.items).toEqual([{ name: "bread", by: "Asha", added: "2026-11-23" }]);
 });
 
-test("ticking an item takes it off the list", async () => {
+test("ticking an item keeps it, marked bought by whoever ticked it, and it can be unticked", async () => {
   const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha", "Asha");
   bot.lists.groceries = [{ name: "milk", by: null, added: "x" }, { name: "eggs", by: null, added: "x" }];
-  expect((await admin.call("POST", "/api/lists/groceries/done", { item: "milk" })).status).toBe(200);
-  expect((await admin.call("GET", "/api/lists/groceries")).body.items.map((i: any) => i.name)).toEqual(["eggs"]);
+  expect((await asha.call("POST", "/api/lists/groceries/done", { item: "milk" })).status).toBe(200);
+  const items = (await asha.call("GET", "/api/lists/groceries")).body.items;
+  expect(items.map((i: any) => i.name)).toEqual(["milk", "eggs"]);
+  expect(items[0].done.by).toBe("Asha");
+  expect((await asha.call("POST", "/api/lists/groceries/undo", { item: "milk" })).status).toBe(200);
+  expect((await asha.call("GET", "/api/lists/groceries")).body.items[0].done).toBeNull();
+});
+
+test("bought items can be archived, a list cleared, and a whole list archived", async () => {
+  const admin = await signInAdmin(server);
+  bot.lists.groceries = [{ name: "milk", by: null, added: "x", done: { by: "A", at: "t" } }, { name: "eggs", by: null, added: "x" }];
+  expect((await admin.call("POST", "/api/lists/groceries/archive-bought")).status).toBe(200);
+  expect((await admin.call("GET", "/api/lists")).body[0]).toMatchObject({ count: 1, done: 0 });
+  expect((await admin.call("POST", "/api/lists/groceries/clear")).status).toBe(200);
+  expect((await admin.call("GET", "/api/lists")).body[0]).toMatchObject({ count: 0 });
+  expect((await admin.call("POST", "/api/lists/groceries/archive", { archived: true })).status).toBe(200);
+  expect((await admin.call("GET", "/api/lists")).body[0].archived).toBe(true);
+  expect((await admin.call("POST", "/api/lists/groceries/archive", { archived: false })).status).toBe(200);
+  expect((await admin.call("GET", "/api/lists")).body[0].archived).toBe(false);
+});
+
+test("list actions need sign-in", async () => {
+  for (const path of ["undo", "archive-bought", "clear", "archive"]) {
+    expect((await client(server).call("POST", `/api/lists/groceries/${path}`, { item: "x" })).status).toBe(401);
+  }
 });
 
 test("an empty item is refused", async () => {

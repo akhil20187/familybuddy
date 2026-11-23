@@ -230,16 +230,28 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     }
   });
 
-  app.post("/api/lists/:name/done", async (c) => {
-    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
-    const item = String((await c.req.json().catch(() => ({}))).item ?? "").trim();
-    if (!item) return c.json({ error: "Which item?" }, 400);
+  // Ticking keeps the item, marked bought (or done) by whoever ticked it; undo puts it back.
+  async function listAction(c: Context, path: string, body: (me: Me) => unknown, needsItem: boolean) {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const given = await c.req.json().catch(() => ({}));
+    const item = String(given?.item ?? "").trim();
+    if (needsItem && !item) return c.json({ error: "Which item?" }, 400);
     try {
-      await botPost(config, `/lists/${encodeURIComponent(listName(c))}/remove`, { items: [item] });
+      await botPost(config, `/lists/${encodeURIComponent(listName(c))}/${path}`, { ...(body(me) as object), items: item ? [item] : [] });
       return c.json({ ok: true });
     } catch {
       return c.json({ error: LISTS_DOWN }, 502);
     }
+  }
+
+  app.post("/api/lists/:name/done", (c) => listAction(c, "tick", (me) => ({ by: me.name }), true));
+  app.post("/api/lists/:name/undo", (c) => listAction(c, "untick", () => ({}), true));
+  app.post("/api/lists/:name/archive-bought", (c) => listAction(c, "archive-done", () => ({}), false));
+  app.post("/api/lists/:name/clear", (c) => listAction(c, "clear", () => ({}), false));
+  app.post("/api/lists/:name/archive", async (c) => {
+    const given = await c.req.raw.clone().json().catch(() => ({}));
+    return listAction(c, given?.archived === false ? "unarchive" : "archive", () => ({}), false);
   });
 
   // ---- Me ----
