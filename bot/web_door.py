@@ -32,6 +32,7 @@ import calendar_reader
 import chatlog
 import family_calendar
 import food
+import meals
 import people
 import timetables
 import deliver
@@ -126,6 +127,12 @@ def make_server(port, secret, ask=None):
                 return self.send_json(200, {"people": people.all_people()})
             if address.path.startswith("/timetable/"):
                 return self.send_json(200, timetables.info(unquote(address.path[len("/timetable/"):])))
+            if address.path == "/meals":
+                query = parse_qs(address.query)
+                start, end = (query.get("from") or [""])[0], (query.get("to") or [""])[0]
+                if not (food.is_day(start) and food.is_day(end)):
+                    return self.send_json(400, {"error": "from and to must be dates written YYYY-MM-DD"})
+                return self.send_json(200, meals.info(start, end))
             if address.path == "/food":
                 query = parse_qs(address.query)
                 start, end = (query.get("from") or [""])[0], (query.get("to") or [""])[0]
@@ -167,6 +174,11 @@ def make_server(port, secret, ask=None):
                 return self.read_upload(timetable=True)
             if address == "/food/read":
                 return self.read_upload(menu=True)
+            if address == "/meals":
+                body = self.read_body() or {}
+                with gateway.TURN_LOCK:
+                    saved = meals.set_days(body.get("days") or {}, clear_empty=True)
+                return self.send_json(200, {"saved": saved})
             if address in ("/food", "/food/vote"):
                 body = self.read_body() or {}
                 try:

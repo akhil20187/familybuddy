@@ -8,6 +8,8 @@ export type Device = { familyIpad: boolean; kid: Kid | null };
 /** One school day's food. */
 export type FoodDay = { breakfast: string; snack: string; lunch: string; note: string };
 export type FoodWeek = { days: Record<string, FoodDay>; votes: Record<string, Record<string, "yum" | "no">>; updated: string | null; source: string };
+/** One day's meals at home. */
+export type MealDay = { breakfast: string; lunch: string; dinner: string; note: string };
 export type Me = { id: string; name: string; username: string; role: "admin" | "member" };
 export type Message = { id: number; sender: "me" | "buddy"; text: string; createdAt: string };
 /** One of my chats with Buddy. `title` is empty until the first message; `last` is its newest message. */
@@ -207,6 +209,8 @@ export const api = {
   deviceKids: () => call<Kid[]>("GET", "/api/device/kids"),
   pickKid: (id: string) => call<{ kid: Kid }>("POST", "/api/device/kid", { id }),
   leaveKid: () => call("POST", "/api/device/leave-kid", {}),
+  meals: (from: string, to: string) => call<{ days: Record<string, MealDay>; updated: string | null }>("GET", `/api/meals?${new URLSearchParams({ from, to })}`),
+  saveMeals: (days: Record<string, Partial<MealDay>>) => call<{ saved: number }>("POST", "/api/meals", { days }),
   food: (from: string, to: string) => call<FoodWeek>("GET", `/api/food?${new URLSearchParams({ from, to })}`),
   saveFood: (days: Record<string, Partial<FoodDay>>, source = "") => call<{ saved: number }>("POST", "/api/food", { days, source }),
   voteFood: (date: string, vote: "yum" | "no") => call("POST", "/api/food/vote", { date, vote }),

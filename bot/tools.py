@@ -14,6 +14,7 @@ import chatlog
 import deliver
 import family_calendar
 import food
+import meals
 import timetables
 import lists
 import mcp_tools
@@ -47,6 +48,46 @@ EVENT_PROPS = {
             }
 
 TOOLS = [
+    {
+        "name": "show_meals",
+        "description": "What the family plans to eat at home: breakfast, lunch and dinner by day.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "from": {"type": "string", "description": "First day, YYYY-MM-DD."},
+                "to": {"type": "string", "description": "Last day, YYYY-MM-DD."},
+            },
+            "required": ["from", "to"],
+        },
+    },
+    {
+        "name": "plan_meals",
+        "description": (
+            "Plan meals at home on one or more days, e.g. 'plan dinners for next week' or 'Wednesday "
+            "dinner is pasta'. Meals not mentioned on a day are kept. Suggest a plan first if asked to come "
+            "up with one, then save what the family agrees to."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "date": {"type": "string", "description": "YYYY-MM-DD"},
+                            "breakfast": {"type": "string"},
+                            "lunch": {"type": "string"},
+                            "dinner": {"type": "string"},
+                            "note": {"type": "string"},
+                        },
+                        "required": ["date"],
+                    },
+                },
+            },
+            "required": ["days"],
+        },
+    },
     {
         "name": "show_food",
         "description": (
@@ -524,7 +565,7 @@ def send_phone_screenshot(context):
 # What Buddy can do for a kid on the family iPad: see their timetable and the family's events,
 # see and add to the groceries, and set their own reminders. Nothing else is even offered, and
 # run_tool refuses the rest too, so this holds whatever the model is told.
-KID_TOOLS = {"show_food", "show_timetable", "find_events", "show_list", "add_items", "set_reminder", "show_reminders", "cancel_reminder"}
+KID_TOOLS = {"show_meals", "show_food", "show_timetable", "find_events", "show_list", "add_items", "set_reminder", "show_reminders", "cancel_reminder"}
 KID_LISTS = {"groceries"}
 
 
@@ -547,6 +588,23 @@ def run_tool(name, tool_input, context=None):
         return lists.show_list(list_name)
     if name == "add_items":
         return lists.add_items(list_name, tool_input.get("items", []), by=context.get("sender"))
+    if name == "show_meals":
+        start, end = str(tool_input.get("from") or ""), str(tool_input.get("to") or "")
+        if not (food.is_day(start) and food.is_day(end)):
+            return "Error: give the days as YYYY-MM-DD."
+        return meals.describe(start, end)
+    if name == "plan_meals":
+        planned = []
+        for item in (tool_input.get("days") or [])[:31]:
+            try:
+                day = meals.plan(str(item.get("date") or ""), item)
+            except (ValueError, AttributeError):
+                continue
+            if day:
+                planned.append(item.get("date"))
+        if not planned:
+            return "Error: nothing was planned. Give each day as YYYY-MM-DD with at least one meal."
+        return "Planned. " + meals.describe(min(planned), max(planned))
     if name == "show_food":
         start, end = str(tool_input.get("from") or ""), str(tool_input.get("to") or "")
         if not (food.is_day(start) and food.is_day(end)):

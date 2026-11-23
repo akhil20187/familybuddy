@@ -3,7 +3,7 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { api, type CalEvent, type ChatThread, type FoodDay, type ListItem } from "@/lib/api";
+import { api, type CalEvent, type ChatThread, type FoodDay, type ListItem, type MealDay } from "@/lib/api";
 import { addDays, fromIso, niceTime, today } from "@/lib/dates";
 import { Composer } from "@/lib/Composer";
 import { sayInChat } from "@/lib/pendingSay";
@@ -23,6 +23,7 @@ export default function Today() {
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [groceries, setGroceries] = useState<ListItem[] | null>(null);
   const [food, setFood] = useState<Record<string, FoodDay>>({});
+  const [meals, setMeals] = useState<MealDay | null>(null);
   const [ask, setAsk] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -34,6 +35,7 @@ export default function Today() {
     api.chats().then(setChats, () => {});
     api.calendar(day, tomorrow).then(setEvents, () => {});
     api.food(day, addDays(day, 7)).then((w) => setFood(w.days), () => {});
+    api.meals(day, day).then((m) => setMeals(m.days[day] ?? null), () => {});
     api.lists()
       .then((all) => {
         const name = all.find((l) => l.name.toLowerCase() === "groceries")?.name;
@@ -171,6 +173,15 @@ export default function Today() {
               })}
             </View>
           ) : null}
+
+          {/* Meals at home: tonight's dinner, or what's planned today */}
+          <Pressable accessibilityRole="link" onPress={() => router.push("/meals")} style={[styles.row, { paddingVertical: 14 }]}>
+            <Text style={s.rowTitle}>{meals?.dinner ? "Dinner tonight" : "Meals at home"}</Text>
+            <Text style={[styles.rowMeta, { flex: 1 }]} numberOfLines={1}>
+              {meals?.dinner || [meals?.breakfast, meals?.lunch].filter(Boolean).join(" · ") || "Plan this week's meals"}
+            </Text>
+            <Text style={styles.chevron}>›</Text>
+          </Pressable>
 
           {/* School food: today's, or the next school day's */}
           {(() => {

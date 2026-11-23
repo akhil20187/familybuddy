@@ -751,6 +751,22 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   // a kid on the family iPad says Yum or Not for me.
   const isDay = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
+  // ---- Meals at home ----
+  // What the family plans to eat. Grown-ups plan; everyone, kids too, can see.
+  app.get("/api/meals", async (c) => {
+    if (!(await whoAny(c))) return needSignIn(c);
+    const from = c.req.query("from") ?? "";
+    const to = c.req.query("to") ?? "";
+    if (!isDay(from) || !isDay(to)) return c.json({ error: "Pick the days to show." }, 400);
+    return viaBot(c, "GET", `/meals?${new URLSearchParams({ from, to })}`);
+  });
+
+  app.post("/api/meals", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const b = await c.req.json().catch(() => ({}));
+    return viaBot(c, "POST", "/meals", { days: b.days && typeof b.days === "object" ? b.days : {} });
+  });
+
   app.get("/api/food", async (c) => {
     if (!(await whoAny(c))) return needSignIn(c);
     const from = c.req.query("from") ?? "";

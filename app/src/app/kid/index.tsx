@@ -3,7 +3,7 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { api, type CalEvent, type FoodDay, type TimetableInfo } from "@/lib/api";
+import { api, type CalEvent, type FoodDay, type MealDay, type TimetableInfo } from "@/lib/api";
 import { Composer } from "@/lib/Composer";
 import { addDays, fromIso, niceTime, safeLink, today } from "@/lib/dates";
 import { sayInChat } from "@/lib/pendingSay";
@@ -22,6 +22,7 @@ export default function KidToday() {
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [packed, setPacked] = useState<Record<string, boolean>>({});
   const [food, setFood] = useState<Record<string, FoodDay>>({});
+  const [meals, setMeals] = useState<Record<string, MealDay>>({});
   const [ask, setAsk] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -33,6 +34,7 @@ export default function KidToday() {
       api.timetable(kid.name).then(setInfo, () => setInfo(null));
       api.calendar(today(), addDays(today(), 1)).then(setEvents, () => {});
       api.food(today(), addDays(today(), 1)).then((w) => setFood(w.days), () => {});
+      api.meals(today(), addDays(today(), 1)).then((m) => setMeals(m.days), () => {});
     }, [kid.name]),
   );
 
@@ -139,6 +141,17 @@ export default function KidToday() {
             </View>
           ) : null}
         </Pressable>
+      ) : null}
+      {meals[day] ? (
+        <View style={s.card}>
+          <Text style={s.cardTitle}>Meals at home</Text>
+          {(["breakfast", "lunch", "dinner"] as const).filter((m) => meals[day][m]).map((m) => (
+            <View key={m} style={{ flexDirection: "row", gap: 12 }}>
+              <Text style={[s.meta, { width: 80 }]}>{m[0].toUpperCase() + m.slice(1)}</Text>
+              <Text style={[s.periodName, { flex: 1 }]}>{meals[day][m]}</Text>
+            </View>
+          ))}
+        </View>
       ) : null}
       {allDay.length ? (
         <View style={s.card}>

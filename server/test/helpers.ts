@@ -22,6 +22,7 @@ export type FakeBot = {
   timetables: Record<string, any>;
   /** The pretend menu: { days: {date: day}, votes: {date: {kid: vote}} }. */
   food: { days: Record<string, any>; votes: Record<string, Record<string, string>>; source: string };
+  meals: Record<string, any>;
   notes: string[];
   /** Every AI setting the server sent, newest last. */
   ai: any[];
@@ -31,7 +32,7 @@ export type FakeBot = {
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
-    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" },
+    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {},
   };
   let nextId = 1000;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -77,6 +78,10 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       const who = decodeURIComponent(url.pathname.slice(11)).toLowerCase();
       const saved = bot.timetables[who];
       return send(res, 200, saved ?? { week: { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [] }, updated: null, source: "" });
+    }
+    if (req.method === "GET" && url.pathname === "/meals") {
+      const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
+      return send(res, 200, { days: Object.fromEntries(Object.entries(bot.meals).filter(([d]) => d >= from && d <= to)), updated: null });
     }
     if (req.method === "GET" && url.pathname === "/food") {
       const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
@@ -158,6 +163,10 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         if (b.week?.mon?.some((p: any) => !/^\d\d:\d\d$/.test(p.start))) return send(res, 400, { error: "a period's start must be HH:MM, like 08:10" });
         bot.timetables[who] = { week: b.week, updated: "2026-11-23T20:12", source: b.source ?? "" };
         return send(res, 200, { week: b.week });
+      }
+      if (req.method === "POST" && url.pathname === "/meals") {
+        Object.assign(bot.meals, b.days);
+        return send(res, 200, { saved: Object.keys(b.days ?? {}).length });
       }
       if (req.method === "POST" && url.pathname === "/food/read") {
         bot.uploads.push(b);
