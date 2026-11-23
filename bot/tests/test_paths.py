@@ -28,3 +28,14 @@ def test_the_door_can_listen_beyond_this_computer_when_told(monkeypatch):
     assert web_door.listen_host() == "::"
     monkeypatch.delenv("WORKER_HOST")
     assert web_door.listen_host() == "127.0.0.1"
+
+
+def test_an_ipv6_listening_address_gets_an_ipv6_server(monkeypatch):
+    import socket
+    import web_door
+    monkeypatch.setenv("WORKER_HOST", "::1")
+    server = web_door.make_server(0, "secret")
+    try:
+        assert server.address_family == socket.AF_INET6
+    finally:
+        server.server_close()

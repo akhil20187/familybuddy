@@ -18,6 +18,7 @@ import hmac
 import json
 import os
 import re
+import socket
 import threading
 import time
 from datetime import date
@@ -357,7 +358,13 @@ def make_server(port, secret, ask=None):
                     said = lists.remove_items(list_name, things)
             self.send_json(200, {"ok": True, "said": said})
 
-    return ThreadingHTTPServer((listen_host(), port), Door)
+    host = listen_host()
+    if ":" in host:
+        # An IPv6 address, such as '::' on Railway, whose private network is IPv6.
+        class Server6(ThreadingHTTPServer):
+            address_family = socket.AF_INET6
+        return Server6((host, port), Door)
+    return ThreadingHTTPServer((host, port), Door)
 
 
 def listen_host():
