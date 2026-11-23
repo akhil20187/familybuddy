@@ -429,7 +429,7 @@ def run_tool(name, tool_input, context=None):
     if name == "show_list":
         return lists.show_list(list_name)
     if name == "add_items":
-        return lists.add_items(list_name, tool_input.get("items", []))
+        return lists.add_items(list_name, tool_input.get("items", []), by=context.get("sender"))
     if name == "remove_items":
         return lists.remove_items(list_name, tool_input.get("items", []))
     if name == "set_reminder":

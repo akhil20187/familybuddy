@@ -14,7 +14,7 @@ import anthropic
 from dotenv import load_dotenv
 
 # Which Claude model to use, and the most text one reply may contain.
-MODEL = "claude-opus-5-5"
+MODEL = "claude-opus-5-5"  # the default; CLAUDE_MODEL (set from the app) can pick another
 MAX_TOKENS = 16000
 
 # Ask the provider to remember the start of each request for 5 minutes.
@@ -38,7 +38,7 @@ def ask(messages, tools=None):
     client = anthropic.Anthropic()
 
     request = {
-        "model": MODEL,
+        "model": os.environ.get("CLAUDE_MODEL", "").strip() or MODEL,
         "max_tokens": MAX_TOKENS,
         # Caching: the provider keeps the unchanged beginning of a request ready
         # for 5 minutes, so it is not read again at full price. It only works

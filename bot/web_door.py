@@ -14,15 +14,19 @@ Run it alone with:  .venv/bin/python web_door.py     (gateway.py also opens it w
 import hmac
 import json
 import os
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from dotenv import load_dotenv
 
+import ai_settings
 import deliver
 import gateway
+import lists
+import memory
 from model import ask_model
 
 PORT = 8787
@@ -54,10 +58,21 @@ def make_server(port, secret, ask=None):
             self.send_json(401, {"error": "wrong secret"})
             return False
 
+        def read_body(self):
+            """The request's JSON body, or None if it is missing, too big or not JSON."""
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 0 or length > MAX_BODY:
+                    return None
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                return None
+            return body if isinstance(body, dict) else None
+
         def do_GET(self):
             address = urlparse(self.path)
             if address.path == "/health":
-                return self.send_json(200, {"ok": True})
+                return self.send_json(200, {"ok": True, "ai_version": ai_settings.version})
             if not self.allowed():
                 return
             if address.path == "/outbox":
@@ -66,21 +81,41 @@ def make_server(port, secret, ask=None):
                 except ValueError:
                     return self.send_json(400, {"error": "after must be a number"})
                 return self.send_json(200, {"items": deliver.outbox_since(after)})
+            if address.path == "/lists":
+                return self.send_json(200, {"lists": lists.summary()})
+            if address.path.startswith("/lists/"):
+                name = lists.tidy(unquote(address.path[len("/lists/"):]))
+                return self.send_json(200, {"name": name, "items": lists.full_items(name)})
+            if address.path == "/notes":
+                return self.send_json(200, {"notes": memory.notes()})
             self.send_json(404, {"error": "no such page"})
+
+        def do_PUT(self):
+            if not self.allowed():
+                return
+            if urlparse(self.path).path != "/ai":
+                return self.send_json(404, {"error": "no such page"})
+            body = self.read_body()
+            try:
+                ai_settings.apply(body or {})
+            except ValueError as problem:
+                return self.send_json(400, {"error": str(problem)})
+            self.send_json(200, {"ok": True})
 
         def do_POST(self):
             if not self.allowed():
                 return
-            if urlparse(self.path).path != "/message":
+            address = urlparse(self.path).path
+            match = re.fullmatch(r"/lists/([^/]+)/(add|remove)", address)
+            if match:
+                return self.change_list(lists.tidy(unquote(match.group(1))), match.group(2))
+            if address != "/message":
                 return self.send_json(404, {"error": "no such page"})
+            body = self.read_body()
             try:
-                length = int(self.headers.get("Content-Length", "0"))
-                if length > MAX_BODY:
-                    return self.send_json(400, {"error": "message too big"})
-                body = json.loads(self.rfile.read(length) or b"{}")
                 chat_id, name = str(body["chat_id"]), str(body["name"]).strip() or "Someone"
                 user_id, text = str(body["user_id"]), str(body["text"]).strip()
-            except (ValueError, KeyError, TypeError):
+            except (KeyError, TypeError):
                 return self.send_json(400, {"error": "bad message"})
             if not deliver.is_app_chat(chat_id):
                 return self.send_json(400, {"error": "chat_id must start with app:"})
@@ -95,6 +130,21 @@ def make_server(port, secret, ask=None):
             # long, it still collects the reply from there; the number stops it being added twice.
             number = deliver.send_message(chat_id, answer) if answer else None
             self.send_json(200, {"reply": answer or "", "outbox_id": number})
+
+        def change_list(self, list_name, how):
+            """Add to or tick off a list from the app's list screens."""
+            body = self.read_body()
+            things = (body or {}).get("items")
+            if (not list_name or not isinstance(things, list) or not things
+                    or not all(isinstance(t, str) and t.strip() and len(t) <= 200 for t in things)):
+                return self.send_json(400, {"error": "items must be a list of names"})
+            # Waits its turn like a chat message, so it never clashes with Buddy changing the same list.
+            with gateway.TURN_LOCK:
+                if how == "add":
+                    said = lists.add_items(list_name, things, by=str(body.get("by") or "").strip() or None)
+                else:
+                    said = lists.remove_items(list_name, things)
+            self.send_json(200, {"ok": True, "said": said})
 
     return ThreadingHTTPServer(("127.0.0.1", port), Door)
 

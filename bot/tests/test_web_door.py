@@ -53,7 +53,8 @@ def message(chat_id="app:u1", text_="hello", name="Asha"):
 
 
 def test_health_needs_no_secret(door):
-    assert door("GET", "/health", secret=None) == (200, {"ok": True})
+    status, body = door("GET", "/health", secret=None)
+    assert status == 200 and body["ok"] is True
 
 
 def test_wrong_secret_is_401(door):

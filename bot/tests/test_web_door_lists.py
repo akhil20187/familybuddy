@@ -1,0 +1,79 @@
+"""Automatic checks for the door's list, notes and AI-settings pages, used by the app's screens."""
+
+import os
+
+import lists
+import memory
+import model
+from tests.test_web_door import door, message  # noqa: F401  (door is a fixture)
+
+
+def test_lists_page_shows_each_list_with_its_count(door):
+    lists.add_items("groceries", ["milk", "eggs"])
+    lists.add_items("repairs", ["geyser"])
+    status, body = door("GET", "/lists")
+    assert status == 200
+    assert body["lists"] == [{"name": "groceries", "count": 2}, {"name": "repairs", "count": 1}]
+
+
+def test_one_list_shows_items_with_who_added_them(door):
+    status, _ = door("POST", "/lists/groceries/add", {"items": ["Milk"], "by": "Asha"})
+    assert status == 200
+    status, body = door("GET", "/lists/groceries")
+    assert status == 200
+    item = body["items"][0]
+    assert (item["name"], item["by"]) == ("milk", "Asha")
+    assert item["added"]
+
+
+def test_a_missing_list_is_empty_not_an_error(door):
+    assert door("GET", "/lists/nothing-here") == (200, {"name": "nothing-here", "items": []})
+
+
+def test_ticking_an_item_takes_it_off(door):
+    lists.add_items("groceries", ["milk", "eggs"])
+    status, _ = door("POST", "/lists/groceries/remove", {"items": ["milk"]})
+    assert status == 200
+    assert lists.names("groceries") == ["eggs"]
+
+
+def test_list_pages_need_the_secret(door):
+    assert door("GET", "/lists", secret="wrong")[0] == 401
+    assert door("POST", "/lists/groceries/add", {"items": ["x"], "by": "A"}, secret=None)[0] == 401
+
+
+def test_bad_add_is_400(door):
+    assert door("POST", "/lists/groceries/add", {"items": "milk", "by": "A"})[0] == 400
+    assert door("POST", "/lists/groceries/add", {"items": [""], "by": "A"})[0] == 400
+
+
+def test_notes_page_shows_the_family_notes(door):
+    memory.save(["Dadi avoids sugar", "Aarav is in class 3B"])
+    assert door("GET", "/notes") == (200, {"notes": ["Dadi avoids sugar", "Aarav is in class 3B"]})
+
+
+def test_ai_settings_change_the_model_in_memory_only(door, monkeypatch, tmp_path):
+    import ai_settings
+    # Set first, so the check puts every value back afterwards and nothing leaks into other checks.
+    for key in ("MODEL_PROVIDER", "SARVAM_API_KEY", "SARVAM_MODEL"):
+        monkeypatch.setenv(key, "")
+    monkeypatch.setattr(ai_settings, "version", None)
+    monkeypatch.chdir(tmp_path)  # so nothing written to disk could hide among the bot's files
+    status, body = door("PUT", "/ai", {"version": "v1", "provider": "sarvam", "model": "sarvam-m", "key": "sk-test-123"})
+    assert status == 200
+    assert os.environ["MODEL_PROVIDER"] == "sarvam"
+    assert os.environ["SARVAM_API_KEY"] == "sk-test-123"
+    assert os.environ["SARVAM_MODEL"] == "sarvam-m"
+    assert list(tmp_path.iterdir()) == []
+    assert door("GET", "/health", secret=None)[1] == {"ok": True, "ai_version": "v1"}
+
+
+def test_unknown_ai_provider_is_400(door):
+    assert door("PUT", "/ai", {"version": "v2", "provider": "mystery", "key": "x"})[0] == 400
+
+
+def test_chat_additions_record_who_added(tmp_list):
+    import tools
+    tools.run_tool("add_items", {"list": "groceries", "items": ["rice"]}, {"chat_id": "app:u1", "sender": "Ravi"})
+    item = lists.load_all()["groceries"][0]
+    assert item["by"] == "Ravi"

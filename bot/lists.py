@@ -61,6 +61,7 @@ def as_item(entry, list_name=""):
         "due": str(entry.get("due") or "").strip() or None,
         "fields": fields,
         "added": entry.get("added"),
+        "by": entry.get("by"),
     }
 
 
@@ -83,6 +84,8 @@ def merge(items, new):
         return "updated" if changed else "already"
 
     new["fields"] = {key: value for key, value in new["fields"].items() if value}
+    if not new.get("by"):
+        new.pop("by", None)  # only kept when we know who added it
     # Note the day it joined the list, so the agent can later notice things that have sat a long time.
     if not new.get("added"):
         new["added"] = date.today().isoformat()
@@ -188,7 +191,22 @@ def show_list(list_name):
     return text
 
 
-def add_items(list_name, entries):
+def summary():
+    """Every list with how many things are on it, for the app's Lists screen."""
+    return [{"name": name, "count": len(entries)} for name, entries in load_all().items()]
+
+
+def full_items(list_name):
+    """One list in full, with when and by whom each thing was added, for the app."""
+    return [
+        {"name": item["name"], "due": item["due"], "fields": item["fields"],
+         "added": item.get("added"), "by": item.get("by")}
+        for item in load_all().get(tidy(list_name), [])
+    ]
+
+
+def add_items(list_name, entries, by=None):
+    """Add things to a list. by is the first name of whoever asked, kept with each new item."""
     list_name = tidy(list_name)
     all_lists = load_all()
     current = all_lists.setdefault(list_name, [])
@@ -200,6 +218,8 @@ def add_items(list_name, entries):
         item = as_item(entry, list_name)
         if not item["name"]:
             continue
+        if by and not item.get("by"):
+            item["by"] = str(by)
         for key, value in item["fields"].items():
             if value and key not in fields_before and key not in new_fields:
                 new_fields.append(key)
