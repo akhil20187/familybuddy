@@ -10,6 +10,7 @@ import json
 from datetime import datetime, timedelta
 
 import family_calendar
+import store
 
 SENT_FILE = "class_alerts.json"
 MINUTES_BEFORE = 10
@@ -21,11 +22,7 @@ def nice_time(hhmm):
 
 
 def load_sent():
-    try:
-        with open(SENT_FILE) as f:
-            saved = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return []
+    saved = store.read_json(SENT_FILE, list)
     return saved if isinstance(saved, list) else []
 
 
@@ -51,6 +48,5 @@ def send_due(now=None, send=None):
         sent.append(mark)
         count += 1
     if count:
-        with open(SENT_FILE, "w") as f:
-            json.dump(sent[-500:], f)  # only recent ones matter
+        store.write_json(SENT_FILE, sent[-500:], indent=None)  # only recent ones matter
     return count

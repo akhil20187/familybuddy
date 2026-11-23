@@ -7,6 +7,7 @@ Saved in timetables.json as {"aarav": {"mon": [periods], ...}}. A period has:
 
 import json
 import re
+import store
 from datetime import datetime
 
 TIMETABLE_FILE = "timetables.json"
@@ -16,11 +17,7 @@ KINDS = ("subject", "food", "other")
 
 
 def load():
-    try:
-        with open(TIMETABLE_FILE) as f:
-            saved = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return {}
+    saved = store.read_json(TIMETABLE_FILE, dict)
     return saved if isinstance(saved, dict) else {}
 
 
@@ -79,8 +76,7 @@ def set_week(person, given, source=None):
         "updated": datetime.now().isoformat(timespec="minutes"),
         "source": " ".join(str(source or "").split())[:120],
     }
-    with open(TIMETABLE_FILE, "w") as f:
-        json.dump(everyone, f, indent=2)
+    store.write_json(TIMETABLE_FILE, everyone)
     return week
 
 

@@ -5,6 +5,7 @@ Saved in meals.json: {"days": {"2026-11-24": {"breakfast": ..., "lunch": ..., "d
 """
 
 import json
+import store
 from datetime import date, datetime
 
 from food import is_day
@@ -14,11 +15,7 @@ MEALS = ("breakfast", "lunch", "dinner")
 
 
 def load():
-    try:
-        with open(MEALS_FILE) as f:
-            saved = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        saved = {}
+    saved = store.read_json(MEALS_FILE, dict)
     if not isinstance(saved, dict):
         saved = {}
     saved.setdefault("days", {})
@@ -26,8 +23,7 @@ def load():
 
 
 def save(everything):
-    with open(MEALS_FILE, "w") as f:
-        json.dump(everything, f, indent=2)
+    store.write_json(MEALS_FILE, everything)
 
 
 def clean_day(given):

@@ -13,6 +13,7 @@ Like lists.py, this file knows nothing about AI.
 import json
 import re
 import uuid
+import store
 from datetime import date, timedelta
 
 CALENDAR_FILE = "calendar.json"
@@ -37,17 +38,12 @@ MAX_RANGE_DAYS = 400
 
 
 def load():
-    try:
-        with open(CALENDAR_FILE) as f:
-            saved = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return []
+    saved = store.read_json(CALENDAR_FILE, list)
     return saved if isinstance(saved, list) else []
 
 
 def save(events):
-    with open(CALENDAR_FILE, "w") as f:
-        json.dump(events, f, indent=2)
+    store.write_json(CALENDAR_FILE, events)
 
 
 def as_day(text, what):

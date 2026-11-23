@@ -12,6 +12,7 @@ import json
 from datetime import date, datetime, timedelta
 
 import lists
+import store
 from deliver import send_message
 from telegram import allowed_ids
 
@@ -60,11 +61,7 @@ def due_summary(today):
 
 def read_state():
     """The program's small notebook of what it has already done."""
-    try:
-        with open(STATE_FILE) as f:
-            saved = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return {}
+    saved = store.read_json(STATE_FILE, dict)
     return saved if isinstance(saved, dict) else {}
 
 
@@ -72,8 +69,7 @@ def update_state(**changes):
     """Change some entries in the notebook and keep the rest."""
     state = read_state()
     state.update(changes)
-    with open(STATE_FILE, "w") as f:
-        json.dump(state, f, indent=2)
+    store.write_json(STATE_FILE, state)
 
 
 def last_handled_day():
@@ -121,17 +117,12 @@ LATE_AFTER_MINUTES = 5
 
 
 def load_reminders():
-    try:
-        with open(REMINDERS_FILE) as f:
-            saved = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return []
+    saved = store.read_json(REMINDERS_FILE, list)
     return saved if isinstance(saved, list) else []
 
 
 def save_reminders(all_reminders):
-    with open(REMINDERS_FILE, "w") as f:
-        json.dump(all_reminders, f, indent=2)
+    store.write_json(REMINDERS_FILE, all_reminders)
 
 
 def friendly(moment):

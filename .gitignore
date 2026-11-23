@@ -22,3 +22,5 @@ food.json
 meals.json
 class_alerts.json
 lists_meta.json
+*.damaged-*
+.*.part

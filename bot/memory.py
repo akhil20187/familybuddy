@@ -9,6 +9,8 @@ The difference from lists: a list is looked up when needed, but these
 notes are put in front of the model on every single message.
 """
 
+import store
+
 # Where the notes are saved.
 MEMORY_FILE = "memory.md"
 # Limits, on purpose. The notes are sent with every message, so they must stay
@@ -19,11 +21,10 @@ MAX_LETTERS = 200
 
 def notes():
     """Every saved fact, in order. No file yet means no notes."""
-    try:
-        with open(MEMORY_FILE) as f:
-            lines = f.read().splitlines()
-    except FileNotFoundError:
+    text = store.read_text(MEMORY_FILE)
+    if text is None:
         return []
+    lines = text.splitlines()
     # Skip blank lines, and drop a leading dash in case someone typed a bullet list.
     cleaned = [line.strip().removeprefix("- ").strip() for line in lines]
     return [line for line in cleaned if line]
@@ -36,8 +37,7 @@ def as_text():
 
 def save(facts):
     """Write the notes back to the file, one per line."""
-    with open(MEMORY_FILE, "w") as f:
-        f.write("".join(fact + "\n" for fact in facts))
+    store.write_text(MEMORY_FILE, "".join(fact + "\n" for fact in facts))
 
 
 def one_line(text):

@@ -18,6 +18,7 @@ find dates without asking the model. Everything else goes in fields.
 
 import json
 import re
+import store
 from datetime import date, datetime
 
 # Where all the lists are saved.
@@ -152,12 +153,8 @@ def clean(entries, list_name):
 
 
 def read_json(path):
-    """Read a file. A missing or damaged file gives None."""
-    try:
-        with open(path) as f:
-            return json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return None
+    """Read a file. A missing file gives None; a damaged one is refused (see store.py)."""
+    return store.read_json(path, None)
 
 
 def load_all():
@@ -178,8 +175,7 @@ def load_meta():
 
 
 def save_meta(meta):
-    with open(META_FILE, "w") as f:
-        json.dump(meta, f, indent=2)
+    store.write_json(META_FILE, meta)
 
 
 def set_list_archived(list_name, archived):
@@ -195,8 +191,7 @@ def set_list_archived(list_name, archived):
 
 def save_all(all_lists):
     """Write every list to the file. Empty lists are dropped."""
-    with open(LISTS_FILE, "w") as f:
-        json.dump({name: items for name, items in all_lists.items() if items}, f, indent=2)
+    store.write_json(LISTS_FILE, {name: items for name, items in all_lists.items() if items})
 
 
 def fields_used(entries):

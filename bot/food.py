@@ -10,6 +10,7 @@ It is the same for all the kids. Saved in food.json:
 
 import json
 import re
+import store
 from datetime import date, datetime, timedelta
 
 FOOD_FILE = "food.json"
@@ -19,11 +20,7 @@ ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def load():
-    try:
-        with open(FOOD_FILE) as f:
-            saved = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        saved = {}
+    saved = store.read_json(FOOD_FILE, dict)
     if not isinstance(saved, dict):
         saved = {}
     saved.setdefault("days", {})
@@ -32,8 +29,7 @@ def load():
 
 
 def save(everything):
-    with open(FOOD_FILE, "w") as f:
-        json.dump(everything, f, indent=2)
+    store.write_json(FOOD_FILE, everything)
 
 
 def is_day(text):

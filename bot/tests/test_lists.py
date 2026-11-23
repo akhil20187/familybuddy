@@ -1,3 +1,4 @@
+import pytest
 """Automatic checks for the family lists. These never call the model, so they are free."""
 
 import json
@@ -108,9 +109,13 @@ def test_lists_survive_restart(tmp_list):
     assert "rice" in lists.show_list("groceries")  # reads from the file again
 
 
-def test_damaged_file_starts_empty(tmp_list):
+def test_damaged_file_is_refused_not_treated_as_empty(tmp_list):
+    # A damaged file used to count as "no lists", so the next save wiped them all.
+    import store
     tmp_list.write_text("not json{")
-    assert lists.show_lists() == "There are no lists yet."
+    with pytest.raises(store.DamagedFile):
+        lists.show_lists()
+    assert tmp_list.read_text() == "not json{"
 
 
 def test_unknown_tool_returns_error():

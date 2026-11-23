@@ -20,6 +20,7 @@ import json
 from datetime import datetime, timedelta
 
 import reminders
+import store
 
 ROUTINES_FILE = "routines.json"
 SHORTEST_MINUTES = 5
@@ -55,17 +56,12 @@ TOOL = {
 
 
 def load_routines():
-    try:
-        with open(ROUTINES_FILE) as f:
-            saved = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return []
+    saved = store.read_json(ROUTINES_FILE, list)
     return saved if isinstance(saved, list) else []
 
 
 def save_routines(all_routines):
-    with open(ROUTINES_FILE, "w") as f:
-        json.dump(all_routines, f, indent=2)
+    store.write_json(ROUTINES_FILE, all_routines)
 
 
 def timing(routine):

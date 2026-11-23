@@ -6,6 +6,7 @@ and a colour used for them on the calendar. Saved in people.json.
 
 import json
 import uuid
+import store
 
 PEOPLE_FILE = "people.json"
 
@@ -14,17 +15,12 @@ COLOURS = ["#2F6DB5", "#8A4FB0", "#1E6B3C", "#8A6A1E", "#2D7F86", "#B8321F", "#C
 
 
 def all_people():
-    try:
-        with open(PEOPLE_FILE) as f:
-            saved = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return []
+    saved = store.read_json(PEOPLE_FILE, list)
     return saved if isinstance(saved, list) else []
 
 
 def save(everyone):
-    with open(PEOPLE_FILE, "w") as f:
-        json.dump(everyone, f, indent=2)
+    store.write_json(PEOPLE_FILE, everyone)
 
 
 def add_person(name, kind="kid", class_name=""):
