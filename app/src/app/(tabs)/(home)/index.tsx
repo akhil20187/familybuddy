@@ -4,6 +4,7 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api, type CalEvent, type ChatThread, type FoodDay, type ListItem, type MealDay } from "@/lib/api";
+import { Avatar } from "@/lib/Avatar";
 import { addDays, fromIso, niceTime, today } from "@/lib/dates";
 import { Composer } from "@/lib/Composer";
 import { sayInChat } from "@/lib/pendingSay";
@@ -84,7 +85,16 @@ export default function Today() {
           <View style={s.brand}>
             <DoorwayIcon size={26} />
             <Text style={s.brandName}>{brand(familyName)}</Text>
-            <Text style={s.hi}>Hi {first}</Text>
+            <Pressable
+              accessibilityRole="link"
+              aria-label="Your profile"
+              onPress={() => me && router.push({ pathname: "/profile", params: { key: `user:${me.id}` } })}
+              style={s.hiRow}
+              hitSlop={6}
+            >
+              <Text style={s.hi}>Hi {first}</Text>
+              {me ? <Avatar name={me.name} size={32} colour={colors.red} photoKey={`user:${me.id}`} /> : null}
+            </Pressable>
           </View>
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10 }}>
             <Text style={styles.title}>Today</Text>
@@ -232,7 +242,8 @@ export default function Today() {
 const s = StyleSheet.create({
   brand: { flexDirection: "row", alignItems: "center", gap: 8 },
   brandName: { fontFamily: font.bold, fontSize: 17, color: colors.ink },
-  hi: { marginLeft: "auto", fontFamily: font.regular, fontSize: 15, color: colors.meta },
+  hiRow: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 8 },
+  hi: { fontFamily: font.regular, fontSize: 15, color: colors.meta },
   date: { fontFamily: font.medium, fontSize: 19, color: colors.meta },
   headRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   allLink: { fontFamily: font.semibold, fontSize: 14, color: colors.ink, textDecorationLine: "underline" },
