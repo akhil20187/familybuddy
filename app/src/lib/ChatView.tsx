@@ -7,6 +7,7 @@ import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, 
 import { api, ApiError, type Ask, type Message } from "@/lib/api";
 import { BackLink } from "@/lib/BackLink";
 import { Composer } from "@/lib/Composer";
+import { FileCard } from "@/lib/FileCard";
 import { RichText } from "@/lib/RichText";
 import { takeSaid } from "@/lib/pendingSay";
 import { useSession } from "@/lib/session";
@@ -243,12 +244,14 @@ export function ChatView({ chat, kid }: {
               <View style={{ gap: 8 }}>
                 {newDay ? <Text style={s.day}>{dayLabel(item.createdAt)}</Text> : null}
                 {item.sender === "me" ? (
-                  <View style={[s.bubble, s.mine, kid && { backgroundColor: kid.colour || colors.mine }]}>
-                    <Text style={[s.text, { color: colors.paper }]}>{item.text}</Text>
+                  <View style={[s.bubble, s.mine, kid && { backgroundColor: kid.colour || colors.mine }, { gap: 8 }]}>
+                    {item.text ? <Text style={[s.text, { color: colors.paper }]}>{item.text}</Text> : null}
+                    {item.file ? <FileCard file={item.file} onDark /> : null}
                   </View>
                 ) : (
                   <BuddyBubble>
-                    <RichText text={item.text} style={s.text} />
+                    {item.text ? <RichText text={item.text} style={s.text} /> : null}
+                    {item.file ? <View style={item.text ? { marginTop: 8 } : null}><FileCard file={item.file} /></View> : null}
                     {item.ask ? <QuestionButtons ask={item.ask} busy={answering === item.id} onAnswer={(choice, code) => answer(item, choice, code)} /> : null}
                   </BuddyBubble>
                 )}

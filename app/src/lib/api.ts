@@ -15,7 +15,11 @@ export type SavedLogin = { id: number; name: string; url: string; username: stri
 export type Me = { id: string; name: string; username: string; role: "admin" | "member" };
 /** A question from Buddy with buttons, and whether it's been answered. */
 export type Ask = { choices: ("yes" | "always" | "no" | "code")[]; state: "open" | "yes" | "always" | "no" | "late" | "closed" | "code" };
-export type Message = { id: number; sender: "me" | "buddy"; text: string; createdAt: string; ask?: Ask };
+/** A file in a chat message (or a linked Family paper). `url` is on the family server. */
+export type ChatFile = { name: string; mime: string; size: number; url: string; removed?: true };
+export type Message = { id: number; sender: "me" | "buddy"; text: string; createdAt: string; ask?: Ask; file?: ChatFile };
+/** The full address of a file on the family server. */
+export const fileUrl = (path: string) => BASE + path;
 /** One of my chats with Buddy. `title` is empty until the first message; `last` is its newest message. */
 export type ChatThread = {
   id: number;
