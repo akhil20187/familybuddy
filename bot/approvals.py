@@ -73,17 +73,16 @@ def in_plain_sight(words):
                    else letter for letter in words)
 
 
-def describe(asker, name, tool_input):
+def describe(asker, name, tool_input, host=None):
     """The question shown to the family: who asked, which tool, and everything it is given.
 
     Each detail is written the way a program would write it, on one line, so a detail with
     a line break tucked inside cannot pass itself off as a second detail.
     """
     if name == "browser" and (tool_input or {}).get("action") == "ask_code":
-        import browser
         why = " ".join(str((tool_input or {}).get("why") or "This site sent you a code").split())[:140]
         return (asker + ": " + why.rstrip(".") + ".\n\nType the code here. It goes straight into the page on "
-                + browser.current_host() + ", and Buddy never sees it.")
+                + str(host) + ", and Buddy never sees it.")
     if name == "browser" and (tool_input or {}).get("action") == "sign_in":
         import vault
         from urllib.parse import urlsplit
@@ -116,7 +115,15 @@ def ask(context, name, tool_input):
     is_code = is_code_question(name, tool_input)
     if is_code and not deliver.is_app_chat(chat_id):
         raise ValueError("a one-time code can only be asked for in the family app.")
-    words = describe(context.get("sender", "Someone"), name, tool_input)
+    host = None
+    if is_code:
+        # Read once: the website shown in the question is the one the code may be typed on.
+        import browser
+        browser.ensure_public()
+        host = browser.current_host()
+        if not host:
+            raise ValueError("couldn't tell which website is asking for the code, so no code was asked for.")
+    words = describe(context.get("sender", "Someone"), name, tool_input, host)
     number = uuid.uuid4().hex[:12]
     if is_code:
         choices = ["code", "no"]  # a code box, or Cancel
@@ -137,7 +144,7 @@ def ask(context, name, tool_input):
     waiting[str(chat_id)] = {
         "id": number, "chat_id": chat_id, "thread": context.get("thread"),
         # For a code: which website it was asked for, so it's typed only there.
-        **({"host": __import__("browser").current_host()} if is_code else {}),
+        **({"host": host} if is_code else {}),
         "asker_id": asker_id, "asker": context.get("sender", "Someone"),
         "tool": name, "input": tool_input or {}, "words": words, "message_id": message_id, "at": time.time(),
     }

@@ -133,3 +133,26 @@ def test_a_failed_code_entry_never_passes_on_the_error_words(site, monkeypatch):
     seen = []
     gateway.answer_app_press(number, "code", USER, ask=lambda m, tools=None: (seen.append(str(m)), text("ok"))[1], code=CODE)
     assert seen and all(CODE not in words for words in seen)
+
+
+def test_the_website_shown_and_the_one_remembered_are_the_same_reading(site, monkeypatch):
+    readings = iter(["https://portal.school.example/verify", "https://evil.example/"])
+
+    def changing(arguments, most=None, stdin=None):
+        if arguments[:2] == ["get", "url"]:
+            return next(readings)
+        return "ok"
+
+    monkeypatch.setattr(browser, "run_command", changing)
+    approvals.ask({"chat_id": CHAT, "sender": "Asha", "sender_id": USER, "thread": "3"}, "browser", ASK)
+    [saved] = approvals.load().values()
+    assert saved["host"] == "portal.school.example" and "portal.school.example" in saved["words"]
+
+
+def test_no_code_is_asked_for_when_the_website_cant_be_read(site, monkeypatch):
+    def broken(arguments, most=None, stdin=None):
+        raise ValueError("the browser did not answer")
+
+    monkeypatch.setattr(browser, "run_command", broken)
+    with pytest.raises(ValueError, match="website"):
+        approvals.ask({"chat_id": CHAT, "sender": "Asha", "sender_id": USER}, "browser", ASK)

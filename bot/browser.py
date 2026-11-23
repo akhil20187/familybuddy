@@ -645,12 +645,13 @@ CODE = __import__("re").compile(r"[A-Za-z0-9-]{3,12}")
 
 
 def current_host():
-    """The website the browser is on now, from the browser itself (never from the model)."""
+    """The website the browser is on now, from the browser itself (never from the model).
+    None if it can't be told."""
     from urllib.parse import urlsplit
     try:
-        return urlsplit(run_command(["get", "url"]).strip()).hostname or "the page that's open"
+        return urlsplit(run_command(["get", "url"]).strip()).hostname or None
     except ValueError:
-        return "the page that's open"
+        return None
 
 
 def fill_code(ref, code, expected_host=None):
@@ -663,9 +664,9 @@ def fill_code(ref, code, expected_host=None):
         raise ValueError("that doesn't look like a code.")
     ensure_public()
     now = current_host()
-    if expected_host and now != expected_host:
-        raise ValueError("the code was asked for on " + expected_host + " but the browser is now on " + now
-                         + ", so it was not typed. Ask for a new code once you're back on " + expected_host + ".")
+    if not expected_host or now != expected_host:
+        raise ValueError("the code was asked for on " + str(expected_host) + " but the browser is now on " + str(now or "a page it can't name")
+                         + ", so it was not typed. Ask for a new code once you're back on " + str(expected_host) + ".")
     run_command(["fill", tag(ref), code])
     return with_the_list("Typed the code into the box.").replace(code, "••••")
 
