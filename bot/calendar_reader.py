@@ -1,0 +1,69 @@
+"""Read a school calendar PDF or photo into events for the family to review.
+
+One model call, with no tools: the model is asked for a JSON list of events.
+Nothing is saved here. The app shows what was found, the family checks it,
+and only then are the chosen events added (family_calendar.add_event).
+"""
+
+import json
+import re
+
+import attachments
+import family_calendar
+
+ASK = (
+    "This is a school calendar, timetable notice or event list. Today is {today}. "
+    "List every dated event in it: holidays, exams, events, meetings, due dates, closures. "
+    "Reply with ONLY a JSON list, no other words. Each item: "
+    '{{"title": short name, "date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD" only if it spans days, '
+    '"time": "HH:MM" 24-hour only if given, "place": only if given, "note": what to bring or do, only if given}}. '
+    "Work out the year from today's date when the file leaves it out. "
+    "If you find no dated events, reply []."
+)
+
+
+def piece_for(data, kind, filename):
+    """The file, ready for the model. Raises attachments.Unreadable for what can't be read."""
+    if len(data) > attachments.MAX_FILE_BYTES:
+        raise attachments.Unreadable(attachments.TOO_BIG)
+    if kind in attachments.PICTURE_KINDS:
+        return attachments.photo_piece(data, kind)
+    if kind == "application/pdf":
+        words, pages_read, pages_in_all = attachments.pdf_words(data)
+        return attachments.file_piece(filename, words, pages_read, pages_in_all)
+    raise attachments.Unreadable("I can read a PDF or a photo (JPEG, PNG or WebP) of the school calendar.")
+
+
+def reply_text(reply):
+    return "".join(getattr(block, "text", "") for block in getattr(reply, "content", []) or [])
+
+
+def first_json_list(words):
+    """The first [...] in the reply that parses as JSON, or an empty list."""
+    for start in [m.start() for m in re.finditer(r"\[", words)]:
+        depth = 0
+        for end in range(start, len(words)):
+            depth += {"[": 1, "]": -1}.get(words[end], 0)
+            if depth == 0:
+                try:
+                    found = json.loads(words[start:end + 1])
+                except ValueError:
+                    break
+                return found if isinstance(found, list) else []
+    return []
+
+
+def read_events(data, kind, filename, for_whom, today, ask):
+    """Events found in the file, checked and tidied, with `who` set to for_whom. Not saved."""
+    piece = piece_for(data, kind, filename)
+    messages = [{"role": "user", "content": [{"type": "text", "text": ASK.format(today=today)}, piece]}]
+    found = []
+    for item in first_json_list(reply_text(ask(messages, tools=None))):
+        if not isinstance(item, dict):
+            continue
+        try:
+            event = family_calendar.clean({**item, "who": list(for_whom or [])})
+        except ValueError:
+            continue  # a broken item is dropped; the rest still come through
+        found.append(event)
+    return found

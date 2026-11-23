@@ -5,6 +5,7 @@ import pytest
 import family_calendar as cal
 import people
 import tools
+from tests.test_web_door import door  # noqa: F401  (a fixture)
 
 
 # ---- People ----
@@ -107,3 +108,50 @@ def test_buddy_adds_and_finds_events(tmp_list):
 def test_buddy_gets_a_plain_message_for_a_bad_date(tmp_list):
     said = tools.run_tool("add_event", {"title": "x", "date": "next friday"}, {})
     assert "YYYY-MM-DD" in said
+
+
+# ---- The door pages the app uses ----
+
+def test_door_people_and_calendar(door):
+    status, kid = door("POST", "/people", {"name": "Aarav", "kind": "kid", "class_name": "3B"})
+    assert status == 200 and kid["person"]["name"] == "Aarav"
+    assert door("POST", "/people", {"name": "aarav"})[0] == 409
+    assert door("GET", "/people")[1]["people"][0]["class_name"] == "3B"
+    pid = kid["person"]["id"]
+    assert door("POST", f"/people/{pid}/edit", {"class_name": "4A"})[0] == 200
+    status, added = door("POST", "/calendar/add", {"event": {"title": "Sports day", "date": "2026-11-28", "who": ["Aarav"]}, "by": "Asha"})
+    assert status == 200 and added["event"]["added_by"] == "Asha"
+    assert door("POST", "/calendar/add", {"event": {"title": "x", "date": "soon"}})[0] == 400
+    status, got = door("GET", "/calendar?from=2026-11-01&to=2026-11-30")
+    assert [e["title"] for e in got["events"]] == ["Sports day"]
+    eid = added["event"]["id"]
+    assert door("POST", f"/calendar/{eid}/edit", {"changes": {"time": "08:00"}})[0] == 200
+    assert door("POST", f"/calendar/{eid}/remove", {})[0] == 200
+    assert door("GET", "/calendar?from=2026-11-01&to=2026-11-30")[1]["events"] == []
+    assert door("POST", f"/people/{pid}/remove", {})[0] == 200
+    assert door("GET", "/calendar?from=bad&to=2026-11-30")[0] == 400
+
+
+def test_door_reads_an_uploaded_photo_into_events_without_saving(door, monkeypatch):
+    import base64
+    import web_door
+    monkeypatch.setattr(web_door, "read_with_model", lambda *a, **k: [{"title": "Sports day", "date": "2026-11-28"}])
+    body = {"data": base64.b64encode(b"picture").decode(), "kind": "image/png", "filename": "x.png", "who": ["Aarav"], "today": "2026-11-23"}
+    status, got = door("POST", "/calendar/read", body)
+    assert status == 200 and got["events"][0]["title"] == "Sports day"
+    assert door("GET", "/calendar?from=2026-11-01&to=2026-11-30")[1]["events"] == []
+
+
+def test_door_refuses_an_unreadable_upload(door):
+    import base64
+    body = {"data": base64.b64encode(b"doc").decode(), "kind": "application/msword", "filename": "x.doc", "who": [], "today": "2026-11-23"}
+    status, got = door("POST", "/calendar/read", body)
+    assert status == 422 and "PDF or a photo" in got["error"]
+
+
+def test_a_huge_date_range_is_refused(tmp_list):
+    cal.add_event({"title": "Drawing", "date": "2026-11-04", "repeat": "weekly"})
+    with pytest.raises(ValueError, match="at most"):
+        cal.events_between("2026-01-01", "9999-12-31")
+    with pytest.raises(ValueError):
+        cal.events_between("2026-12-01", "2026-11-01")

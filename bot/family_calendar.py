@@ -20,6 +20,8 @@ CALENDAR_FILE = "calendar.json"
 FIELDS = ("title", "date", "end_date", "time", "end_time", "who", "repeat", "place", "link", "note")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+# The longest stretch one look at the calendar may cover, so a weekly class is never listed thousands of times.
+MAX_RANGE_DAYS = 400
 
 
 def load():
@@ -111,6 +113,10 @@ def events_between(start, end):
     shows once, on its first day inside the range.
     """
     first, last = as_day(start, "from"), as_day(end, "to")
+    if last < first:
+        raise ValueError("'to' is before 'from'")
+    if (last - first).days > MAX_RANGE_DAYS:
+        raise ValueError("ask for at most " + str(MAX_RANGE_DAYS) + " days at a time")
     found = []
     for event in load():
         begins = date.fromisoformat(event["date"])

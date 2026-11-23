@@ -11,18 +11,24 @@ Only the app's server talks to it. It listens on this computer alone
 Run it alone with:  .venv/bin/python web_door.py     (gateway.py also opens it when WORKER_SECRET is set)
 """
 
+import base64
 import hmac
 import json
 import os
 import re
 import threading
 import time
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 from dotenv import load_dotenv
 
 import ai_settings
+import attachments
+import calendar_reader
+import family_calendar
+import people
 import deliver
 import gateway
 import lists
@@ -32,6 +38,13 @@ from model import ask_model
 PORT = 8787
 MAX_TEXT = 4000
 MAX_BODY = 64_000
+# An uploaded file arrives as base64 inside JSON: 10 MB of file is about 13.4 MB of text.
+MAX_UPLOAD_BODY = 14_000_000
+
+
+def read_with_model(data, kind, filename, who, today, ask):
+    """Kept separate so the checks can stand in for the model."""
+    return calendar_reader.read_events(data, kind, filename, who, today, ask)
 
 
 def make_server(port, secret, ask=None):
@@ -58,11 +71,11 @@ def make_server(port, secret, ask=None):
             self.send_json(401, {"error": "wrong secret"})
             return False
 
-        def read_body(self):
+        def read_body(self, most=MAX_BODY):
             """The request's JSON body, or None if it is missing, too big or not JSON."""
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if length < 0 or length > MAX_BODY:
+                if length < 0 or length > most:
                     return None
                 body = json.loads(self.rfile.read(length) or b"{}")
             except ValueError:
@@ -88,6 +101,15 @@ def make_server(port, secret, ask=None):
                 return self.send_json(200, {"name": name, "items": lists.full_items(name)})
             if address.path == "/notes":
                 return self.send_json(200, {"notes": memory.notes()})
+            if address.path == "/people":
+                return self.send_json(200, {"people": people.all_people()})
+            if address.path == "/calendar":
+                query = parse_qs(address.query)
+                try:
+                    found = family_calendar.events_between(query.get("from", [""])[0], query.get("to", [""])[0])
+                except ValueError as problem:
+                    return self.send_json(400, {"error": str(problem)})
+                return self.send_json(200, {"events": found})
             self.send_json(404, {"error": "no such page"})
 
         def do_PUT(self):
@@ -106,6 +128,10 @@ def make_server(port, secret, ask=None):
             if not self.allowed():
                 return
             address = urlparse(self.path).path
+            if address == "/calendar/read":
+                return self.read_upload()
+            if address == "/people" or address.startswith("/people/") or address.startswith("/calendar/"):
+                return self.family_and_calendar(address)
             match = re.fullmatch(r"/lists/([^/]+)/(add|remove|tick|untick|archive-done|clear|archive|unarchive|edit)", address)
             if match:
                 return self.change_list(lists.tidy(unquote(match.group(1))), match.group(2))
@@ -130,6 +156,54 @@ def make_server(port, secret, ask=None):
             # long, it still collects the reply from there; the number stops it being added twice.
             number = deliver.send_message(chat_id, answer) if answer else None
             self.send_json(200, {"reply": answer or "", "outbox_id": number})
+
+        def family_and_calendar(self, address):
+            """Add, change or remove family people and calendar events."""
+            body = self.read_body() or {}
+            try:
+                with gateway.TURN_LOCK:
+                    if address == "/people":
+                        person = people.add_person(body.get("name"), body.get("kind", "kid"), body.get("class_name", ""))
+                        return self.send_json(200, {"person": person})
+                    if address == "/calendar/add":
+                        event = family_calendar.add_event(body.get("event") or {}, by=body.get("by"), source=body.get("source") or "app")
+                        return self.send_json(200, {"event": event})
+                    found = re.fullmatch(r"/(people|calendar)/([0-9a-f]{1,32})/(edit|remove)", address)
+                    if not found:
+                        return self.send_json(404, {"error": "no such page"})
+                    kind, the_id, how = found.groups()
+                    if kind == "people" and how == "edit":
+                        return self.send_json(200, {"person": people.change_person(the_id, body)})
+                    if kind == "people":
+                        people.remove_person(the_id)
+                        return self.send_json(200, {"ok": True})
+                    if how == "edit":
+                        return self.send_json(200, {"event": family_calendar.change_event(the_id, body.get("changes") or {})})
+                    family_calendar.remove_event(the_id)
+                    return self.send_json(200, {"ok": True})
+            except ValueError as problem:
+                status = 409 if "already" in str(problem) else 400
+                return self.send_json(status, {"error": str(problem)})
+
+        def read_upload(self):
+            """Read a school calendar PDF or photo into events to review. Nothing is saved."""
+            body = self.read_body(most=MAX_UPLOAD_BODY)
+            try:
+                data = base64.b64decode(str((body or {})["data"]), validate=True)
+                kind, filename = str(body.get("kind", "")), str(body.get("filename", ""))
+                who = [str(w) for w in body.get("who") or []][:12]
+                today = str(body.get("today") or date.today().isoformat())
+            except (KeyError, TypeError, ValueError):
+                return self.send_json(400, {"error": "bad upload"})
+            try:
+                with gateway.TURN_LOCK:
+                    found = read_with_model(data, kind, filename, who, today, ask or ask_model)
+            except attachments.Unreadable as problem:
+                return self.send_json(422, {"error": str(problem)})
+            except Exception as problem:
+                print("Could not read the upload:", type(problem).__name__)
+                return self.send_json(500, {"error": "Buddy couldn't read that file. Please try again."})
+            return self.send_json(200, {"events": found})
 
         def change_list(self, list_name, how):
             """Change a list from the app's list screens."""
