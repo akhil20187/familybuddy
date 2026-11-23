@@ -1,0 +1,164 @@
+// The app server: sign-in, invites, and each person's private chat with Buddy.
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono, type Context } from "hono";
+import { cors } from "hono/cors";
+import pg from "pg";
+import { ensureAdmin, hiddenEmail, makeAuth, migrateAuth, type Auth } from "./auth.js";
+import { askBot, BotUnreachable, pollOutbox } from "./bot.js";
+import type { Config } from "./config.js";
+import { createTables, wipe } from "./db.js";
+import { claim, INVITE_GONE, isOpen, listInvites, makeInvite, tidyCode } from "./invites.js";
+
+export const BOT_DOWN = "Buddy isn't answering right now. Your message is saved; try again in a minute.";
+const MAX_TEXT = 4000;
+const USERNAME = /^[a-z0-9_]{3,20}$/;
+
+type Me = { id: string; name: string; username: string; role: string };
+
+export type Server = {
+  app: Hono;
+  pool: pg.Pool;
+  auth: Auth;
+  pollOutbox: () => Promise<void>;
+  close: () => Promise<void>;
+};
+
+export async function createServer(config: Config, opts: { wipe?: boolean } = {}): Promise<Server> {
+  const pool = new pg.Pool({ connectionString: config.databaseUrl });
+  const auth = makeAuth(pool, config);
+  await migrateAuth(auth);
+  await createTables(pool);
+  if (opts.wipe) await wipe(pool);
+  await ensureAdmin(auth, pool, config);
+
+  const app = new Hono();
+  app.use("/api/*", cors({ origin: [config.appOrigin, config.publicUrl], credentials: true }));
+
+  // Nobody signs up by themselves; accounts come only from /api/join.
+  app.all("/api/auth/sign-up/*", (c) => c.json({ error: "Ask the family's admin for an invite." }, 403));
+  app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+
+  async function whoIs(c: Context): Promise<Me | null> {
+    const session = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) return null;
+    const u = session.user as typeof session.user & { username: string; role: string };
+    return { id: u.id, name: u.name, username: u.username, role: u.role };
+  }
+
+  app.get("/api/me", async (c) => {
+    const me = await whoIs(c);
+    return me ? c.json(me) : c.json({ error: "Please sign in." }, 401);
+  });
+
+  // ---- Invites ----
+  app.post("/api/invites", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    if (me.role !== "admin") return c.json({ error: "Only the admin can make invites." }, 403);
+    const { code, expiresAt } = await makeInvite(pool, me.id);
+    return c.json({ code, link: `${config.appOrigin}/join/${code}`, expiresAt }, 201);
+  });
+
+  app.get("/api/invites", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    if (me.role !== "admin") return c.json({ error: "Only the admin can see invites." }, 403);
+    return c.json(await listInvites(pool));
+  });
+
+  app.get("/api/join/:code", async (c) => c.json({ valid: await isOpen(pool, c.req.param("code")) }));
+
+  app.post("/api/join", async (c) => {
+    const body = await c.req.json().catch(() => ({}));
+    const code = tidyCode(String(body.code ?? ""));
+    const name = String(body.name ?? "").trim();
+    const username = String(body.username ?? "").trim().toLowerCase();
+    const password = String(body.password ?? "");
+    if (!name || name.length > 40) return c.json({ error: "Please type your name." }, 400);
+    if (!USERNAME.test(username))
+      return c.json({ error: "A username is 3 to 20 letters, numbers or _ (no spaces)." }, 400);
+    if (password.length < 8) return c.json({ error: "The password needs at least 8 characters." }, 400);
+    if (!(await isOpen(pool, code))) return c.json({ error: INVITE_GONE }, 410);
+    const taken = await pool.query(`SELECT 1 FROM "user" WHERE username = $1`, [username]);
+    if (taken.rowCount) return c.json({ error: "That username is taken" }, 409);
+
+    const made = await auth.api.signUpEmail({
+      body: { email: hiddenEmail(username), password, name, username },
+      returnHeaders: true,
+    });
+    const userId = made.response.user.id;
+    const db = await pool.connect();
+    try {
+      if (!(await claim(db, code, userId))) {
+        // Someone used the code a moment earlier. Undo the account just made.
+        await db.query(`DELETE FROM "user" WHERE id = $1`, [userId]);
+        return c.json({ error: INVITE_GONE }, 410);
+      }
+    } finally {
+      db.release();
+    }
+    for (const cookie of made.headers.getSetCookie()) c.header("set-cookie", cookie, { append: true });
+    return c.json({ me: { id: userId, name, username, role: "member" } }, 201);
+  });
+
+  // ---- Messages ----
+  const asMessage = (r: any) => ({ id: r.id, sender: r.sender, text: r.text, createdAt: r.created_at });
+
+  app.get("/api/messages", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const before = Number(c.req.query("before") ?? 0);
+    const { rows } = await pool.query(
+      `SELECT * FROM (SELECT * FROM messages WHERE user_id = $1 AND ($2 = 0 OR id < $2) ORDER BY id DESC LIMIT 100) t
+       ORDER BY id`,
+      [me.id, before],
+    );
+    return c.json(rows.map(asMessage));
+  });
+
+  app.post("/api/messages", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const body = await c.req.json().catch(() => ({}));
+    const text = String(body.text ?? "").trim();
+    if (!text || text.length > MAX_TEXT) return c.json({ error: `A message is 1 to ${MAX_TEXT} characters.` }, 400);
+    const saved = await pool.query(`INSERT INTO messages (user_id, sender, text) VALUES ($1, 'me', $2) RETURNING *`, [
+      me.id,
+      text,
+    ]);
+    const mine = asMessage(saved.rows[0]);
+    let reply: string;
+    try {
+      reply = await askBot(config, { chatId: `app:${me.id}`, name: me.name, userId: me.id, text });
+    } catch (problem) {
+      if (problem instanceof BotUnreachable) return c.json({ mine, error: BOT_DOWN }, 502);
+      throw problem;
+    }
+    if (!reply) return c.json({ mine, reply: null }, 201);
+    const answer = await pool.query(
+      `INSERT INTO messages (user_id, sender, text) VALUES ($1, 'buddy', $2) RETURNING *`,
+      [me.id, reply],
+    );
+    return c.json({ mine, reply: asMessage(answer.rows[0]) }, 201);
+  });
+
+  // ---- The web app's screens ----
+  const dist = config.appDist ? path.resolve(config.appDist) : undefined;
+  if (dist && existsSync(path.join(dist, "index.html"))) {
+    const root = path.relative(process.cwd(), dist);
+    app.use("/*", serveStatic({ root }));
+    // Any other address is a screen inside the app (like /join/ABCD-EFGH).
+    const index = readFileSync(path.join(dist, "index.html"), "utf8");
+    app.get("*", (c) => (c.req.path.startsWith("/api/") ? c.notFound() : c.html(index)));
+  }
+
+  return {
+    app,
+    pool,
+    auth,
+    pollOutbox: () => pollOutbox(pool, config),
+    close: () => pool.end(),
+  };
+}
