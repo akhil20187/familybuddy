@@ -131,3 +131,56 @@ def test_older_grocery_items_get_a_section_when_shown(tmp_list):
     with open(lists.LISTS_FILE, "w") as f:
         json.dump({"groceries": [{"name": "paneer", "due": None, "fields": {}}]}, f)
     assert lists.full_items("groceries")[0]["section"] == "Dairy and eggs"
+
+
+def test_editing_an_item_changes_its_name_and_amount_and_keeps_who_added_it(tmp_list):
+    lists.add_items("groceries", ["apple 3"], by="Asha")
+    said = lists.edit_item("groceries", "apple 3", "Apple, 3")
+    item = lists.full_items("groceries")[0]
+    assert (item["name"], item["fields"], item["by"], item["section"]) == ("apple", {"quantity": "3"}, "Asha", "Fruit and veg")
+    assert "apple" in said
+
+
+def test_editing_into_a_name_already_on_the_list_is_refused(tmp_list):
+    lists.add_items("groceries", ["apple", "apple 3"])
+    try:
+        lists.edit_item("groceries", "apple 3", "apple")
+        assert False, "should refuse"
+    except ValueError as problem:
+        assert "already on the list" in str(problem)
+    assert sorted(lists.names("groceries")) == ["apple", "apple 3"]
+
+
+def test_editing_on_other_lists_keeps_the_text_after_a_comma_as_a_note(tmp_list):
+    lists.add_items("repairs", ["cupboard"])
+    lists.edit_item("repairs", "cupboard", "Cupboard door, hinge loose")
+    item = lists.full_items("repairs")[0]
+    assert (item["name"], item["fields"]) == ("cupboard door", {"note": "hinge loose"})
+
+
+def test_door_edit_and_delete(tmp_list):
+    import threading
+    import web_door
+    from tests.test_web_door import SECRET, always
+    import json, urllib.request
+    server = web_door.make_server(0, SECRET, ask=always("x"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:" + str(server.server_address[1])
+
+    def post(path, body):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST",
+                                     headers={"X-Worker-Secret": SECRET, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    lists.add_items("groceries", ["apple 3", "pear"])
+    assert post("/lists/groceries/edit", {"item": "apple 3", "text": "Apple, 3"}) == 200
+    assert post("/lists/groceries/edit", {"item": "pear", "text": "apple"}) == 409
+    assert post("/lists/groceries/edit", {"item": "pear", "text": "  "}) == 400
+    assert post("/lists/groceries/remove", {"items": ["pear"]}) == 200
+    assert lists.names("groceries") == ["apple"]
+    server.shutdown()
+    server.server_close()

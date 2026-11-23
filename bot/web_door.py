@@ -106,7 +106,7 @@ def make_server(port, secret, ask=None):
             if not self.allowed():
                 return
             address = urlparse(self.path).path
-            match = re.fullmatch(r"/lists/([^/]+)/(add|remove|tick|untick|archive-done|clear|archive|unarchive)", address)
+            match = re.fullmatch(r"/lists/([^/]+)/(add|remove|tick|untick|archive-done|clear|archive|unarchive|edit)", address)
             if match:
                 return self.change_list(lists.tidy(unquote(match.group(1))), match.group(2))
             if address != "/message":
@@ -140,6 +140,16 @@ def make_server(port, secret, ask=None):
                 "archive": lambda: lists.set_list_archived(list_name, True),
                 "unarchive": lambda: lists.set_list_archived(list_name, False),
             }
+            if how == "edit":
+                item, text = str((body or {}).get("item") or ""), str((body or {}).get("text") or "")
+                if not item.strip() or not text.strip() or len(text) > 200:
+                    return self.send_json(400, {"error": "item and text are needed"})
+                with gateway.TURN_LOCK:
+                    try:
+                        said = lists.edit_item(list_name, item, text)
+                    except ValueError as problem:
+                        return self.send_json(409, {"error": str(problem)})
+                return self.send_json(200, {"ok": True, "said": said})
             if how in whole_list:
                 if not list_name:
                     return self.send_json(400, {"error": "which list?"})

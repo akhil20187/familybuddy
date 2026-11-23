@@ -312,6 +312,35 @@ def full_items(list_name):
     ]
 
 
+def edit_item(list_name, old_name, new_text):
+    """Change one item from the app: "Apple, 3" becomes name "apple" with quantity 3.
+
+    Text after the first comma is the amount on groceries, and a note on other lists.
+    Who added it and when stay the same. Raises ValueError if the new name is already
+    on the list or the item is not found.
+    """
+    list_name = tidy(list_name)
+    name_part, _, rest = str(new_text).partition(",")
+    new_name, rest = tidy(name_part), rest.strip()
+    if not new_name:
+        raise ValueError("type what the item is")
+    all_lists = load_all()
+    current = all_lists.get(list_name, [])
+    item = next((i for i in current if i["name"] == tidy(old_name) and not i.get("archived")), None)
+    if item is None:
+        raise ValueError("that item is not on the list")
+    if new_name != item["name"] and any(i["name"] == new_name and i is not item for i in current):
+        raise ValueError(new_name + " is already on the list")
+    item["name"] = new_name
+    field = "quantity" if list_name == "groceries" else "note"
+    other = {k: v for k, v in item["fields"].items() if k not in ("quantity", "note")}
+    item["fields"] = {**other, **({field: rest} if rest else {})}
+    if list_name == "groceries":
+        item["section"] = guess_section(new_name)
+    save_all(all_lists)
+    return "Changed to " + label(item) + " on " + list_name + "."
+
+
 def tick_items(list_name, item_names, by=None):
     """Mark things as bought or done. They stay on the list, ticked, until archived."""
     list_name = tidy(list_name)
