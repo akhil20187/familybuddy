@@ -47,8 +47,8 @@ export default function Today() {
     setSending(true);
     setError("");
     try {
-      // Goes to the chat used most recently, or a new one if there are none yet.
-      const chat = chats[0] ?? (await api.newChat());
+      // Each thing asked from Today starts its own new chat, with a fresh start for Buddy.
+      const chat = await api.newChat();
       setAsk("");
       sayInChat(chat.id, text);
       router.push({ pathname: "/chat/[id]", params: { id: String(chat.id) } });
