@@ -1,7 +1,16 @@
 """Buddy knows which Family papers are saved (titles only), so it can send the right one."""
 
+import pytest
+
 import papers_list
 from tests.test_web_door import door  # noqa: F401
+
+@pytest.fixture(autouse=True)
+def forget_afterwards(monkeypatch):
+    """Each check starts and ends with no list, so nothing leaks into other checks."""
+    monkeypatch.setattr(papers_list, "PAPERS", [])
+    monkeypatch.setattr(papers_list, "version", None)
+
 
 GIVEN = {"version": "v1", "papers": [
     {"id": 12, "title": "Asha's passport", "person": "Asha", "expires": "2030-01-01"},
