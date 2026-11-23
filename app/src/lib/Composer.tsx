@@ -1,5 +1,5 @@
 // The "Add or ask…" bar from the designs (F-Parent, F-Chat): + to attach a photo or PDF,
-// the text box, send, and a red Speak button (hold to talk; your words fill the box).
+// the text box, send, and a red Speak button (tap to talk, tap again to stop; your words fill the box).
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, type Href } from "expo-router";
 import { useRef, useState } from "react";
@@ -43,7 +43,7 @@ export function Composer({ value, onChange, onSend, placeholder = "Add or ask…
   const [listening, setListening] = useState(false);
   const [writing, setWriting] = useState(false);
   const recorder = useRef<any>(null);
-  // Let go before the microphone was ready: stop as soon as it starts.
+  // Tapped to stop before the microphone was ready: stop as soon as it starts.
   const released = useRef(false);
   const [note, setNote] = useState("");
   const recogniser = useRef<any>(null);
@@ -58,7 +58,7 @@ export function Composer({ value, onChange, onSend, placeholder = "Add or ask…
     browserSpeech();
   }
 
-  /** Record while Speak is held; on letting go, Sarvam turns it into text in the box. */
+  /** Record until Speak is tapped again (or 30 seconds); then Sarvam turns it into text in the box. */
   async function startRecording() {
     let stream: MediaStream;
     try {
@@ -79,7 +79,7 @@ export function Composer({ value, onChange, onSend, placeholder = "Add or ask…
       setListening(false);
       const kind = rec.mimeType || type || "audio/webm";
       const audio = new Blob(chunks, { type: kind });
-      if (audio.size < 2_000) return setNote("Hold Speak while you talk, then let go.");
+      if (audio.size < 2_000) return setNote("Didn't hear anything. Tap Speak, talk, then tap again to stop.");
       setWriting(true);
       try {
         const { text } = await api.transcribe(audio, kind.includes("mp4") ? "speech.m4a" : "speech.webm");
@@ -115,12 +115,24 @@ export function Composer({ value, onChange, onSend, placeholder = "Add or ask…
       onChange(before.current + said.trim());
     };
     r.onerror = (e: any) => {
-      if (e.error === "not-allowed") setNote("Allow the microphone for this site to speak to Buddy.");
+      // Say why instead of quietly stopping.
+      const why: Record<string, string> = {
+        "not-allowed": "Allow the microphone for this site to speak to Buddy (the lock or mic icon by the address).",
+        "service-not-allowed": "This browser won't let the page use speech. Try Chrome or Safari, or type instead.",
+        "audio-capture": "No microphone was found.",
+        "network": "Speech needs the internet. Check the connection and try again.",
+        "no-speech": "Didn't hear anything. Tap Speak and talk.",
+      };
+      if (e.error !== "aborted") setNote(why[e.error] ?? "Speaking didn't work this time. Try again, or type instead.");
       setListening(false);
     };
     r.onend = () => setListening(false);
     recogniser.current = r;
-    r.start();
+    try {
+      r.start();
+    } catch {
+      return setNote("Speaking didn't start. Try again, or type instead.");
+    }
     setListening(true);
   }
 
@@ -162,13 +174,14 @@ export function Composer({ value, onChange, onSend, placeholder = "Add or ask…
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          aria-label="Hold to speak"
-          onPressIn={startSpeaking}
-          onPressOut={stopSpeaking}
+          aria-label={listening ? "Stop speaking" : "Speak"}
+          aria-pressed={listening}
+          // Tap to start, tap again to stop (also stops by itself after a while).
+          onPress={() => (listening ? stopSpeaking() : writing ? undefined : startSpeaking())}
           style={[s.speak, listening && s.speaking]}
         >
-          <Ionicons name="mic-outline" size={18} color={colors.paper} />
-          <Text style={s.speakText}>{listening ? "Listening" : writing ? "Writing…" : "Speak"}</Text>
+          <Ionicons name={listening ? "stop" : "mic-outline"} size={18} color={colors.paper} />
+          <Text style={s.speakText}>{listening ? "Tap to stop" : writing ? "Writing…" : "Speak"}</Text>
         </Pressable>
       </View>
 

@@ -159,7 +159,7 @@ export default function Ai() {
         <View style={{ gap: 8 }}>
           <Text style={styles.label}>The Speak button</Text>
           <Text style={styles.rowMeta}>
-            Hold Speak, talk, and your words appear in the box. Sarvam understands Indian English and Hindi much better than the browser does.
+            Tap Speak, talk, tap again to stop, and your words appear in the box. Sarvam understands Indian English and Hindi much better than the browser does.
           </Text>
           <View style={s.card} accessibilityRole="radiogroup">
             {([
