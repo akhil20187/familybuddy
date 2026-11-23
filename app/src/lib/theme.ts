@@ -17,6 +17,8 @@ export const colors = {
   /** For red text and links. */
   redText: "#B8321F",
   redDark: "#8E2618",
+  /** Swipe-to-complete background. */
+  done: "#1E6B3C",
   /** My chat bubbles. */
   mine: "#1A1A1A",
   buddy: "#FFFFFF",

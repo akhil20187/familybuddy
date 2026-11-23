@@ -1,7 +1,7 @@
-// A row you can swipe left to reveal Delete, like Apple Reminders and Notes.
-// - A short swipe left opens it: tap Delete.
-// - A long swipe left (past half the row) deletes straight away.
-// - Swipe right, or tap the row, to close it.
+// A row you can swipe either way, like Apple Reminders and Notes.
+// - Swipe left: Delete. Swipe right: complete (Bought / Done), or put back if already ticked.
+// - A short swipe opens the button: tap it. A long swipe (past 60% of the row) does it straight away.
+// - Swipe back, or tap the row, to close it.
 // Built on React Native's own PanResponder, so it works on the web app and on phones.
 import { useRef, useState, type ReactNode } from "react";
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
@@ -13,9 +13,21 @@ const BUTTON = 84;
 let lastSwipe = 0;
 export const justSwiped = () => Date.now() - lastSwipe < 500;
 
-export function SwipeRow({ children, onDelete, disabled }: { children: ReactNode; onDelete: () => void; disabled?: boolean }) {
+export function SwipeRow({
+  children,
+  onDelete,
+  onComplete,
+  completeLabel = "Done",
+  disabled,
+}: {
+  children: ReactNode;
+  onDelete: () => void;
+  onComplete?: () => void;
+  completeLabel?: string;
+  disabled?: boolean;
+}) {
   const x = useRef(new Animated.Value(0)).current;
-  const offset = useRef(0); // where the row rests: 0 (closed) or -BUTTON (open)
+  const offset = useRef(0); // where the row rests: 0 (closed), -BUTTON (Delete open) or +BUTTON (complete open)
   const width = useRef(320);
   const [open, setOpen] = useState(false);
   // Set during a swipe; a click that ends a swipe is swallowed (web sends one after a mouse drag).
@@ -27,14 +39,17 @@ export function SwipeRow({ children, onDelete, disabled }: { children: ReactNode
     Animated.spring(x, { toValue: to, useNativeDriver: false, bounciness: 0, speed: 20 }).start();
   };
 
-  const remove = () => {
-    Animated.timing(x, { toValue: -width.current, duration: 160, useNativeDriver: false }).start(() => {
+  // Slide the row off one side, then run the action.
+  const finish = (side: -1 | 1, action: () => void) => {
+    Animated.timing(x, { toValue: side * width.current, duration: 160, useNativeDriver: false }).start(() => {
       offset.current = 0;
       x.setValue(0);
       setOpen(false);
-      onDelete();
+      action();
     });
   };
+  const remove = () => finish(-1, onDelete);
+  const complete = () => onComplete && finish(1, onComplete);
 
   const pan = useRef(
     PanResponder.create({
@@ -46,14 +61,19 @@ export function SwipeRow({ children, onDelete, disabled }: { children: ReactNode
         lastSwipe = Date.now();
       },
       onPanResponderMove: (_e, g) => {
-        x.setValue(Math.min(0, offset.current + g.dx));
+        const at = offset.current + g.dx;
+        x.setValue(onComplete ? at : Math.min(0, at));
       },
       onPanResponderRelease: (_e, g) => {
         lastSwipe = Date.now();
         setTimeout(() => (swiped.current = false), 50);
         const at = offset.current + g.dx;
-        if (at < -width.current * 0.5) remove();
+        // A long swipe acts at once, so it must be clearly long: past 60% of the row and at least 200px.
+        const long = Math.max(width.current * 0.6, 200);
+        if (at < -long) remove();
         else if (at < -BUTTON / 2) settle(-BUTTON);
+        else if (onComplete && at > long) complete();
+        else if (onComplete && at > BUTTON / 2) settle(BUTTON);
         else settle(0);
       },
       onPanResponderTerminate: () => settle(offset.current),
@@ -63,9 +83,18 @@ export function SwipeRow({ children, onDelete, disabled }: { children: ReactNode
   return (
     <View style={s.wrap} onLayout={(e) => (width.current = e.nativeEvent.layout.width)}>
       <View style={s.behind}>
-        <Pressable accessibilityRole="button" aria-label="Delete" onPress={remove} style={s.deleteButton}>
-          <Text style={s.deleteText}>Delete</Text>
-        </Pressable>
+        <View style={[s.half, { backgroundColor: onComplete ? colors.done : colors.red, alignItems: "flex-start" }]}>
+          {onComplete ? (
+            <Pressable accessibilityRole="button" aria-label={completeLabel} onPress={complete} style={s.button}>
+              <Text style={s.buttonText}>{completeLabel}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <View style={[s.half, { backgroundColor: colors.red, alignItems: "flex-end" }]}>
+          <Pressable accessibilityRole="button" aria-label="Delete" onPress={remove} style={s.button}>
+            <Text style={s.buttonText}>Delete</Text>
+          </Pressable>
+        </View>
       </View>
       <Animated.View
         style={[s.front, { transform: [{ translateX: x }] }]}
@@ -82,8 +111,9 @@ export function SwipeRow({ children, onDelete, disabled }: { children: ReactNode
 
 const s = StyleSheet.create({
   wrap: { position: "relative", overflow: "hidden" },
-  behind: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "flex-end", justifyContent: "center", backgroundColor: colors.red },
-  deleteButton: { width: BUTTON, height: "100%", alignItems: "center", justifyContent: "center" },
-  deleteText: { fontFamily: font.semibold, fontSize: 15, color: colors.paper },
+  behind: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, flexDirection: "row" },
+  half: { flex: 1, justifyContent: "center" },
+  button: { width: BUTTON, height: "100%", alignItems: "center", justifyContent: "center" },
+  buttonText: { fontFamily: font.semibold, fontSize: 15, color: colors.paper },
   front: { backgroundColor: colors.cream },
 });

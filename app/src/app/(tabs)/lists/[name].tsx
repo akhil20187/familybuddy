@@ -228,7 +228,13 @@ export default function OneList() {
             <View key={sec || "items"}>
               {sec ? <SectionHeading>{sec}</SectionHeading> : null}
               {rows.map((item) => (
-                <SwipeRow key={item.name} disabled={editing?.item === item.name} onDelete={() => act(item.name, () => api.deleteItem(name, item.name))}>
+                <SwipeRow
+                  key={item.name}
+                  disabled={editing?.item === item.name}
+                  onDelete={() => act(item.name, () => api.deleteItem(name, item.name))}
+                  onComplete={() => act(item.name, () => api.tickOff(name, item.name))}
+                  completeLabel={word}
+                >
                   {renderRow(item)}
                 </SwipeRow>
               ))}
@@ -244,7 +250,12 @@ export default function OneList() {
             {showDone ? (
               <>
                 {done.map((item) => (
-                  <SwipeRow key={item.name} onDelete={() => act(item.name, () => api.deleteItem(name, item.name))}>
+                  <SwipeRow
+                    key={item.name}
+                    onDelete={() => act(item.name, () => api.deleteItem(name, item.name))}
+                    onComplete={() => act(item.name, () => api.untick(name, item.name))}
+                    completeLabel="Put back"
+                  >
                     {renderRow(item)}
                   </SwipeRow>
                 ))}
