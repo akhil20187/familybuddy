@@ -140,6 +140,8 @@ export const api = {
   archiveList: (name: string, archived: boolean) =>
     call("POST", `/api/lists/${encodeURIComponent(name)}/archive`, { archived }),
   family: () => call<Person[]>("GET", "/api/family"),
+  /** The admin changes a grown-up's display name. */
+  renameGrownUp: (id: string, name: string) => call<{ name: string }>("POST", `/api/family/${encodeURIComponent(id)}/name`, { name }),
   notes: () => call<{ notes: string[] }>("GET", "/api/notes"),
   ai: () => call<AiChoice>("GET", "/api/ai"),
   saveAi: (provider: string, model: string, key: string, fileProvider: "same" | "claude", fileKey: string, voice: "browser" | "sarvam", voiceKey: string) =>

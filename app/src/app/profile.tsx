@@ -1,4 +1,4 @@
-// Someone's profile: their photo, and a kid's class. The admin can change anyone's;
+// Someone's profile: their name, photo, and a kid's class. The admin can change anyone's;
 // grown-ups can change their own photo. Opened from Me with ?key=user:<id> or ?key=person:<id>.
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -16,11 +16,12 @@ type Who = { name: string; colour: string; about: string; kid?: FamilyPerson };
 
 export default function Profile() {
   const { key = "" } = useLocalSearchParams<{ key: string }>();
-  const { me } = useSession();
+  const { me, refresh } = useSession();
   const photos = usePhotos();
   const [who, setWho] = useState<Who | null>(null);
   const [className, setClassName] = useState("");
-  const [busy, setBusy] = useState<"" | "photo" | "remove" | "class">("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState<"" | "photo" | "remove" | "class" | "name">("");
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
 
@@ -39,6 +40,7 @@ export default function Profile() {
         const person = (await api.family()).find((p: Person) => p.id === id);
         if (!person) return setError("That person couldn't be found.");
         const isMe = person.id === me?.id;
+        setName(person.name);
         setWho({ name: person.name, colour: isMe ? colors.red : personColour(person.name), about: person.role === "admin" ? "Grown-up · family admin" : "Grown-up" });
       }
     } catch (problem) {
@@ -74,6 +76,24 @@ export default function Profile() {
       await api.removePhoto(key);
       await reloadPhotos();
       setDone("Photo removed.");
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveName() {
+    if (!who) return;
+    setError("");
+    setDone("");
+    setBusy("name");
+    try {
+      await api.renameGrownUp(id, name);
+      // Your own name is in the greeting on Home, so fetch it again.
+      if (key === `user:${me?.id}`) await refresh();
+      await load();
+      setDone("Name saved. Everyone sees the new name now.");
     } catch (problem) {
       setError((problem as Error).message);
     } finally {
@@ -119,6 +139,13 @@ export default function Profile() {
             ) : (
               <Text style={[styles.body, { textAlign: "center" }]}>Only the family admin can change {who.name}'s photo.</Text>
             )}
+
+            {admin && !who.kid ? (
+              <View style={{ gap: 10 }}>
+                <Field label="Display name" value={name} onChangeText={setName} autoCapitalize="words" maxLength={40} onSubmitEditing={saveName} />
+                <Button title="Save name" kind="outline" onPress={saveName} busy={busy === "name"} />
+              </View>
+            ) : null}
 
             {who.kid && admin ? (
               <View style={{ gap: 10 }}>

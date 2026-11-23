@@ -892,6 +892,19 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     return c.json({ name: rows[0]?.name ?? "" });
   });
 
+  /** The admin changes a grown-up's display name (their own too). It shows everywhere at once. */
+  app.post("/api/family/:id/name", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return needSignIn(c);
+    if (me.role !== "admin") return c.json({ error: "Only the family admin can change names." }, 403);
+    const b = await c.req.json().catch(() => ({}));
+    const name = String(b.name ?? "").split(/\s+/).filter(Boolean).join(" ").slice(0, 40);
+    if (!name) return c.json({ error: "Type a name." }, 400);
+    const { rowCount } = await pool.query(`UPDATE "user" SET name = $1, "updatedAt" = now() WHERE id = $2`, [name, c.req.param("id")]);
+    if (!rowCount) return c.json({ error: "That person couldn't be found." }, 404);
+    return c.json({ name });
+  });
+
   app.put("/api/family-name", async (c) => {
     if (!(await whoIs(c))) return needSignIn(c);
     const b = await c.req.json().catch(() => ({}));
