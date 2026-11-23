@@ -360,6 +360,28 @@
   
   **Step 4:** Commit: `The app shows pictures, videos and file cards in chat`.
   
+### Task 6b: Uploading a file in chat (added 2026-11-24 at the family's request)
+
+**Files:** `server/src/app.ts` (`POST /api/chats/:id/files`), `bot/web_door.py` (`/message` accepts `file`), `app/src/lib/Composer.tsx` (+ → "A file for Buddy"), tests in `server/test/chat-files.test.ts` and `bot/tests/test_chat_files.py`.
+
+**Interfaces:**
+- `POST /api/chats/:id/files` (multipart `file`, optional `text`; grown-ups and kids, chat owner only; ≤ 25 MB; `fileKind` must accept it) saves a `me` message with a `chat_files` row, then sends Buddy the message with `file: {data (base64), mime, name}` like `sendIn` does.
+- Door `/message` with `file`: photos → `attachments.photo_piece`, PDFs → `attachments.file_piece` (words read as today), anything else → Buddy is told "A file called <name> was attached; I can't read that kind yet." Text may be empty when a file is given.
+- [ ] Tests first: `a grown-up uploads a PDF and Buddy is sent it to read`, `a kid can upload too`, `an upload in someone else's chat is refused`, `an unknown kind or over 25 MB is refused`; bot: `the door hands an uploaded photo to Buddy as a picture`.
+- [ ] Implement; both suites pass; commit `People can upload a file into a chat`.
+
+### Task 6c: Files page in Me (added 2026-11-24 at the family's request)
+
+**Decided by the family:** every grown-up sees every family file (all chats, kids' too) and can delete any; a kid sees only files in their own chats and can't delete anything. Papers stay in Family papers (not listed here; a linked paper in a chat is shown as a link only).
+
+**Interfaces:**
+- `GET /api/files` → `[{ id (message id), chat (thread id), owner (name), from: "me" | "buddy", name, mime, size, createdAt, url }]` newest first. Grown-up (`whoIs`): everyone's; kid (`whoAny` with `kid:` id): own chats only.
+- `POST /api/files/:id/remove` → grown-ups only (kid → 403); deletes the `chat_files` row; the message stays and shows "This file was deleted".
+- Download for a grown-up viewing another person's file: `GET /api/files/:id` (grown-up: any file; kid: own only). The chat route stays owner-only.
+- App: Me → Files (list with icon, name, who, when, size; tap opens; grown-ups get Delete with a confirm step). Kids' Me shows Files without Delete.
+- [ ] Tests first: `a grown-up sees every family file`, `a kid sees only their own`, `a kid cannot delete`, `a grown-up deletes a kid's file and the chat shows it was deleted`, `another grown-up can open a file from the list`.
+- [ ] Implement; suites pass; check in the browser; commit `Me → Files: see and delete the family's files`.
+
 ### Task 7: Ship it
 - [ ] 
   
