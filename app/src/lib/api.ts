@@ -159,6 +159,22 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, body?.error ?? "Buddy couldn't read that file.", body);
     return body as { week: Week };
   },
+  /** Who has a profile photo: { "user:<id>" | "person:<id>": when it last changed }. */
+  photos: () => call<Record<string, number>>("GET", "/api/photos"),
+  photoUrl: (key: string, version: number) => `${BASE}/api/photos/${encodeURIComponent(key)}?v=${version}`,
+  uploadPhoto: async (key: string, form: FormData) => {
+    let res: Response;
+    try {
+      res = await fetch(BASE + `/api/photos/${encodeURIComponent(key)}`, { method: "POST", credentials: "include", body: form });
+    } catch {
+      throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? "That photo couldn't be saved.", body);
+  },
+  removePhoto: (key: string) => call("POST", `/api/photos/${encodeURIComponent(key)}/remove`, {}),
+  changePerson: (id: string, changes: { class_name?: string }) =>
+    call<{ person: FamilyPerson }>("POST", `/api/people/${encodeURIComponent(id)}/edit`, changes),
   changePassword: (currentPassword: string, newPassword: string) =>
     call("POST", "/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: true }),
 };

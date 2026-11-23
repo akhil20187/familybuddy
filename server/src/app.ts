@@ -42,8 +42,13 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   const tooBig = (c: Context) => c.json({ error: "That's too big to send." }, 413);
   const UPLOADS = ["/api/calendar/read", "/api/timetable/read"];
   for (const path of UPLOADS) app.use(path, bodyLimit({ maxSize: 10_500_000, onError: tooBig }));
+  // Profile photos are small: the app shrinks them before sending.
+  const isPhotoUpload = (path: string) => /^\/api\/photos\/[^/]+$/.test(path);
+  app.use("/api/photos/:key", async (c, next) =>
+    isPhotoUpload(c.req.path) ? bodyLimit({ maxSize: 2_500_000, onError: tooBig })(c, next) : next(),
+  );
   app.use("/api/*", async (c, next) =>
-    UPLOADS.includes(c.req.path) ? next() : bodyLimit({ maxSize: 100_000, onError: tooBig })(c, next),
+    UPLOADS.includes(c.req.path) || isPhotoUpload(c.req.path) ? next() : bodyLimit({ maxSize: 100_000, onError: tooBig })(c, next),
   );
 
   // Nobody signs up by themselves; accounts come only from /api/join.
@@ -383,7 +388,69 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   });
   app.post("/api/people/:id/remove", async (c) => {
     if (!(await signedIn(c))) return needSignIn(c);
-    return viaBot(c, "POST", `/people/${safeId(c)}/remove`, {});
+    const res = await viaBot(c, "POST", `/people/${safeId(c)}/remove`, {});
+    if (res.status === 200) await pool.query(`DELETE FROM photos WHERE key = $1`, [`person:${safeId(c)}`]);
+    return res;
+  });
+
+  // ---- Profile photos ----
+  // Keys: "user:<account id>" or "person:<kid id>". The admin can change anyone's; others only their own.
+  const PHOTO_KEY = /^(user|person):[A-Za-z0-9_-]{1,64}$/;
+  const mayChangePhoto = (me: Me, key: string) => me.role === "admin" || key === `user:${me.id}`;
+  /** What kind of picture the bytes really are (never trusting the name or claimed type). */
+  function pictureType(bytes: Uint8Array) {
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
+    const ascii = (from: number, to: number) => String.fromCharCode(...bytes.slice(from, to));
+    if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+    return null;
+  }
+
+  app.get("/api/photos", async (c) => {
+    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    const { rows } = await pool.query(`SELECT key, updated_at FROM photos ORDER BY key`);
+    return c.json(Object.fromEntries(rows.map((r) => [r.key, new Date(r.updated_at).getTime()])));
+  });
+
+  app.get("/api/photos/:key", async (c) => {
+    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    const { rows } = await pool.query(`SELECT mime, data FROM photos WHERE key = $1`, [c.req.param("key")]);
+    if (!rows.length) return c.json({ error: "No photo." }, 404);
+    return c.body(new Uint8Array(rows[0].data), 200, {
+      "content-type": rows[0].mime,
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, max-age=31536000",
+    });
+  });
+
+  app.post("/api/photos/:key", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const key = c.req.param("key");
+    if (!PHOTO_KEY.test(key)) return c.json({ error: "That isn't anyone in the family." }, 400);
+    if (!mayChangePhoto(me, key)) return c.json({ error: "Only the admin can change someone else's photo." }, 403);
+    const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+    const file = form.file;
+    if (!(file instanceof File)) return c.json({ error: "Choose a photo first." }, 400);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const mime = pictureType(bytes);
+    if (!mime) return c.json({ error: "That doesn't look like a photo. Try a JPG or PNG." }, 422);
+    await pool.query(
+      `INSERT INTO photos (key, mime, data, updated_at) VALUES ($1, $2, $3, now())
+       ON CONFLICT (key) DO UPDATE SET mime = $2, data = $3, updated_at = now()`,
+      [key, mime, Buffer.from(bytes)],
+    );
+    return c.json({ ok: true });
+  });
+
+  app.post("/api/photos/:key/remove", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const key = c.req.param("key");
+    if (!PHOTO_KEY.test(key)) return c.json({ error: "That isn't anyone in the family." }, 400);
+    if (!mayChangePhoto(me, key)) return c.json({ error: "Only the admin can change someone else's photo." }, 403);
+    await pool.query(`DELETE FROM photos WHERE key = $1`, [key]);
+    return c.json({ ok: true });
   });
 
   app.get("/api/calendar", async (c) => {

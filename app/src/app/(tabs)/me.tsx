@@ -4,17 +4,11 @@ import { router, useFocusEffect, type Href } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api, type FamilyPerson, type Person } from "@/lib/api";
+import { Avatar } from "@/lib/Avatar";
 import { useSession } from "@/lib/session";
 import { colors, font, personColour } from "@/lib/theme";
 import { Button, ErrorText, Field, Page, SectionHeading, styles } from "@/lib/ui";
 
-function Avatar({ name, size, colour }: { name: string; size: number; colour: string }) {
-  return (
-    <View style={[s.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: colour }]}>
-      <Text style={[s.avatarText, { fontSize: size * 0.42 }]}>{name.charAt(0).toUpperCase()}</Text>
-    </View>
-  );
-}
 
 function Row({ title, href }: { title: string; href: Href }) {
   return (
@@ -72,34 +66,49 @@ export default function Me() {
       <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 28, gap: 22 }}>
         <Text style={styles.title}>Me</Text>
 
-        <View style={s.profile}>
-          <Avatar name={me.name} size={60} colour={colors.red} />
+        <Pressable accessibilityRole="link" aria-label="Your profile and photo" onPress={() => router.push({ pathname: "/profile", params: { key: `user:${me.id}` } })} style={s.profile}>
+          <Avatar name={me.name} size={60} colour={colors.red} photoKey={`user:${me.id}`} />
           <View style={{ flex: 1, gap: 3 }}>
             <Text style={s.profileName}>{me.name}</Text>
             <Text style={s.profileRole}>{admin ? "Grown-up · family admin" : "Grown-up"}</Text>
             <Text style={s.profileSub}>Signed in as @{me.username}</Text>
           </View>
-        </View>
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>
 
         <View style={{ gap: 4 }}>
           <SectionHeading>Family · {family.length + kids.length || 1} {family.length + kids.length === 1 ? "person" : "people"}</SectionHeading>
           <View>
-            {others.map((p) => (
-              <View key={p.id} style={[styles.row, { paddingVertical: 10 }]}>
-                <Avatar name={p.name} size={32} colour={personColour(p.name)} />
-                <Text style={s.personName}>{p.name}</Text>
-                <Text style={[styles.rowMeta, { fontSize: 13, marginLeft: "auto" }]}>{roleName(p.role)}</Text>
-              </View>
-            ))}
+            {others.map((p) => {
+              const inner = (
+                <>
+                  <Avatar name={p.name} size={32} colour={personColour(p.name)} photoKey={`user:${p.id}`} />
+                  <Text style={s.personName}>{p.name}</Text>
+                  <Text style={[styles.rowMeta, { fontSize: 13, marginLeft: "auto" }]}>{roleName(p.role)}</Text>
+                  {admin ? <Text style={styles.chevron}>›</Text> : null}
+                </>
+              );
+              return admin ? (
+                <Pressable key={p.id} accessibilityRole="link" aria-label={`${p.name}'s profile`} onPress={() => router.push({ pathname: "/profile", params: { key: `user:${p.id}` } })} style={[styles.row, { paddingVertical: 10 }]}>
+                  {inner}
+                </Pressable>
+              ) : (
+                <View key={p.id} style={[styles.row, { paddingVertical: 10 }]}>{inner}</View>
+              );
+            })}
             {kids.map((k) => (
               <Pressable
                 key={k.id}
                 accessibilityRole="link"
-                aria-label={`${k.name}'s timetable`}
-                onPress={() => router.push({ pathname: "/calendar/timetable", params: { name: k.name, from: "me" } })}
+                aria-label={admin ? `${k.name}'s profile` : `${k.name}'s timetable`}
+                onPress={() =>
+                  admin
+                    ? router.push({ pathname: "/profile", params: { key: `person:${k.id}` } })
+                    : router.push({ pathname: "/calendar/timetable", params: { name: k.name, from: "me" } })
+                }
                 style={[styles.row, { paddingVertical: 10 }]}
               >
-                <Avatar name={k.name} size={32} colour={k.colour} />
+                <Avatar name={k.name} size={32} colour={k.colour} photoKey={`person:${k.id}`} />
                 <Text style={s.personName}>{k.name}</Text>
                 <Text style={[styles.rowMeta, { fontSize: 13, marginLeft: "auto" }]}>{k.class_name ? `Kid · Class ${k.class_name}` : "Kid"}</Text>
                 <Text style={styles.chevron}>›</Text>
@@ -159,8 +168,6 @@ const s = StyleSheet.create({
   profileName: { fontFamily: font.heavy, fontSize: 20, color: colors.ink },
   profileRole: { fontFamily: font.regular, fontSize: 14, color: colors.meta },
   profileSub: { fontFamily: font.regular, fontSize: 13, color: colors.meta },
-  avatar: { alignItems: "center", justifyContent: "center" },
-  avatarText: { fontFamily: font.bold, color: colors.paper },
   personName: { fontFamily: font.semibold, fontSize: 16, color: colors.ink },
   addKid: { gap: 12, paddingTop: 12 },
   invite: { fontFamily: font.semibold, fontSize: 15, color: colors.redText },

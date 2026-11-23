@@ -6,6 +6,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, type CalEvent, type Period, type TimetableInfo } from "@/lib/api";
+import { Avatar } from "@/lib/Avatar";
 import { BackLink } from "@/lib/BackLink";
 import { TimeField } from "@/lib/DateField";
 import { addDays, dayHeading, fromIso, niceTime, today, updatedLabel, weekdayKey, weekStart } from "@/lib/dates";
@@ -102,9 +103,7 @@ export default function Timetable() {
       <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 28, gap: 14 }}>
         {params.from === "me" ? <BackLink label="Me" fallback="/calendar" to="/me" /> : <BackLink label="Calendar" fallback="/calendar" />}
         <View style={s.head}>
-          <View style={[s.avatar, { backgroundColor: kid?.colour ?? colors.red }]}>
-            <Text style={s.avatarText}>{name?.charAt(0).toUpperCase()}</Text>
-          </View>
+          <Avatar name={name ?? ""} size={34} rounded={10} colour={kid?.colour ?? colors.red} photoKey={kid?.id ? `person:${kid.id}` : undefined} />
           <Text style={styles.title}>{name}</Text>
           {kid?.className ? <Text style={s.className}>Class {kid.className}</Text> : null}
           {nextKid ? (
@@ -244,8 +243,6 @@ export default function Timetable() {
 
 const s = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
-  avatar: { width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontFamily: font.bold, fontSize: 16, color: colors.paper },
   className: { fontFamily: font.medium, fontSize: 15, color: colors.meta },
   switch: {
     marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 6, height: 40, paddingHorizontal: 12,

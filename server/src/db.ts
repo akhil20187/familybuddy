@@ -30,6 +30,13 @@ export async function createTables(pool: pg.Pool) {
     );
     -- Each person's separate chats with Buddy. The first one ("legacy") holds everything said
     -- before chats could be split, and Buddy keeps reading its old history for it.
+    -- Profile photos: "user:<account id>" for grown-ups, "person:<id>" for kids kept by Buddy.
+    CREATE TABLE IF NOT EXISTS photos (
+      key         text PRIMARY KEY,
+      mime        text NOT NULL,
+      data        bytea NOT NULL,
+      updated_at  timestamptz NOT NULL DEFAULT now()
+    );
     CREATE TABLE IF NOT EXISTS threads (
       id          serial PRIMARY KEY,
       user_id     text NOT NULL,
@@ -58,5 +65,5 @@ export async function moveOldMessagesIntoThreads(pool: pg.Pool) {
 
 /** Empty every table. Only for the automatic checks. */
 export async function wipe(pool: pg.Pool) {
-  await pool.query(`TRUNCATE invites, messages, threads, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
+  await pool.query(`TRUNCATE invites, messages, threads, photos, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
 }
