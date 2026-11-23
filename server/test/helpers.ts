@@ -18,7 +18,7 @@ export type FakeBot = {
   events: any[];
   /** What the pretend Buddy "finds" in an uploaded file, and the last upload it was sent. */
   readResult: any[];
-  lastUpload: any;
+  uploads: any[];
   notes: string[];
   /** Every AI setting the server sent, newest last. */
   ai: any[];
@@ -28,7 +28,7 @@ export type FakeBot = {
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
-    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], lastUpload: null,
+    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [],
   };
   let nextId = 1000;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -130,7 +130,7 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         return send(res, 200, { ok: true });
       }
       if (req.method === "POST" && url.pathname === "/calendar/read") {
-        bot.lastUpload = b;
+        bot.uploads.push(b);
         if (b.kind === "application/msword") return send(res, 422, { error: "I can read a PDF or a photo (JPEG, PNG or WebP) of the school calendar." });
         return send(res, 200, { events: bot.readResult });
       }

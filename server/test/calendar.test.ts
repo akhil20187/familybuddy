@@ -58,7 +58,7 @@ test("an uploaded school calendar comes back as events to review, and chosen one
   });
   expect(res.status).toBe(200);
   expect((await res.json()).events[0].title).toBe("Sports day");
-  expect(bot.lastUpload).toMatchObject({ kind: "image/png", filename: "school.png", who: ["Aarav"], data: "AQID" });
+  expect(bot.uploads[0]).toMatchObject({ kind: "image/png", filename: "school.png", who: ["Aarav"], data: "AQID" });
   expect(bot.events).toEqual([]); // nothing saved by reading
   const add = await admin.call("POST", "/api/calendar/add-many", { events: bot.readResult });
   expect(add.status).toBe(201);
