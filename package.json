@@ -1,0 +1,8 @@
+{
+  "name": "familybuddy-railway",
+  "private": true,
+  "description": "Only holds Railway's settings kit, used by .railway/railway.ts. The app and server have their own package files.",
+  "devDependencies": {
+    "railway": "^3.17.0"
+  }
+}
