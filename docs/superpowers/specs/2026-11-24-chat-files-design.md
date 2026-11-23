@@ -85,6 +85,17 @@ In the app, a message from Buddy can carry one file: a picture shows as a pictur
   
 - Chat list preview shows "📎 file name" for a file message.
   
+## Known gaps (accepted for now)
+
+- **Signed-in downloads follow redirects inside the browser.** When Buddy is signed in to a site,
+  the browser downloads the file (so the sign-in comes along) after the link's own address is
+  checked, but the browser may follow a redirect Buddy can't see. A redirect into the home
+  network could only bring back a picture, PDF or Office file that is really one (the type is
+  read from the bytes), and plain text from a signed-in site is refused. The file lands only in
+  the family's own chat; the AI model is only told it was sent.
+- **Files from a grown-up's signed-in sites are visible to every grown-up** in Me → Files
+  (the family's choice that every grown-up sees every file).
+
 ## Left to the builder
 - Exact table and column names, the outbox format for attachments, the download route names.
   

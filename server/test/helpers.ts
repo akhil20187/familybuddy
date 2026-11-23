@@ -68,8 +68,9 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         delete bot.files[n];
         return send(res, 200, { ok: true });
       }
-      const f = bot.files[n];
+      const f = bot.files[n] as { mime: string; data: Buffer; fail?: number } | undefined;
       if (!f) return send(res, 404, { error: "gone" });
+      if (f.fail) return send(res, f.fail, { error: "hiccup" });
       res.writeHead(200, { "content-type": f.mime });
       res.end(f.data);
       return;

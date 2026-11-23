@@ -1,6 +1,6 @@
 // The app server: sign-in, invites, and each person's private chats with Buddy.
 import { papersChanged, syncPapers } from "./papers.js";
-import { FILE_COLUMNS, FILE_JOINS, fileKind, fileOfMessage, MAX_FILE_BYTES, safeFileName, showsInline } from "./chatFiles.js";
+import { FILE_COLUMNS, FILE_JOINS, fileHeaders, fileKind, fileOfMessage, MAX_FILE_BYTES, safeFileName } from "./chatFiles.js";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -413,13 +413,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
       file = paper.rows[0] ?? null;
     }
     if (!file) return c.json({ error: "That file isn't here." }, 404);
-    return c.body(new Uint8Array(file.data), 200, {
-      "content-type": file.mime,
-      "content-disposition": `${showsInline(file.mime) ? "inline" : "attachment"}; filename="${safeFileName(file.filename)}"`,
-      "x-content-type-options": "nosniff",
-      "content-security-policy": "sandbox",
-      "cache-control": "private, no-store",
-    });
+    return c.body(new Uint8Array(file.data), 200, fileHeaders(file.mime, file.filename));
   });
 
   // Me → Files. Every grown-up sees every family file (kids' chats too) and may delete any;
@@ -467,13 +461,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     );
     const file = rows[0];
     if (!file) return c.json({ error: "That file isn't here." }, 404);
-    return c.body(new Uint8Array(file.data), 200, {
-      "content-type": file.mime,
-      "content-disposition": `${showsInline(file.mime) ? "inline" : "attachment"}; filename="${safeFileName(file.filename)}"`,
-      "x-content-type-options": "nosniff",
-      "content-security-policy": "sandbox",
-      "cache-control": "private, no-store",
-    });
+    return c.body(new Uint8Array(file.data), 200, fileHeaders(file.mime, file.filename));
   });
 
   app.post("/api/files/:id/remove", async (c) => {

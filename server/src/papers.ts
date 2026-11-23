@@ -35,8 +35,12 @@ export async function papersChanged(pool: pg.Pool, config: Config) {
 }
 
 export async function syncPapers(pool: pg.Pool, config: Config) {
-  const saved = (await pool.query(`SELECT value FROM settings WHERE key = 'papers_version'`)).rows[0]?.value;
-  if (!saved) return;
+  let saved = (await pool.query(`SELECT value FROM settings WHERE key = 'papers_version'`)).rows[0]?.value;
+  if (!saved) {
+    // Papers saved before Buddy knew about papers: give the list a version so it is handed over.
+    await bumpPapersVersion(pool);
+    saved = (await pool.query(`SELECT value FROM settings WHERE key = 'papers_version'`)).rows[0]?.value;
+  }
   const res = await fetch(`${config.botUrl}/health`, { signal: AbortSignal.timeout(5_000) });
   const health = (await res.json()) as { papers_version?: string | null };
   if (health.papers_version !== saved) await pushPapers(pool, config);

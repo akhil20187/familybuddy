@@ -5,8 +5,9 @@ the model asks.
 """
 
 import os
+import shutil
 import tempfile
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 import browser
 import plan
@@ -582,9 +583,7 @@ def make_file(tool_input, context):
     except ValueError as problem:
         return "Could not make it: " + str(problem)
     finally:
-        if path and os.path.exists(path):
-            os.remove(path)
-        os.rmdir(folder)
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def send_paper(tool_input, context):
@@ -611,16 +610,15 @@ def fetch_file(tool_input, context):
     path = os.path.join(folder, "download")
     try:
         came_from = safe_fetch.fetch_to(tool_input.get("url"), path)
-        name = chat_files.tidy_name(tool_input.get("name") or urlsplit(came_from).path.rsplit("/", 1)[-1] or "file")
+        name = chat_files.tidy_name(unquote(urlsplit(came_from).path.rsplit("/", 1)[-1]) or "file")
         size = os.path.getsize(path)
         deliver.send_file(context["chat_id"], str(tool_input.get("caption") or ""), path, name)
-        return sent_line(name, size)
+        # The name came from the website, so it isn't repeated to the model; it knows the address.
+        return sent_line("the file from that address", size)
     except ValueError as problem:
         return "Could not send it: " + str(problem)
     finally:
-        if os.path.exists(path):
-            os.remove(path)
-        os.rmdir(folder)
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def send_download(tool_input, context):
@@ -647,6 +645,10 @@ def send_download(tool_input, context):
         safe_fetch.checked_number((urlsplit(target).hostname or "").lower().rstrip("."))
         if browser.SIGNED_IN_BY is None:
             safe_fetch.fetch_to(target, path)
+        elif os.path.splitext(name)[1].lower() in (".txt", ".csv"):
+            # Signed in, the browser follows redirects by itself, so plain text could be a private
+            # page's contents. Pictures, PDFs and Office files must be the real thing to get through.
+            return "Could not send it: Buddy doesn't send plain text files from a signed-in site."
         else:
             browser.run_command(["download", ref, path])
             browser.ensure_public()  # the page may have moved while it downloaded
@@ -658,9 +660,7 @@ def send_download(tool_input, context):
     except ValueError as problem:
         return "Could not send it: " + str(problem)
     finally:
-        if os.path.exists(path):
-            os.remove(path)
-        os.rmdir(folder)
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def send_screenshot(context):
@@ -685,9 +685,7 @@ def send_screenshot(context):
             telegram.send_photo(chat_id, path)
     finally:
         # The picture is not kept on this computer once it has been sent, or has failed to send.
-        if os.path.exists(path):
-            os.remove(path)
-        os.rmdir(folder)
+        shutil.rmtree(folder, ignore_errors=True)
     said = "Sent a picture of the page to the chat. " + page.replace("You are on:", "It showed:")
     if warning:
         said += "\nBut the picture may be mostly a cookie box. " + warning.strip()
@@ -711,9 +709,7 @@ def send_phone_screenshot(context):
         telegram.send_photo(chat_id, path)
     finally:
         # The picture is not kept on this computer once it has been sent, or has failed to send.
-        if os.path.exists(path):
-            os.remove(path)
-        os.rmdir(folder)
+        shutil.rmtree(folder, ignore_errors=True)
     return ("Sent a picture of the phone's screen to the chat. You have not seen the picture: "
             "say only what a Snapshot told you is on the screen.")
 

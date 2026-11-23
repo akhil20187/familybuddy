@@ -133,7 +133,8 @@ export async function pollOutbox(pool: pg.Pool, config: Config) {
     } finally {
       db.release();
     }
-    if (file) await buddyCanForget(config, item.id);
+    // Saved, or refused for good: either way Buddy can delete its copy.
+    if (item.file) await buddyCanForget(config, item.id);
   }
   if (last !== after) {
     await pool.query(

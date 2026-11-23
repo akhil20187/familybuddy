@@ -288,3 +288,52 @@ test("files Buddy sent are listed too, as from Buddy", async () => {
   const [file] = (await admin.call("GET", "/api/files")).body;
   expect(file).toMatchObject({ name: "page.png", from: "buddy", owner: "admin", mime: "image/png", size: PNG.length, chat });
 });
+
+// --- Final review fixes ---
+
+test("papers saved before Buddy knew about papers are handed over on the next poll", async () => {
+  const admin = await signInAdmin(server);
+  await addPaper(admin);
+  // As on a family's server from before this update: no papers version saved yet, Buddy has no list.
+  await server.pool.query(`DELETE FROM settings WHERE key = 'papers_version'`);
+  bot.papers.length = 0;
+  await server.pollOutbox();
+  expect(bot.papers.at(-1)?.papers).toHaveLength(1);
+});
+
+test("if Buddy can't be reached while fetching a file, it's tried again next poll, not lost", async () => {
+  const admin = await signInAdmin(server);
+  const { id, chat } = await meAndChat(admin);
+  buddySends(70, `app:${id}#${chat}`, "page.png", PNG);
+  const real = bot.files[70];
+  bot.files[70] = { mime: "image/png", data: PNG, fail: 500 } as any; // a hiccup on Buddy's side
+  await server.pollOutbox().catch(() => {});
+  let messages = (await admin.call("GET", `/api/chats/${chat}/messages`)).body;
+  expect(messages.some((m: any) => /couldn't be delivered/.test(m.text))).toBe(false);
+  bot.files[70] = real;
+  await server.pollOutbox();
+  messages = (await admin.call("GET", `/api/chats/${chat}/messages`)).body;
+  expect(messages.at(-1).file.name).toBe("page.png");
+});
+
+test("a file the server refuses is still forgotten by Buddy, so it doesn't pile up", async () => {
+  const admin = await signInAdmin(server);
+  const { id, chat } = await meAndChat(admin);
+  buddySends(71, `app:${id}#${chat}`, "page.pdf", Buffer.from("<html>not a pdf</html>"), "application/pdf");
+  await server.pollOutbox();
+  expect(bot.filesDone).toContain(71);
+});
+
+test("a PDF opens in the browser's own viewer; other files keep the strict sandbox", async () => {
+  const admin = await signInAdmin(server);
+  const { chat } = await meAndChat(admin);
+  await uploadTo(admin, chat, PDF, "notice.pdf", "application/pdf");
+  await uploadTo(admin, chat, PNG, "photo.png", "image/png");
+  const files = (await admin.call("GET", "/api/files")).body;
+  const pdf = await download(admin, files.find((f: any) => f.name === "notice.pdf").url);
+  const png = await download(admin, files.find((f: any) => f.name === "photo.png").url);
+  // Chrome's PDF viewer refuses to show a PDF under a sandbox policy.
+  expect(pdf.headers.get("content-security-policy")).toBeNull();
+  expect(pdf.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(png.headers.get("content-security-policy")).toBe("sandbox");
+});

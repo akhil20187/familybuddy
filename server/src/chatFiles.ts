@@ -3,6 +3,7 @@
 // Buddy puts a file in its outbox; pollOutbox (bot.ts) fetches the bytes over the private door,
 // checks them again here, keeps them in chat_files next to the message, then tells Buddy to
 // forget its copy. A Family paper is never copied: the message only links to it (paper_id).
+import { BotUnreachable } from "./bot.js";
 import type { Config } from "./config.js";
 
 export const MAX_FILE_BYTES = 25_000_000;
@@ -47,13 +48,33 @@ export const showsInline = (mime: string) => /^(image|video)\//.test(mime) || mi
 
 export const safeFileName = (name: string) => String(name).replace(/[^\w.\- ()]/g, "_").slice(-120) || "file";
 
-/** Fetch a waiting file from Buddy and check it. Null if Buddy no longer has it or it isn't allowed. */
+/** Headers for sending a file to the browser. Pictures, videos and PDFs open in the browser; the rest download.
+ *  Everything but a PDF is sandboxed, so it can never run as a page; Chrome's PDF viewer won't open under that,
+ *  and a PDF is never treated as a page anyway (nosniff, its own type), as with Family papers. */
+export function fileHeaders(mime: string, filename: string): Record<string, string> {
+  return {
+    "content-type": mime,
+    "content-disposition": `${showsInline(mime) ? "inline" : "attachment"}; filename="${safeFileName(filename)}"`,
+    "x-content-type-options": "nosniff",
+    ...(mime === "application/pdf" ? {} : { "content-security-policy": "sandbox" }),
+    "cache-control": "private, no-store",
+  };
+}
+
+/** Fetch a waiting file from Buddy and check it. Null if Buddy no longer has it or it isn't allowed.
+ *  Any other trouble (Buddy restarting, a timeout) throws BotUnreachable, so the poll tries again later. */
 export async function fetchFromBuddy(config: Config, outboxId: number, name: string) {
-  const res = await fetch(`${config.botUrl}/outbox/${outboxId}/file`, {
-    headers: { "x-worker-secret": config.workerSecret },
-    signal: AbortSignal.timeout(60_000),
-  }).catch(() => null);
-  if (!res?.ok) return null;
+  let res: Response;
+  try {
+    res = await fetch(`${config.botUrl}/outbox/${outboxId}/file`, {
+      headers: { "x-worker-secret": config.workerSecret },
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch (problem) {
+    throw new BotUnreachable(String(problem));
+  }
+  if (res.status === 404) return null;
+  if (!res.ok) throw new BotUnreachable(`bot answered ${res.status} for a file`);
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (!bytes.length || bytes.length > MAX_FILE_BYTES) return null;
   const mime = fileKind(bytes, name);

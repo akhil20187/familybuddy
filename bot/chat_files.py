@@ -99,4 +99,7 @@ def tidy_name(filename):
     """A file name safe to show: no folders, no odd characters, not too long."""
     name = os.path.basename(str(filename or "").replace("\\", "/")).strip()
     name = "".join(c for c in name if c.isalnum() or c in " ._-()") or "file"
-    return name[-120:]
+    if len(name) > 60:  # long enough for a real name; too short for a hidden sentence
+        stem, ending = os.path.splitext(name)
+        name = stem[:60 - len(ending)] + ending
+    return name
