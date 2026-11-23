@@ -4,13 +4,14 @@ Planned in the app (Today → Meals at home) or by asking Buddy ("plan dinners f
 Saved in meals.json: {"days": {"2026-11-24": {"breakfast": ..., "lunch": ..., "dinner": ..., "note": ...}}}
 """
 
+import paths
 import json
 import store
 from datetime import date, datetime
 
 from food import is_day
 
-MEALS_FILE = "meals.json"
+MEALS_FILE = paths.data("meals.json")
 MEALS = ("breakfast", "lunch", "dinner")
 
 

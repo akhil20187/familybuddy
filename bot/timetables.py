@@ -5,12 +5,13 @@ Saved in timetables.json as {"aarav": {"mon": [periods], ...}}. A period has:
     Maths book"), kind ("subject", "food" or "other", which only changes its colour).
 """
 
+import paths
 import json
 import re
 import store
 from datetime import datetime
 
-TIMETABLE_FILE = "timetables.json"
+TIMETABLE_FILE = paths.data("timetables.json")
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat"]
 TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 KINDS = ("subject", "food", "other")

@@ -4,11 +4,12 @@ Each has a name, whether they are a kid or a grown-up, an optional school class,
 and a colour used for them on the calendar. Saved in people.json.
 """
 
+import paths
 import json
 import uuid
 import store
 
-PEOPLE_FILE = "people.json"
+PEOPLE_FILE = paths.data("people.json")
 
 # Colours from the designs: Aarav blue, Riya purple, Dadi green, Dadu brown, and more.
 COLOURS = ["#2F6DB5", "#8A4FB0", "#1E6B3C", "#8A6A1E", "#2D7F86", "#B8321F", "#C2701E", "#5B5F97"]

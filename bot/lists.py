@@ -16,17 +16,18 @@ Items are matched by name, so "eggs" and "10 eggs" are the same item.
 find dates without asking the model. Everything else goes in fields.
 """
 
+import paths
 import json
 import re
 import store
 from datetime import date, datetime
 
 # Where all the lists are saved.
-LISTS_FILE = "lists.json"
+LISTS_FILE = paths.data("lists.json")
 # The grocery-only file from before we had many lists. Read once, to carry it over.
-OLD_GROCERY_FILE = "groceries.json"
+OLD_GROCERY_FILE = paths.data("groceries.json")
 # Settings about whole lists, such as which ones are archived.
-META_FILE = "lists_meta.json"
+META_FILE = paths.data("lists_meta.json")
 
 # Grocery sections, as in the app's design, and words that place an item in one.
 # Buddy can also name the section itself; anything unknown goes under "Other".

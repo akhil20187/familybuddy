@@ -8,6 +8,7 @@ No AI is used here. Finding dates and comparing them is ordinary code,
 which is cheaper and more dependable than asking the model.
 """
 
+import paths
 import json
 from datetime import date, datetime, timedelta
 
@@ -22,7 +23,7 @@ SUMMARY_HOUR = 8
 DAYS_AHEAD = 7
 # A small file remembering the last day a summary was handled,
 # so restarting the program does not send it twice.
-STATE_FILE = "state.json"
+STATE_FILE = paths.data("state.json")
 
 
 def read_date(text):
@@ -111,7 +112,7 @@ def send_summary_if_due(now=None, send=send_message):
 # The gateway checks for due ones every time round its loop.
 # ---------------------------------------------------------------------------
 
-REMINDERS_FILE = "reminders.json"
+REMINDERS_FILE = paths.data("reminders.json")
 # A reminder sent more than this many minutes late says so (the laptop was probably off).
 LATE_AFTER_MINUTES = 5
 

@@ -6,13 +6,14 @@ is sent once; what was sent is remembered in class_alerts.json. Runs with the ot
 scheduled jobs (gateway.run_scheduled_jobs).
 """
 
+import paths
 import json
 from datetime import datetime, timedelta
 
 import family_calendar
 import store
 
-SENT_FILE = "class_alerts.json"
+SENT_FILE = paths.data("class_alerts.json")
 MINUTES_BEFORE = 10
 
 

@@ -1,0 +1,23 @@
+# Never sent to a build: the family's data, secrets, and anything made on the laptop.
+**/.env
+**/.env.*
+**/node_modules
+**/.venv
+**/__pycache__
+**/.expo
+app/dist
+bot/*.json
+!bot/mcp.json
+!bot/mcp.production.json
+bot/*.md
+!bot/AGENTS.md
+!bot/README.md
+bot/chats.db*
+bot/*.damaged-*
+bot/.*.part
+bot/outside
+bot/tests
+.git
+.superpowers
+.claude
+docs

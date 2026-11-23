@@ -16,13 +16,14 @@ email written to mislead it, cannot do damage.
 Routines only run while the gateway is running on the laptop.
 """
 
+import paths
 import json
 from datetime import datetime, timedelta
 
 import reminders
 import store
 
-ROUTINES_FILE = "routines.json"
+ROUTINES_FILE = paths.data("routines.json")
 SHORTEST_MINUTES = 5
 MOST_ROUTINES = 5
 # The only tools a run may use. All of them only look.

@@ -18,6 +18,7 @@ import hmac
 import json
 import os
 import re
+import socket
 import threading
 import time
 from datetime import date
@@ -357,14 +358,26 @@ def make_server(port, secret, ask=None):
                     said = lists.remove_items(list_name, things)
             self.send_json(200, {"ok": True, "said": said})
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Door)
+    host = listen_host()
+    if ":" in host:
+        # An IPv6 address, such as '::' on Railway, whose private network is IPv6.
+        class Server6(ThreadingHTTPServer):
+            address_family = socket.AF_INET6
+        return Server6((host, port), Door)
+    return ThreadingHTTPServer((host, port), Door)
+
+
+def listen_host():
+    """Only this computer, unless WORKER_HOST says otherwise: on Railway, '::' so the app's
+    server can reach the door over the project's private network (the secret still guards it)."""
+    return os.environ.get("WORKER_HOST", "").strip() or "127.0.0.1"
 
 
 def start_in_background(port=None):
     """Open the door in a side thread. Used by gateway.py, which runs the scheduled jobs itself."""
     server = make_server(port or int(os.environ.get("WORKER_PORT", PORT)), os.environ.get("WORKER_SECRET", ""))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    print("App door open on 127.0.0.1:" + str(server.server_address[1]))
+    print("App door open on " + listen_host() + ":" + str(server.server_address[1]))
     return server
 
 
