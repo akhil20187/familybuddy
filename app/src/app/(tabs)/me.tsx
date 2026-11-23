@@ -188,6 +188,7 @@ export default function Me() {
         <View style={{ gap: 4 }}>
           <SectionHeading>For me</SectionHeading>
           <View>
+            <Row title="Files" href="/files" />
             <Row title="What Buddy remembers about our family" href="/notes" />
             <Row title="Change password" href="/password" />
           </View>

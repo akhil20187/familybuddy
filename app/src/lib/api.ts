@@ -18,6 +18,8 @@ export type Ask = { choices: ("yes" | "always" | "no" | "code")[]; state: "open"
 /** A file in a chat message (or a linked Family paper). `url` is on the family server. */
 export type ChatFile = { name: string; mime: string; size: number; url: string; removed?: true };
 export type Message = { id: number; sender: "me" | "buddy"; text: string; createdAt: string; ask?: Ask; file?: ChatFile };
+/** A file in Me → Files: from Buddy or added by someone, in whose chat. */
+export type FamilyFile = { id: number; chat: number; owner: string; from: "me" | "buddy"; name: string; mime: string; size: number; createdAt: string; url: string };
 /** The full address of a file on the family server. */
 export const fileUrl = (path: string) => BASE + path;
 /** One of my chats with Buddy. `title` is empty until the first message; `last` is its newest message. */
@@ -148,6 +150,8 @@ export const api = {
   ai: () => call<AiChoice>("GET", "/api/ai"),
   saveAi: (provider: string, model: string, key: string, fileProvider: "same" | "claude", fileKey: string, voice: "browser" | "sarvam", voiceKey: string) =>
     call<AiChoice>("PUT", "/api/ai", { provider, model, key, file_provider: fileProvider, file_key: fileKey, voice, voice_key: voiceKey }),
+  files: () => call<FamilyFile[]>("GET", "/api/files"),
+  removeFile: (id: number) => call("POST", `/api/files/${id}/remove`, {}),
   /** Upload a file into one of my chats, with what I typed (if anything); Buddy is sent it too. */
   sendFile: async (chat: number, file: Blob, name: string, text: string) => {
     const form = new FormData();
