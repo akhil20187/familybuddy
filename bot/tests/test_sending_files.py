@@ -6,6 +6,7 @@ import pytest
 import browser
 import deliver
 import papers_list
+import safe_fetch
 import tools
 from tests.test_browser import sent  # noqa: F401  (a pretend browser on a public page)
 
@@ -35,20 +36,83 @@ def test_a_screenshot_now_reaches_an_app_chat(tmp_list, sent):  # noqa: F811
     assert "Sent" in said and "https://example.com/" in said
 
 
-def test_download_sends_the_file_the_button_leads_to(tmp_list, sent, monkeypatch):  # noqa: F811
+def a_page_with_a_link(sent, monkeypatch, href, saved=PDF):
+    """The pretend browser, with a link e5 to `href`; a browser download saves `saved`."""
     pretend = browser.run_command
+    downloads = []
 
-    def with_download(arguments, most=None, stdin=None):
+    def with_link(arguments, most=None, stdin=None):
+        if arguments[:3] == ["get", "attr", "@e5"] and arguments[3] == "href":
+            return href
         if arguments[0] == "download":
-            open(arguments[-1], "wb").write(PDF)
+            downloads.append(arguments)
+            open(arguments[-1], "wb").write(saved)
             return "✓ Downloaded"
         return pretend(arguments, most)
 
-    monkeypatch.setattr(browser, "run_command", with_download)
+    monkeypatch.setattr(browser, "run_command", with_link)
+    return downloads
+
+
+class Answer:
+    def __init__(self, status=200, data=b"", location=None):
+        self.status, self.data, self.headers = status, data, ({"location": location} if location else {})
+
+    def stream(self, size):
+        for i in range(0, len(self.data), size):
+            yield self.data[i:i + size]
+
+    def release_conn(self):
+        pass
+
+
+def connections(monkeypatch, answers):
+    """Pretend connections: which number address each went to, and for which address."""
+    made = []
+
+    def connect(number, url):
+        made.append((number, url))
+        return answers(url)
+
+    monkeypatch.setattr(safe_fetch, "connect", connect)
+    return made
+
+
+def test_download_of_a_public_link_is_fetched_with_every_hop_checked(tmp_list, sent, monkeypatch):  # noqa: F811
+    downloads = a_page_with_a_link(sent, monkeypatch, "/files/homework.pdf")
+    made = connections(monkeypatch, lambda url: Answer(data=PDF))
     said = tools.run_tool("browser", {"action": "download", "ref": "e5", "name": "homework.pdf"}, GROWN_UP)
     [item] = the_outbox()
     assert item["file"] == {"name": "homework.pdf", "mime": "application/pdf", "size": len(PDF)}
+    assert made == [("93.184.216.34", "https://example.com/files/homework.pdf")] and downloads == []
     assert "homework sheet" not in said and "homework.pdf" in said
+
+
+def test_download_refuses_a_link_into_the_home_network(tmp_list, sent, monkeypatch):  # noqa: F811
+    downloads = a_page_with_a_link(sent, monkeypatch, "http://192.168.1.1/backup.pdf")
+    made = connections(monkeypatch, lambda url: pytest.fail("must not connect"))
+    said = tools.run_tool("browser", {"action": "download", "ref": "e5", "name": "x.pdf"}, GROWN_UP)
+    assert the_outbox() == [] and made == [] and downloads == [] and "public" in said
+
+
+def test_a_signed_in_download_uses_the_browser_after_checking_the_link(tmp_list, sent, monkeypatch):  # noqa: F811
+    downloads = a_page_with_a_link(sent, monkeypatch, "https://example.com/report.pdf")
+    monkeypatch.setattr(browser, "SIGNED_IN_BY", "u1")
+    said = tools.run_tool("browser", {"action": "download", "ref": "e5", "name": "report.pdf"}, GROWN_UP)
+    assert len(downloads) == 1 and the_outbox()[0]["file"]["name"] == "report.pdf" and "Sent" in said
+
+
+def test_a_signed_in_download_of_a_private_link_is_refused(tmp_list, sent, monkeypatch):  # noqa: F811
+    downloads = a_page_with_a_link(sent, monkeypatch, "http://10.0.0.5/x.pdf")
+    monkeypatch.setattr(browser, "SIGNED_IN_BY", "u1")
+    said = tools.run_tool("browser", {"action": "download", "ref": "e5", "name": "x.pdf"}, GROWN_UP)
+    assert downloads == [] and the_outbox() == [] and "public" in said
+
+
+def test_a_button_with_no_link_is_not_downloaded(tmp_list, sent, monkeypatch):  # noqa: F811
+    downloads = a_page_with_a_link(sent, monkeypatch, "")
+    said = tools.run_tool("browser", {"action": "download", "ref": "e5", "name": "x.pdf"}, GROWN_UP)
+    assert downloads == [] and the_outbox() == [] and "link" in said
 
 
 def test_download_refuses_a_private_page(tmp_list, sent, monkeypatch):  # noqa: F811
@@ -57,50 +121,43 @@ def test_download_refuses_a_private_page(tmp_list, sent, monkeypatch):  # noqa: 
     assert the_outbox() == [] and "public" in said
 
 
-class Answer:
-    def __init__(self, status=200, data=b"", location=None):
-        self.status_code, self.data, self.headers = status, data, ({"location": location} if location else {})
-        self.is_redirect = location is not None
-
-    def iter_content(self, size):
-        for i in range(0, len(self.data), size):
-            yield self.data[i:i + size]
-
-    def close(self):
-        pass
-
-
 def test_fetch_sends_a_public_file(tmp_list, monkeypatch):
     monkeypatch.setattr(browser, "look_up", lambda host: ["93.184.216.34"])
-    monkeypatch.setattr(tools.requests, "get", lambda url, **kw: Answer(data=PDF))
+    made = connections(monkeypatch, lambda url: Answer(data=PDF))
     said = tools.run_tool("fetch_file", {"url": "https://school.example/term.pdf", "caption": "Term dates"}, GROWN_UP)
     [item] = the_outbox()
     assert item["text"] == "Term dates" and item["file"]["name"] == "term.pdf"
+    assert made == [("93.184.216.34", "https://school.example/term.pdf")]
     assert "Sent term.pdf" in said and "homework sheet" not in said
 
 
+def test_fetch_connects_to_the_address_it_checked_even_if_the_name_changes_after(tmp_list, monkeypatch):
+    answers = iter([["93.184.216.34"], ["127.0.0.1"], ["127.0.0.1"], ["127.0.0.1"]])
+    monkeypatch.setattr(browser, "look_up", lambda host: next(answers))
+    made = connections(monkeypatch, lambda url: Answer(data=PDF))
+    tools.run_tool("fetch_file", {"url": "https://school.example/term.pdf"}, GROWN_UP)
+    assert [number for number, _ in made] == ["93.184.216.34"] or the_outbox() == []
+    assert all(number != "127.0.0.1" for number, _ in made)
+
+
 def test_fetch_refuses_a_home_network_address(tmp_list, monkeypatch):
-    monkeypatch.setattr(tools.requests, "get", lambda url, **kw: pytest.fail("must not be fetched"))
+    made = connections(monkeypatch, lambda url: pytest.fail("must not connect"))
     said = tools.run_tool("fetch_file", {"url": "http://192.168.1.5/x.pdf"}, GROWN_UP)
-    assert the_outbox() == [] and "public" in said
+    assert the_outbox() == [] and made == [] and "public" in said
 
 
 def test_fetch_refuses_a_redirect_to_the_home_network(tmp_list, monkeypatch):
-    def look_up(host):
-        return ["10.0.0.2"] if host == "router.local" else ["93.184.216.34"]
-
-    monkeypatch.setattr(browser, "look_up", look_up)
-    monkeypatch.setattr(tools.requests, "get", lambda url, **kw: Answer(302, location="http://router.local/backup.pdf")
-                        if "school" in url else pytest.fail("the redirect must not be followed"))
+    monkeypatch.setattr(browser, "look_up", lambda host: ["10.0.0.2"] if host == "router.example" else ["93.184.216.34"])
+    made = connections(monkeypatch, lambda url: Answer(302, location="http://router.example/backup.pdf"))
     said = tools.run_tool("fetch_file", {"url": "https://school.example/x.pdf"}, GROWN_UP)
-    assert the_outbox() == [] and "public" in said
+    assert the_outbox() == [] and "public" in said and len(made) == 1
 
 
 def test_fetch_stops_past_25_mb(tmp_list, monkeypatch):
     import chat_files
     monkeypatch.setattr(chat_files, "MAX_FILE_BYTES", 30)
     monkeypatch.setattr(browser, "look_up", lambda host: ["93.184.216.34"])
-    monkeypatch.setattr(tools.requests, "get", lambda url, **kw: Answer(data=PDF + b"x" * 100))
+    connections(monkeypatch, lambda url: Answer(data=PDF + b"x" * 100))
     said = tools.run_tool("fetch_file", {"url": "https://school.example/big.pdf"}, GROWN_UP)
     assert the_outbox() == [] and "25 MB" in said
 
