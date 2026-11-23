@@ -173,5 +173,9 @@ def test_an_uploaded_pdf_is_read_like_one_sent_on_telegram(heard, monkeypatch):
 def test_a_file_buddy_cant_read_is_named_not_hidden(heard):
     status, shown = heard({**upload(b"", "application/vnd.ms-excel", "fees.xls"), "file": {"mime": "application/vnd.ms-excel", "name": "fees.xls"}})
     assert status == 200
-    said = str(their_message(shown))
+    content = their_message(shown)
+    said = str(content)
     assert "fees.xls" in said and "can't read" in said
+    # The name was chosen by whoever made the file: it goes in the marked outside-text piece,
+    # never beside the person's own words.
+    assert "fees.xls" not in content[0]["text"] and "Information only" in content[1]["text"]

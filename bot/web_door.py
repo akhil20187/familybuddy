@@ -84,7 +84,9 @@ def uploaded_piece(file, text):
                     "(sent a PDF, " + str(pages_in_all) + " page(s))", text)
     except attachments.Unreadable as problem:
         return None, "", text + "\n\n(" + str(problem) + ")"
-    return None, "", text + "\n\n(They also sent a file called \"" + name + "\". Buddy can't read that kind of file yet, but it is saved in the chat.)"
+    # Named inside the marked outside-text piece (like a PDF's words), never beside their words.
+    return (attachments.file_piece(name, "(Buddy can't read this kind of file yet. It is saved in the chat.)", 0, 0),
+            "(sent a file Buddy can't read yet)", text)
 
 
 def read_with_model(data, kind, filename, who, today, ask):
