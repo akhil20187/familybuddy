@@ -213,3 +213,17 @@ test("an odd username can't use up someone else's tries from an address", async 
   const r = await admin.call("POST", "/api/auth/sign-in/username", { username: "admin", password: "admin-password-1" }, { "x-forwarded-for": home });
   expect(r.status).toBe(200);
 });
+
+
+test("an item can be edited and deleted from the app", async () => {
+  const admin = await signInAdmin(server);
+  bot.lists.groceries = [{ name: "apple 3", by: null, added: "x" }, { name: "pear", by: null, added: "x" }];
+  expect((await admin.call("POST", "/api/lists/groceries/edit", { item: "apple 3", text: "Apple, 3" })).status).toBe(200);
+  const clash = await admin.call("POST", "/api/lists/groceries/edit", { item: "pear", text: "apple" });
+  expect(clash.status).toBe(409);
+  expect(clash.body.error).toBe("Apple is already on the list");
+  expect((await admin.call("POST", "/api/lists/groceries/edit", { item: "pear", text: " " })).status).toBe(400);
+  expect((await admin.call("POST", "/api/lists/groceries/delete", { item: "pear" })).status).toBe(200);
+  expect((await admin.call("GET", "/api/lists/groceries")).body.items.map((i: any) => i.name)).toEqual(["apple"]);
+  expect((await client(server).call("POST", "/api/lists/groceries/edit", { item: "apple", text: "x" })).status).toBe(401);
+});

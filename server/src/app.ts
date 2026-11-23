@@ -247,6 +247,33 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
 
   app.post("/api/lists/:name/done", (c) => listAction(c, "tick", (me) => ({ by: me.name }), true));
   app.post("/api/lists/:name/undo", (c) => listAction(c, "untick", () => ({}), true));
+  app.post("/api/lists/:name/delete", (c) => listAction(c, "remove", () => ({}), true));
+
+  app.post("/api/lists/:name/edit", async (c) => {
+    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    const given = await c.req.json().catch(() => ({}));
+    const item = String(given?.item ?? "").trim();
+    const text = String(given?.text ?? "").trim();
+    if (!item || !text || text.length > 200) return c.json({ error: "Type what the item should say." }, 400);
+    let res: Response;
+    try {
+      res = await fetch(`${config.botUrl}/lists/${encodeURIComponent(listName(c))}/edit`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-worker-secret": config.workerSecret },
+        body: JSON.stringify({ item, text }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      return c.json({ error: LISTS_DOWN }, 502);
+    }
+    if (res.status === 409) {
+      const why = String(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That can't be changed.");
+      return c.json({ error: why.charAt(0).toUpperCase() + why.slice(1) }, 409);
+    }
+    if (!res.ok) return c.json({ error: LISTS_DOWN }, 502);
+    return c.json({ ok: true });
+  });
+
   app.post("/api/lists/:name/archive-bought", (c) => listAction(c, "archive-done", () => ({}), false));
   app.post("/api/lists/:name/clear", (c) => listAction(c, "clear", () => ({}), false));
   app.post("/api/lists/:name/archive", async (c) => {

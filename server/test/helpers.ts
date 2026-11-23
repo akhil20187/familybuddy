@@ -77,6 +77,16 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         if (how === "clear") for (const x of list) x.archived = "2026-11-23T10:00";
         if (how === "archive") bot.archivedLists.push(name);
         if (how === "unarchive") bot.archivedLists = bot.archivedLists.filter((n) => n !== name);
+      }
+      const edit = /^\/lists\/([^/]+)\/edit$/.exec(url.pathname);
+      if (req.method === "POST" && edit) {
+        const name = decodeURIComponent(edit[1]).toLowerCase();
+        const { item, text } = JSON.parse(body || "{}");
+        const list = bot.lists[name] ?? [];
+        const newName = String(text).split(",")[0].trim().toLowerCase();
+        if (list.some((x) => x.name === newName && x.name !== item)) return send(res, 409, { error: newName + " is already on the list" });
+        for (const x of list) if (x.name === item) x.name = newName;
+        return send(res, 200, { ok: true });
         return send(res, 200, { ok: true });
       }
       if (req.method === "PUT" && url.pathname === "/ai") {
