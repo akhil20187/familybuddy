@@ -13,7 +13,8 @@ def test_lists_page_shows_each_list_with_its_count(door):
     lists.add_items("repairs", ["geyser"])
     status, body = door("GET", "/lists")
     assert status == 200
-    assert body["lists"] == [{"name": "groceries", "count": 2}, {"name": "repairs", "count": 1}]
+    assert body["lists"] == [{"name": "groceries", "count": 2, "done": 0, "archived": False},
+                             {"name": "repairs", "count": 1, "done": 0, "archived": False}]
 
 
 def test_one_list_shows_items_with_who_added_them(door):
@@ -84,3 +85,24 @@ def test_the_model_cannot_choose_who_added_an_item(tmp_list):
     tools.run_tool("add_items", {"list": "groceries", "items": [{"name": "cake", "by": "Dadi"}]},
                    {"chat_id": "app:u1", "sender": "Ravi"})
     assert lists.load_all()["groceries"][0]["by"] == "Ravi"
+
+
+def test_ticking_from_the_app_keeps_the_item_with_who_ticked_it(door):
+    lists.add_items("groceries", ["milk"])
+    assert door("POST", "/lists/groceries/tick", {"items": ["milk"], "by": "Ravi"})[0] == 200
+    assert door("GET", "/lists/groceries")[1]["items"][0]["done"]["by"] == "Ravi"
+    assert door("POST", "/lists/groceries/untick", {"items": ["milk"]})[0] == 200
+    assert not door("GET", "/lists/groceries")[1]["items"][0]["done"]
+
+
+def test_archive_bought_clear_and_archive_list_from_the_app(door):
+    lists.add_items("groceries", ["milk", "eggs"])
+    lists.tick_items("groceries", ["milk"], by="Ravi")
+    assert door("POST", "/lists/groceries/archive-done", {})[0] == 200
+    assert door("GET", "/lists")[1]["lists"][0]["done"] == 0
+    assert door("POST", "/lists/groceries/clear", {})[0] == 200
+    assert door("GET", "/lists")[1]["lists"][0]["count"] == 0
+    assert door("POST", "/lists/groceries/archive", {})[0] == 200
+    assert door("GET", "/lists")[1]["lists"][0]["archived"] is True
+    assert door("POST", "/lists/groceries/unarchive", {})[0] == 200
+    assert door("GET", "/lists")[1]["lists"][0]["archived"] is False

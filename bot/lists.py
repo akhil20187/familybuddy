@@ -18,12 +18,47 @@ find dates without asking the model. Everything else goes in fields.
 
 import json
 import re
-from datetime import date
+from datetime import date, datetime
 
 # Where all the lists are saved.
 LISTS_FILE = "lists.json"
 # The grocery-only file from before we had many lists. Read once, to carry it over.
 OLD_GROCERY_FILE = "groceries.json"
+# Settings about whole lists, such as which ones are archived.
+META_FILE = "lists_meta.json"
+
+# Grocery sections, as in the app's design, and words that place an item in one.
+# Buddy can also name the section itself; anything unknown goes under "Other".
+SECTIONS = {
+    "Fruit and veg": "banana apple mango orange grape papaya guava pomegranate lemon lime tomato onion potato "
+                     "garlic ginger chilli chili coriander dhania mint pudina spinach palak methi carrot beans "
+                     "peas cabbage cauliflower gobi brinjal baingan okra bhindi cucumber capsicum pumpkin lauki "
+                     "gourd beetroot radish mooli curry leaves coconut fruit veg vegetable",
+    "Dairy and eggs": "milk curd dahi yogurt yoghurt paneer cheese butter ghee cream egg eggs buttermilk lassi",
+    "Staples": "atta flour maida rice dal daal lentil toor moong masoor chana rajma besan sooji rava poha "
+               "sugar salt oil jaggery gur spice masala turmeric haldi jeera cumin mustard rai pepper "
+               "hing tea coffee",
+    "Breakfast and bakery": "bread roti chapati paratha bun pav cornflakes oats muesli cereal jam honey biscuit "
+                            "biscuits rusk cake",
+    "Snacks and drinks": "chips namkeen snack chocolate juice soda cola water noodles maggi pasta sauce ketchup "
+                         "pickle",
+    "Meat and fish": "chicken mutton fish prawn prawns meat",
+    "Household": "soap detergent dishwash vim surf harpic phenyl cleaner tissue foil garbage bags broom "
+                 "mop bulb battery matchbox agarbatti",
+    "Personal care": "toothpaste toothbrush shampoo conditioner lotion cream deodorant razor sanitary pads "
+                     "diapers sunscreen",
+}
+SECTION_ORDER = list(SECTIONS) + ["Other"]
+
+
+def guess_section(name):
+    """Which grocery section an item belongs in, from the words in its name."""
+    words = re.findall(r"[a-z]+", name.lower())
+    for section, known in SECTIONS.items():
+        known_words = set(known.split())
+        if any(w in known_words or w.rstrip("s") in known_words or w.rstrip("es") in known_words for w in words):
+            return section
+    return "Other"
 
 
 def tidy(text):
@@ -62,6 +97,10 @@ def as_item(entry, list_name=""):
         "fields": fields,
         "added": entry.get("added"),
         "by": entry.get("by"),
+        # Kept only from saved data: add_items drops these when they come from the model.
+        "done": entry.get("done") if isinstance(entry.get("done"), dict) else None,
+        "archived": entry.get("archived"),
+        "section": entry.get("section"),
     }
 
 
@@ -70,6 +109,14 @@ def merge(items, new):
     for existing in items:
         if existing["name"] != new["name"]:
             continue
+        if existing.get("done") or existing.get("archived"):
+            # Bought or cleared before, and needed again: back on the list, as new.
+            existing.pop("done", None)
+            existing.pop("archived", None)
+            existing["added"] = date.today().isoformat()
+            if new.get("by"):
+                existing["by"] = new["by"]
+            return "added"
         changed = False
         if new["due"] and new["due"] != existing["due"]:
             existing["due"] = new["due"]
@@ -84,8 +131,9 @@ def merge(items, new):
         return "updated" if changed else "already"
 
     new["fields"] = {key: value for key, value in new["fields"].items() if value}
-    if not new.get("by"):
-        new.pop("by", None)  # only kept when we know who added it
+    for key in ("by", "done", "archived", "section"):
+        if not new.get(key):
+            new.pop(key, None)  # only kept when there is something to keep
     # Note the day it joined the list, so the agent can later notice things that have sat a long time.
     if not new.get("added"):
         new["added"] = date.today().isoformat()
@@ -124,6 +172,27 @@ def load_all():
     return {"groceries": old} if old else {}
 
 
+def load_meta():
+    meta = read_json(META_FILE)
+    return meta if isinstance(meta, dict) else {}
+
+
+def save_meta(meta):
+    with open(META_FILE, "w") as f:
+        json.dump(meta, f, indent=2)
+
+
+def set_list_archived(list_name, archived):
+    """Archive a whole list (a one-off list that is finished), or bring it back."""
+    list_name = tidy(list_name)
+    meta = load_meta()
+    names = set(meta.get("archived", []))
+    names.add(list_name) if archived else names.discard(list_name)
+    meta["archived"] = sorted(names)
+    save_meta(meta)
+    return ("Archived the " if archived else "Brought back the ") + list_name + " list."
+
+
 def save_all(all_lists):
     """Write every list to the file. Empty lists are dropped."""
     with open(LISTS_FILE, "w") as f:
@@ -153,10 +222,11 @@ def label(item):
 
 
 def items(list_name):
-    """Everything on one list, in its everyday form (without the added-on date)."""
+    """What is still to do on one list, in its everyday form. Ticked-off items are left out."""
     return [
         {"name": item["name"], "due": item["due"], "fields": item["fields"]}
         for item in load_all().get(tidy(list_name), [])
+        if not item.get("done") and not item.get("archived")
     ]
 
 
@@ -171,6 +241,7 @@ def show_lists():
         return "There are no lists yet."
     parts = []
     for name, entries in all_lists.items():
+        entries = [i for i in entries if not i.get("done") and not i.get("archived")]
         summary = str(len(entries)) + (" item" if len(entries) == 1 else " items")
         used = fields_used(entries)
         if used:
@@ -182,9 +253,13 @@ def show_lists():
 def show_list(list_name):
     list_name = tidy(list_name)
     entries = items(list_name)
-    if not entries:
+    everything = load_all().get(list_name)
+    if not everything:
         return "There is no list called " + list_name + ". " + show_lists()
-    text = list_name + ": " + ", ".join(label(item) for item in entries) + "."
+    bought = [i["name"] for i in everything if i.get("done") and not i.get("archived")]
+    text = list_name + ": " + (", ".join(label(item) for item in entries) if entries else "nothing left on it") + "."
+    if bought:
+        text += " Bought or done recently (ticked off, not on the list): " + ", ".join(bought) + "."
     used = fields_used(entries)
     if used:
         text += " Fields used on this list: " + ", ".join(used) + "."
@@ -213,17 +288,92 @@ def as_entries(given):
 
 
 def summary():
-    """Every list with how many things are on it, for the app's Lists screen."""
-    return [{"name": name, "count": len(entries)} for name, entries in load_all().items()]
+    """Every list with how much is left and how much was ticked off, for the app's Lists screen."""
+    archived = set(load_meta().get("archived", []))
+    return [
+        {
+            "name": name,
+            "count": sum(1 for i in entries if not i.get("done") and not i.get("archived")),
+            "done": sum(1 for i in entries if i.get("done") and not i.get("archived")),
+            "archived": name in archived,
+        }
+        for name, entries in load_all().items()
+    ]
 
 
 def full_items(list_name):
-    """One list in full, with when and by whom each thing was added, for the app."""
+    """One list in full, with who added and ticked each thing and when, for the app."""
     return [
         {"name": item["name"], "due": item["due"], "fields": item["fields"],
-         "added": item.get("added"), "by": item.get("by")}
+         "added": item.get("added"), "by": item.get("by"), "done": item.get("done"),
+         "archived": item.get("archived"),
+         "section": item.get("section") or (guess_section(item["name"]) if tidy(list_name) == "groceries" else None)}
         for item in load_all().get(tidy(list_name), [])
     ]
+
+
+def tick_items(list_name, item_names, by=None):
+    """Mark things as bought or done. They stay on the list, ticked, until archived."""
+    list_name = tidy(list_name)
+    all_lists = load_all()
+    current = all_lists.get(list_name, [])
+    ticked, missing = [], []
+    for raw in as_entries(item_names):
+        name = as_item(raw)["name"]
+        match = next((i for i in current if i["name"] == name and not i.get("done")), None)
+        if match:
+            match["done"] = {"by": str(by) if by else None, "at": datetime.now().isoformat(timespec="minutes")}
+            ticked.append(name)
+        elif name:
+            missing.append(name)
+    save_all(all_lists)
+    parts = []
+    if ticked:
+        parts.append("Ticked off on " + list_name + ": " + ", ".join(ticked) + ".")
+    if missing:
+        parts.append("Not on the list: " + ", ".join(missing) + ".")
+    return " ".join(parts) or "Nothing to tick off."
+
+
+def untick_items(list_name, item_names):
+    """Undo a tick: the thing goes back on the list."""
+    list_name = tidy(list_name)
+    all_lists = load_all()
+    for raw in as_entries(item_names):
+        name = as_item(raw)["name"]
+        for item in all_lists.get(list_name, []):
+            if item["name"] == name:
+                item.pop("done", None)
+                item.pop("archived", None)
+    save_all(all_lists)
+    return "Put back on " + list_name + "."
+
+
+def clear_list(list_name):
+    """Start a list fresh: everything on it, left or ticked, is tidied into its history."""
+    list_name = tidy(list_name)
+    all_lists = load_all()
+    now = datetime.now().isoformat(timespec="minutes")
+    for item in all_lists.get(list_name, []):
+        item.setdefault("archived", now)
+        if not item.get("archived"):
+            item["archived"] = now
+    save_all(all_lists)
+    return "Cleared the " + list_name + " list. Everything on it is in its history."
+
+
+def archive_done(list_name):
+    """Tidy away everything ticked off. It is kept, marked archived, so it can still be looked back at."""
+    list_name = tidy(list_name)
+    all_lists = load_all()
+    now = datetime.now().isoformat(timespec="minutes")
+    count = 0
+    for item in all_lists.get(list_name, []):
+        if item.get("done") and not item.get("archived"):
+            item["archived"] = now
+            count += 1
+    save_all(all_lists)
+    return "Archived " + str(count) + " ticked-off item" + ("" if count == 1 else "s") + " on " + list_name + "."
 
 
 def add_items(list_name, entries, by=None):
@@ -240,6 +390,14 @@ def add_items(list_name, entries, by=None):
         item = as_item(entry, list_name)
         if not item["name"]:
             continue
+        # Ticks and archiving happen only through their own actions, never by adding.
+        item.pop("done", None)
+        item.pop("archived", None)
+        if list_name == "groceries":
+            if item.get("section") not in SECTIONS:
+                item["section"] = guess_section(item["name"])
+        else:
+            item.pop("section", None)
         # Who added it comes only from the program, never from the item itself (the model writes those).
         item.pop("by", None)
         if by:
@@ -252,6 +410,9 @@ def add_items(list_name, entries, by=None):
         now = next(i for i in current if i["name"] == item["name"])
         outcomes[outcome].append(label(now))
     save_all(all_lists)
+    # Adding to a finished, archived list brings it back.
+    if list_name in load_meta().get("archived", []):
+        set_list_archived(list_name, False)
 
     parts = []
     if outcomes["added"]:

@@ -78,6 +78,12 @@ TOOLS = [
                                     "'electricity bill', 'ramesh plumber'."
                                 ),
                             },
+                            "section": {
+                                "type": "string",
+                                "enum": ["Fruit and veg", "Dairy and eggs", "Staples", "Breakfast and bakery",
+                                         "Snacks and drinks", "Meat and fish", "Household", "Personal care", "Other"],
+                                "description": "Groceries only: the shop section it belongs in. Leave out if unsure.",
+                            },
                             "due": {
                                 "type": "string",
                                 "description": (
@@ -113,12 +119,32 @@ TOOLS = [
         },
     },
     {
+        "name": "tick_items",
+        "description": (
+            "Tick items off a list because they were bought, done, fixed, paid or called. "
+            "They stay on the list, ticked, so the family can see what was done. Give item "
+            "names only. Names must match the saved names, so call show_list first unless "
+            "you have already seen that list in this conversation."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "list": LIST_NAME,
+                "items": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Item names to tick off, for example ['milk', 'eggs'].",
+                },
+            },
+            "required": ["list", "items"],
+        },
+    },
+    {
         "name": "remove_items",
         "description": (
-            "Remove one or more items from a list. Use when something is bought, done, "
-            "paid or no longer needed. Give item names only. Names must match the saved "
-            "names, so call show_list first unless you have already seen that list in "
-            "this conversation."
+            "Delete items from a list completely, only when they were added by mistake or "
+            "are no longer wanted. When something was bought or done, use tick_items instead. "
+            "Give item names only, matching the saved names."
         ),
         "input_schema": {
             "type": "object",
@@ -430,6 +456,8 @@ def run_tool(name, tool_input, context=None):
         return lists.show_list(list_name)
     if name == "add_items":
         return lists.add_items(list_name, tool_input.get("items", []), by=context.get("sender"))
+    if name == "tick_items":
+        return lists.tick_items(list_name, tool_input.get("items", []), by=context.get("sender"))
     if name == "remove_items":
         return lists.remove_items(list_name, tool_input.get("items", []))
     if name == "set_reminder":

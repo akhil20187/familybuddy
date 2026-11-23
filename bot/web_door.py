@@ -106,7 +106,7 @@ def make_server(port, secret, ask=None):
             if not self.allowed():
                 return
             address = urlparse(self.path).path
-            match = re.fullmatch(r"/lists/([^/]+)/(add|remove)", address)
+            match = re.fullmatch(r"/lists/([^/]+)/(add|remove|tick|untick|archive-done|clear|archive|unarchive)", address)
             if match:
                 return self.change_list(lists.tidy(unquote(match.group(1))), match.group(2))
             if address != "/message":
@@ -132,16 +132,33 @@ def make_server(port, secret, ask=None):
             self.send_json(200, {"reply": answer or "", "outbox_id": number})
 
         def change_list(self, list_name, how):
-            """Add to or tick off a list from the app's list screens."""
+            """Change a list from the app's list screens."""
             body = self.read_body()
+            whole_list = {
+                "archive-done": lambda: lists.archive_done(list_name),
+                "clear": lambda: lists.clear_list(list_name),
+                "archive": lambda: lists.set_list_archived(list_name, True),
+                "unarchive": lambda: lists.set_list_archived(list_name, False),
+            }
+            if how in whole_list:
+                if not list_name:
+                    return self.send_json(400, {"error": "which list?"})
+                with gateway.TURN_LOCK:
+                    said = whole_list[how]()
+                return self.send_json(200, {"ok": True, "said": said})
             things = (body or {}).get("items")
             if (not list_name or not isinstance(things, list) or not things
                     or not all(isinstance(t, str) and t.strip() and len(t) <= 200 for t in things)):
                 return self.send_json(400, {"error": "items must be a list of names"})
             # Waits its turn like a chat message, so it never clashes with Buddy changing the same list.
             with gateway.TURN_LOCK:
+                who = str(body.get("by") or "").strip() or None
                 if how == "add":
-                    said = lists.add_items(list_name, things, by=str(body.get("by") or "").strip() or None)
+                    said = lists.add_items(list_name, things, by=who)
+                elif how == "tick":
+                    said = lists.tick_items(list_name, things, by=who)
+                elif how == "untick":
+                    said = lists.untick_items(list_name, things)
                 else:
                     said = lists.remove_items(list_name, things)
             self.send_json(200, {"ok": True, "said": said})
