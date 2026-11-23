@@ -48,9 +48,38 @@ def test_bad_add_is_400(door):
     assert door("POST", "/lists/groceries/add", {"items": [""], "by": "A"})[0] == 400
 
 
-def test_notes_page_shows_the_family_notes(door):
-    memory.save(["Dadi avoids sugar", "Aarav is in class 3B"])
-    assert door("GET", "/notes") == (200, {"notes": ["Dadi avoids sugar", "Aarav is in class 3B"]})
+def test_notes_page_shows_the_family_facts(door):
+    fact = memory.add("Dadi", "health", "Avoids sugar.", "buddy")
+    assert door("GET", "/notes") == (200, {"facts": [fact]})
+
+
+def test_a_grown_up_adds_changes_and_deletes_a_fact(door):
+    status, body = door("POST", "/notes", {"person": "Aarav", "kind": "health", "text": "Allergic to peanuts."})
+    assert status == 200 and body["fact"]["by"] == "grown-up"
+    tag = body["fact"]["id"]
+    status, body = door("POST", "/notes/" + tag + "/edit", {"text": "Allergic to cashews."})
+    assert status == 200 and (body["fact"]["text"], body["fact"]["person"]) == ("Allergic to cashews.", "Aarav")
+    assert memory.notes() == ["Allergic to cashews."]
+    assert door("POST", "/notes/" + tag + "/remove") == (200, {"ok": True})
+    assert memory.facts() == []
+
+
+def test_a_fact_deleted_elsewhere_is_a_plain_404(door):
+    for path in ("/notes/abc123/edit", "/notes/abc123/remove", "/notes/../x/edit"):
+        status, body = door("POST", path, {"text": "x"})
+        assert status == 404 and "gone" in body["error"]
+
+
+def test_a_bad_fact_is_400_and_nothing_is_saved(door):
+    assert door("POST", "/notes", {"person": "Dadi", "kind": "health", "text": "  "})[0] == 400
+    status, body = door("POST", "/notes", {"person": "Dadi", "kind": "mood", "text": "Happy."})
+    assert status == 400 and body["error"].startswith("Pick a kind")
+    assert memory.facts() == []
+
+
+def test_fact_pages_need_the_secret(door):
+    assert door("GET", "/notes", secret="wrong")[0] == 401
+    assert door("POST", "/notes", {"person": "Dadi", "kind": "food", "text": "x"}, secret=None)[0] == 401
 
 
 def test_ai_settings_change_the_model_in_memory_only(door, monkeypatch, tmp_path):

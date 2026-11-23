@@ -172,7 +172,7 @@ def make_server(port, secret, ask=None):
                 name = lists.tidy(unquote(address.path[len("/lists/"):]))
                 return self.send_json(200, {"name": name, "items": lists.full_items(name)})
             if address.path == "/notes":
-                return self.send_json(200, {"notes": memory.notes()})
+                return self.send_json(200, {"facts": memory.facts()})
             if address.path == "/people":
                 return self.send_json(200, {"people": people.all_people()})
             if address.path.startswith("/timetable/"):
@@ -284,6 +284,8 @@ def make_server(port, secret, ask=None):
                 return self.send_json(200, {"week": week})
             if address == "/people" or address.startswith("/people/") or address.startswith("/calendar/"):
                 return self.family_and_calendar(address)
+            if address == "/notes" or address.startswith("/notes/"):
+                return self.change_facts(address)
             match = re.fullmatch(r"/lists/([^/]+)/(add|remove|tick|untick|archive-done|clear|archive|unarchive|edit)", address)
             if match:
                 return self.change_list(lists.tidy(unquote(match.group(1))), match.group(2))
@@ -321,6 +323,29 @@ def make_server(port, secret, ask=None):
             # It is labelled with its thread, so it lands back in the thread it answers.
             number = deliver.send_message(chatlog.log_name(chat_id, thread), answer) if answer else None
             self.send_json(200, {"reply": answer or "", "outbox_id": number})
+
+        def change_facts(self, address):
+            """A grown-up adds, changes or deletes one of Buddy's facts in the app (Me, About the family)."""
+            body = self.read_body() or {}
+            if not isinstance(body, dict):
+                return self.send_json(400, {"error": "bad request"})
+            gone = "That fact is gone. It may have been deleted on another phone."
+            try:
+                if address == "/notes":
+                    fact = memory.add(body.get("person"), body.get("kind"), body.get("text"), "grown-up")
+                    return self.send_json(200, {"fact": fact})
+                match = re.fullmatch(r"/notes/([0-9a-f]{6})/(edit|remove)", address)
+                if not match:
+                    return self.send_json(404, {"error": gone})
+                if match.group(2) == "remove":
+                    memory.remove(match.group(1))
+                    return self.send_json(200, {"ok": True})
+                changes = {key: body[key] for key in ("person", "kind", "text") if key in body}
+                return self.send_json(200, {"fact": memory.edit(match.group(1), changes, "grown-up")})
+            except LookupError:
+                return self.send_json(404, {"error": gone})
+            except ValueError as problem:
+                return self.send_json(400, {"error": str(problem)[:1].upper() + str(problem)[1:] + "."})
 
         def family_and_calendar(self, address):
             """Add, change or remove family people and calendar events."""
