@@ -22,7 +22,9 @@ export function dayHeading(s: string) {
   const short = fromIso(s).toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
   if (s === t) return `Today · ${short}`;
   if (s === addDays(t, 1)) return `Tomorrow · ${short}`;
-  return fromIso(s).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  // The year is shown whenever it isn't this year, so last year's dates never pass for this year's.
+  const otherYear = s.slice(0, 4) !== t.slice(0, 4);
+  return fromIso(s).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", ...(otherYear ? { year: "numeric" } : {}) });
 }
 
 /** "17:30" -> "5:30 pm". */

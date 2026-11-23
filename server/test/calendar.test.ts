@@ -132,3 +132,12 @@ test("one event can be opened by its id", async () => {
   expect(r.body.title).toBe("Drawing");
   expect((await admin.call("GET", "/api/calendar/nothere")).status).toBe(404);
 });
+
+test("adding the same uploaded events again says they were already there", async () => {
+  const admin = await signInAdmin(server);
+  const events = [{ title: "Diwali", date: "2026-11-08" }, { title: "PTM", date: "2026-11-28" }];
+  expect((await admin.call("POST", "/api/calendar/add-many", { events })).body).toEqual({ added: 2, already: 0 });
+  const again = await admin.call("POST", "/api/calendar/add-many", { events: [...events, { title: "Sports day", date: "2026-12-05" }] });
+  expect(again.body).toEqual({ added: 1, already: 2 });
+  expect(bot.events.length).toBe(3);
+});

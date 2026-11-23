@@ -130,7 +130,7 @@ export const api = {
   addEvent: (event: Partial<CalEvent>) => call<{ event: CalEvent }>("POST", "/api/calendar", { event }),
   changeEvent: (id: string, changes: Partial<CalEvent>) => call("POST", `/api/calendar/${encodeURIComponent(id)}/edit`, { changes }),
   removeEvent: (id: string) => call("POST", `/api/calendar/${encodeURIComponent(id)}/remove`, {}),
-  addEvents: (events: FoundEvent[]) => call<{ added: number }>("POST", "/api/calendar/add-many", { events }),
+  addEvents: (events: FoundEvent[]) => call<{ added: number; already: number }>("POST", "/api/calendar/add-many", { events }),
   /** Send a school calendar PDF or photo; Buddy reads it and sends back what it found, unsaved. */
   readCalendarFile: async (form: FormData) => {
     let res: Response;

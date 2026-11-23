@@ -100,14 +100,32 @@ def add_event(given, by=None, source="app", by_chat=None):
     if source == "upload":
         given = {**given, "school": True}  # anything read from a school calendar is a school event
     event = clean(given)
+    events = load()
+    if source == "upload":
+        # The same school calendar uploaded again (or as a PDF and a photo) adds nothing new.
+        same = _same_upload(event, events)
+        if same is not None:
+            return {**same, "duplicate": True}
     event["id"] = uuid.uuid4().hex[:10]
     event["added_by"] = str(by) if by else ""
     event["added_by_chat"] = str(by_chat) if by_chat else ""
     event["source"] = source
-    events = load()
     events.append(event)
     save(events)
     return event
+
+
+def _same_upload(event, events):
+    """An event already saved with the same name, first day and people (end days read from a
+    photo can differ by a day, so they don't count)."""
+    title = " ".join(event["title"].lower().split())
+    who = sorted(w.lower() for w in event["who"])
+    return next(
+        (e for e in events
+         if " ".join(e["title"].lower().split()) == title and e["date"] == event["date"]
+         and sorted(w.lower() for w in e.get("who", [])) == who),
+        None,
+    )
 
 
 def change_event(event_id, changes):

@@ -471,11 +471,16 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     if (!me) return needSignIn(c);
     const b = await c.req.json().catch(() => ({}));
     const events = Array.isArray(b.events) ? b.events.slice(0, 200) : [];
+    let added = 0;
+    let already = 0;
     for (const event of events) {
       const res = await viaBot(c, "POST", "/calendar/add", { event, by: me.name, by_chat: `app:${me.id}`, source: "upload" });
       if (res.status !== 200) return res;
+      const body = (await res.clone().json().catch(() => ({}))) as { duplicate?: boolean };
+      if (body.duplicate) already++;
+      else added++;
     }
-    return c.json({ added: events.length }, 201);
+    return c.json({ added, already }, 201);
   });
   app.post("/api/calendar/read", async (c) => {
     if (!(await signedIn(c))) return needSignIn(c);

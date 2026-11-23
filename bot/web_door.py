@@ -201,7 +201,8 @@ def make_server(port, secret, ask=None):
                     if address == "/calendar/add":
                         event = family_calendar.add_event(body.get("event") or {}, by=body.get("by"),
                                                           source=body.get("source") or "app", by_chat=body.get("by_chat"))
-                        return self.send_json(200, {"event": event})
+                        duplicate = bool(event.pop("duplicate", False))
+                        return self.send_json(200, {"event": event, "duplicate": duplicate})
                     found = re.fullmatch(r"/(people|calendar)/([0-9a-f]{1,32})/(edit|remove)", address)
                     if not found:
                         return self.send_json(404, {"error": "no such page"})

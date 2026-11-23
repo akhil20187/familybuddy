@@ -130,6 +130,8 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       }
       if (req.method === "POST" && url.pathname === "/calendar/add") {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(b.event?.date ?? "")) return send(res, 400, { error: "date must be a date written YYYY-MM-DD" });
+        const same = bot.events.find((e: any) => b.source === "upload" && e.title === b.event.title && e.date === b.event.date);
+        if (same) return send(res, 200, { event: same, duplicate: true });
         const event = { ...b.event, id: "e" + (bot.events.length + 1), added_by: b.by, added_by_chat: b.by_chat, source: b.source ?? "app" };
         bot.events.push(event);
         return send(res, 200, { event });

@@ -9,7 +9,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, type FoundEvent, type TimetableInfo } from "@/lib/api";
 import { BackLink } from "@/lib/BackLink";
-import { dayHeading, niceTime } from "@/lib/dates";
+import { dayHeading, niceTime, today } from "@/lib/dates";
 import { useFamily } from "@/lib/family";
 import { BLOCK } from "@/lib/PeriodBlocks";
 import { formWith, pickPdfOrPhoto, type PickedFile } from "@/lib/pickFile";
@@ -21,6 +21,10 @@ import { Button, ErrorText, Page, SectionHeading, styles } from "@/lib/ui";
 type Kind = "calendar" | "timetable";
 type Row = FoundEvent & { keep: boolean; editing?: boolean };
 const DAY_NAMES: Record<string, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat" };
+
+const isIsoDate = (d?: string): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d));
+/** Over before today (weekly events never are). */
+const isPast = (e: FoundEvent) => e.repeat !== "weekly" && isIsoDate(e.date) && (e.end_date || e.date) < today();
 
 export default function Upload() {
   const params = useLocalSearchParams<{ kind?: Kind; name?: string }>();
@@ -57,7 +61,8 @@ export default function Upload() {
       if (kind === "calendar") {
         const { events } = await api.readCalendarFile(formWith(file, { who: JSON.stringify(who) }));
         if (!events.length) setError("Buddy couldn't find any dated events in that file. Try a clearer photo, or a PDF if the school sent one.");
-        setRows(events.map((e) => ({ ...e, keep: true })));
+        // Dates that have already passed start unticked (often last year's calendar).
+        setRows(events.map((e) => ({ ...e, keep: !isPast(e) })));
       } else {
         const [{ week: found }, now] = await Promise.all([api.readTimetableFile(formWith(file)), api.timetable(timetableChild).catch(() => null)]);
         if (!Object.values(found).some((p) => p.length)) setError("Buddy couldn't find any periods in that file. Try a clearer photo or the PDF.");
@@ -78,11 +83,12 @@ export default function Upload() {
     if (!chosen.length) return setError("Tick at least one thing to add.");
     setSaving(true);
     try {
-      await api.addEvents(chosen);
+      const { added, already } = await api.addEvents(chosen);
       const first = [...chosen].sort((a, b) => a.date.localeCompare(b.date))[0];
+      const was = already ? ` ${already} ${already === 1 ? "was" : "were"} already on the calendar, so ${already === 1 ? "it wasn't" : "they weren't"} added again.` : "";
       setDone({
-        title: `Added ${chosen.length} ${chosen.length === 1 ? "event" : "events"}`,
-        text: `From ${file?.name}. The first is ${first.title} on ${dayHeading(first.date)}.`,
+        title: added ? `Added ${added} ${added === 1 ? "event" : "events"}` : "Nothing new to add",
+        text: added ? `From ${file?.name}. The first is ${first.title} on ${dayHeading(first.date)}.${was}` : `Everything in ${file?.name} is already on the calendar.`,
       });
     } catch (problem) {
       setError((problem as Error).message);
@@ -111,6 +117,8 @@ export default function Upload() {
 
   const change = (i: number, patch: Partial<Row>) => setRows((all) => all?.map((r, j) => (j === i ? { ...r, ...patch } : r)) ?? null);
   const kept = (rows ?? []).filter((r) => r.keep).length;
+  const pastCount = (rows ?? []).filter(isPast).length;
+  const lastDate = (rows ?? []).map((r) => r.end_date || r.date).filter(isIsoDate).sort().pop() ?? "";
   const periodCount = week ? Object.values(week).reduce((n, p) => n + p.length, 0) : 0;
   const currentCount = current ? Object.values(current.week).reduce((n, p) => n + p.length, 0) : 0;
 
@@ -258,6 +266,13 @@ export default function Upload() {
         ) : (
           <View style={{ gap: 4 }}>
             <SectionHeading>Buddy found {rows.length} in {file?.name} · untick anything wrong, tap a row to fix it</SectionHeading>
+            {pastCount ? (
+              <Text style={[s.replaces, { marginVertical: 6 }]}>
+                {pastCount === rows.length
+                  ? `All of these dates have already passed (the last is ${dayHeading(lastDate)}). This looks like an old calendar, so nothing is ticked.`
+                  : `${pastCount} of these ${pastCount === 1 ? "date has" : "dates have"} already passed, so ${pastCount === 1 ? "it is" : "they are"} unticked.`}
+              </Text>
+            ) : null}
             {rows.map((r, i) => (
               <View key={i} style={[styles.row, { alignItems: "flex-start" }]}>
                 <Pressable accessibilityRole="checkbox" aria-checked={r.keep} aria-label={`Add ${r.title}`} onPress={() => change(i, { keep: !r.keep })} style={[s.tick, r.keep && s.tickOn]} hitSlop={10}>

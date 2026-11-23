@@ -188,3 +188,21 @@ def test_one_event_can_be_fetched_by_id(tmp_list, door):
     assert cal.get_event(e["id"])["date"] == "2026-11-04"  # the first day, not a later week
     assert door("GET", f"/calendar/{e['id']}")[1]["event"]["title"] == "Drawing"
     assert door("GET", "/calendar/ffffffff")[0] == 404
+
+
+# ---- The same school calendar uploaded twice ----
+
+def test_uploading_the_same_event_again_keeps_the_first_and_says_so(tmp_list, door):
+    first = cal.add_event({"title": "Diwali - Holiday", "date": "2026-11-08", "who": ["Aarav"]}, source="upload")
+    again = cal.add_event({"title": "diwali - holiday ", "date": "2026-11-08", "end_date": "2026-11-09", "who": ["Aarav"]}, source="upload")
+    assert again["id"] == first["id"] and again.get("duplicate") is True
+    assert len(cal.load()) == 1
+    status, body = door("POST", "/calendar/add", {"event": {"title": "Diwali - Holiday", "date": "2026-11-08", "who": ["Aarav"]}, "source": "upload"})
+    assert status == 200 and body["duplicate"] is True and len(cal.load()) == 1
+
+
+def test_same_title_on_another_day_or_for_another_child_is_a_new_event(tmp_list):
+    cal.add_event({"title": "PTM", "date": "2026-11-28", "who": ["Aarav"]}, source="upload")
+    cal.add_event({"title": "PTM", "date": "2026-12-05", "who": ["Aarav"]}, source="upload")
+    cal.add_event({"title": "PTM", "date": "2026-11-28", "who": ["Aarvi"]}, source="upload")
+    assert len(cal.load()) == 3
