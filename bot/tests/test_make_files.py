@@ -81,3 +81,12 @@ def test_kids_can_have_files_made_for_them(tmp_list):
     tools.run_tool("make_file", {"kind": "docx", "title": "My story", "content": DOC},
                    {"chat_id": "app:kid:p1#4", "sender": "Aarav", "sender_id": "kid:p1", "kid": True})
     assert deliver.outbox_since(0)[0]["file"]["name"] == "My story.docx"
+
+
+def test_text_that_looks_like_a_formula_stays_text_in_a_spreadsheet(tmp_path):
+    # Words can come from a web page; "=..." must never become a live formula.
+    rows = [["=HYPERLINK(\"https://evil.example\",\"click\")", "=1+1", "@SUM(A1)", "-5 apples", 7]]
+    path, _ = make_files.build("xlsx", "Sheet", {"sheets": [{"name": "a", "rows": rows}]}, str(tmp_path))
+    sheet = load_workbook(path)["a"]
+    assert [c.data_type for c in sheet[1]][:4] == ["s", "s", "s", "s"]
+    assert sheet["B1"].value == "=1+1" and sheet["E1"].value == 7

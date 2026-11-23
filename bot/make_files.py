@@ -75,8 +75,12 @@ def make_xlsx(path, title, content):
         # A sheet's name can't have some characters and is at most 31 long.
         name = re.sub(r"[\[\]:*?/\\]", " ", text(sheet.get("name")))[:31] or f"Sheet {number}"
         page = book.create_sheet(name)
-        for row in sheet.get("rows") or []:
-            page.append([cell(v) for v in (row or [])])
+        for number_of_row, row in enumerate(sheet.get("rows") or [], 1):
+            for number_of_column, value in enumerate(row or [], 1):
+                box = page.cell(number_of_row, number_of_column, cell(value))
+                # Words can come from a web page: "=…" (or + - @) must stay words, never a live formula.
+                if isinstance(box.value, str) and box.value[:1] in "=+-@":
+                    box.data_type = "s"
     book.save(path)
 
 
