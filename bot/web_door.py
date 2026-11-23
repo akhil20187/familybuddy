@@ -41,6 +41,9 @@ from model import ask_for_files, ask_model
 
 PORT = 8787
 MAX_TEXT = 4000
+# Added to what a kid on the family iPad says, so Buddy knows it's talking to a child.
+KID_NOTE = ("(this is a child in the family on the kids' iPad: keep answers short, simple and kind; "
+            "don't share or change grown-up things like bills, family papers or other people's chats)")
 # A thread's name: short, plain letters and numbers, so it can't be mistaken for anything else.
 THREAD_NAME = re.compile(r"[A-Za-z0-9_-]{1,40}")
 MAX_BODY = 64_000
@@ -180,7 +183,9 @@ def make_server(port, secret, ask=None):
             if not text or len(text) > MAX_TEXT:
                 return self.send_json(400, {"error": "text must be 1 to " + str(MAX_TEXT) + " characters"})
             try:
-                answer = gateway.answer_text(chat_id, name, user_id, text, ask=ask or ask_model, thread=thread)
+                # A kid on the family iPad: Buddy is told, so it answers simply and keeps grown-up things back.
+                note = KID_NOTE if body.get("kid") is True else ""
+                answer = gateway.answer_text(chat_id, name, user_id, text, ask=ask or ask_model, thread=thread, note=note)
             except Exception as problem:
                 print("The door could not answer:", type(problem).__name__)
                 return self.send_json(500, {"error": "Something went wrong on my side. Please try again."})

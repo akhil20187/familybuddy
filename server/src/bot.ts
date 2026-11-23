@@ -7,7 +7,7 @@ export class BotUnreachable extends Error {}
 
 export async function askBot(
   config: Config,
-  msg: { chatId: string; name: string; userId: string; text: string; thread?: string | null },
+  msg: { chatId: string; name: string; userId: string; text: string; thread?: string | null; kid?: boolean },
 ) {
   let res: Response;
   try {
@@ -18,6 +18,8 @@ export async function askBot(
       body: JSON.stringify({
         chat_id: msg.chatId, name: msg.name, user_id: msg.userId, text: msg.text,
         ...(msg.thread ? { thread: msg.thread } : {}),
+        // A kid on the family iPad: Buddy keeps it simple and keeps grown-up things to itself.
+        ...(msg.kid ? { kid: true } : {}),
       }),
       signal: AbortSignal.timeout(config.botTimeoutMs),
     });
@@ -74,7 +76,11 @@ export async function pollOutbox(pool: pg.Pool, config: Config) {
     if (!item.chat_id.startsWith("app:")) continue;
     const [userId, threadName] = item.chat_id.slice(4).split("#");
     // Only for people who exist; a message for an unknown chat is skipped.
-    const known = await pool.query(`SELECT 1 FROM "user" WHERE id = $1`, [userId]);
+    // (A kid has no account, but has chats.)
+    const known = await pool.query(
+      `SELECT 1 FROM "user" WHERE id = $1 UNION ALL SELECT 1 FROM threads WHERE user_id = $1 LIMIT 1`,
+      [userId],
+    );
     if (!known.rows[0]) continue;
     const already = await pool.query(`SELECT 1 FROM messages WHERE outbox_id = $1`, [item.id]);
     if (already.rows[0]) continue;

@@ -22,7 +22,9 @@ function Row({ title, href }: { title: string; href: Href }) {
 const roleName = (role: string) => (role === "admin" ? "Family admin" : "Grown-up");
 
 export default function Me() {
-  const { me, setMe } = useSession();
+  const { me, setMe, device, setDevice } = useSession();
+  const [ipadStep, setIpadStep] = useState<"" | "ask" | "busy">("");
+  const [ipadError, setIpadError] = useState("");
   const [family, setFamily] = useState<Person[]>([]);
   const [kids, setKids] = useState<FamilyPerson[]>([]);
   const [adding, setAdding] = useState(false);
@@ -53,7 +55,8 @@ export default function Me() {
   async function signOut() {
     await api.signOut().catch(() => {});
     setMe(null);
-    router.replace("/sign-in");
+    // On the family iPad, signing out hands it back to the kids.
+    router.replace(device.familyIpad ? "/who" : "/sign-in");
   }
 
   if (!me) return null;
@@ -152,6 +155,58 @@ export default function Me() {
             <Row title="What Buddy remembers about our family" href="/notes" />
             <Row title="Change password" href="/password" />
           </View>
+        </View>
+
+        <View style={{ gap: 8 }}>
+          <SectionHeading>Kids' iPad</SectionHeading>
+          {device.familyIpad ? (
+            <>
+              <Text style={styles.rowMeta}>This is the family iPad. When you sign out, it goes back to "Who's using?" for the kids.</Text>
+              <Button
+                title="Stop using this as the family iPad"
+                kind="quiet"
+                onPress={async () => {
+                  await api.forgetFamilyIpad().catch(() => {});
+                  setDevice({ familyIpad: false, kid: null });
+                }}
+              />
+            </>
+          ) : ipadStep ? (
+            <View style={s.addKid}>
+              <Text style={styles.rowText}>
+                Make this the kids' iPad? You'll be signed out here, and it will open on "Who's using?" so each kid
+                taps their photo. Kids only see their own chats, timetable and the groceries.
+              </Text>
+              <ErrorText>{ipadError}</ErrorText>
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    title="Yes, make it the kids' iPad"
+                    busy={ipadStep === "busy"}
+                    onPress={async () => {
+                      setIpadStep("busy");
+                      setIpadError("");
+                      try {
+                        await api.makeFamilyIpad();
+                        setDevice({ familyIpad: true, kid: null });
+                        setMe(null);
+                        router.replace("/who");
+                      } catch (problem) {
+                        setIpadError((problem as Error).message);
+                        setIpadStep("ask");
+                      }
+                    }}
+                  />
+                </View>
+                <View style={{ flex: 1 }}><Button title="Cancel" kind="outline" onPress={() => setIpadStep("")} /></View>
+              </View>
+            </View>
+          ) : (
+            <Pressable accessibilityRole="button" onPress={() => setIpadStep("ask")} style={styles.row}>
+              <Text style={[styles.rowText, { flex: 1 }]}>Make this the kids' iPad</Text>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
+          )}
         </View>
 
         <Button title="Sign out" onPress={signOut} kind="outline" />

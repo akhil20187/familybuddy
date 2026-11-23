@@ -2,6 +2,9 @@
 // so the address is empty; while developing it comes from .env.development.
 const BASE = process.env.EXPO_PUBLIC_SERVER_URL ?? "";
 
+/** A kid on the family iPad. */
+export type Kid = { id: string; name: string; colour: string; class_name: string };
+export type Device = { familyIpad: boolean; kid: Kid | null };
 export type Me = { id: string; name: string; username: string; role: "admin" | "member" };
 export type Message = { id: number; sender: "me" | "buddy"; text: string; createdAt: string };
 /** One of my chats with Buddy. `title` is empty until the first message; `last` is its newest message. */
@@ -193,6 +196,12 @@ export const api = {
   changePaper: (id: number, changes: { title?: string; person?: string; expires?: string | null }) =>
     call("POST", `/api/papers/${id}/edit`, changes),
   removePaper: (id: number) => call("POST", `/api/papers/${id}/remove`, {}),
+  device: () => call<Device>("GET", "/api/device"),
+  makeFamilyIpad: () => call("POST", "/api/device", {}),
+  forgetFamilyIpad: () => call("POST", "/api/device/forget", {}),
+  deviceKids: () => call<Kid[]>("GET", "/api/device/kids"),
+  pickKid: (id: string) => call<{ kid: Kid }>("POST", "/api/device/kid", { id }),
+  leaveKid: () => call("POST", "/api/device/leave-kid", {}),
   changePassword: (currentPassword: string, newPassword: string) =>
     call("POST", "/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: true }),
 };

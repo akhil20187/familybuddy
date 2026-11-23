@@ -7,7 +7,7 @@ import type { Config } from "../src/config.js";
 export type FakeBot = {
   url: string;
   outbox: { id: number; chat_id: string; text: string; at: string }[];
-  received: { chat_id: string; name: string; user_id: string; text: string; thread?: string }[];
+  received: { chat_id: string; name: string; user_id: string; text: string; thread?: string; kid?: boolean }[];
   /** How long the pretend Buddy takes to answer. */
   options: { delayMs: number };
   /** The pretend Buddy's lists: list name -> items. */
@@ -223,8 +223,18 @@ export function client(server: Server) {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    // Like a browser: new cookies replace ones with the same name, and emptied or expired ones go.
     const set = res.headers.getSetCookie?.() ?? [];
-    if (set.length) cookie = set.map((c) => c.split(";")[0]).join("; ");
+    if (set.length) {
+      const jar = new Map(cookie ? cookie.split("; ").map((c) => [c.split("=")[0], c] as [string, string]) : []);
+      for (const line of set) {
+        const pair = line.split(";")[0];
+        const [name, value] = [pair.split("=")[0], pair.slice(pair.indexOf("=") + 1)];
+        if (!value || /max-age=0|expires=thu, 01 jan 1970/i.test(line)) jar.delete(name);
+        else jar.set(name, pair);
+      }
+      cookie = [...jar.values()].join("; ");
+    }
     const text = await res.text();
     let json: any = null;
     try {

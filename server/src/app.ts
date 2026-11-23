@@ -4,6 +4,8 @@ import path from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { createHash, randomBytes } from "node:crypto";
 import { cors } from "hono/cors";
 import pg from "pg";
 import { ensureAdmin, hiddenEmail, makeAuth, migrateAuth, type Auth } from "./auth.js";
@@ -101,6 +103,114 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     return { id: u.id, name: u.name, username: u.username, role: u.role };
   }
 
+  // ---- The family iPad and kids ----
+  // A grown-up turns a device into the family iPad (their own sign-in is removed from it). On it,
+  // kids tap their photo to get into their own space: their chats, timetable and the groceries.
+  // Kids have no accounts; they are the family people Buddy keeps (kind "kid").
+  const DEVICE = "fb_device";
+  const KID = "fb_kid";
+  const hash = (token: string) => createHash("sha256").update(token).digest("hex");
+  const longCookie = {
+    httpOnly: true,
+    sameSite: "Lax" as const,
+    secure: config.publicUrl.startsWith("https://"),
+    path: "/",
+    maxAge: 60 * 60 * 24 * 400, // the most browsers keep a cookie
+  };
+  type Kid = { id: string; name: string; colour: string; class_name: string };
+
+  async function deviceOf(c: Context): Promise<number | null> {
+    const token = getCookie(c, DEVICE);
+    if (!token) return null;
+    const { rows } = await pool.query(`SELECT id FROM devices WHERE token_hash = $1`, [hash(token)]);
+    return rows[0]?.id ?? null;
+  }
+
+  async function kidsInFamily(): Promise<Kid[]> {
+    const { people } = await botGet<{ people: any[] }>(config, "/people");
+    return people
+      .filter((p) => p.kind === "kid")
+      .map((p) => ({ id: String(p.id), name: String(p.name), colour: String(p.colour ?? ""), class_name: String(p.class_name ?? "") }));
+  }
+
+  /** The kid using this family iPad right now, if any. */
+  async function kidOf(c: Context): Promise<(Me & { kid: Kid }) | null> {
+    const token = getCookie(c, KID);
+    if (!token) return null;
+    const device = await deviceOf(c);
+    if (!device) return null;
+    const { rows } = await pool.query(`SELECT person_id FROM kid_sessions WHERE token_hash = $1 AND device_id = $2`, [hash(token), device]);
+    if (!rows[0]) return null;
+    const kid = (await kidsInFamily().catch(() => [])).find((k) => k.id === rows[0].person_id);
+    if (!kid) return null;
+    return { id: `kid:${kid.id}`, name: kid.name, username: "", role: "kid", kid };
+  }
+
+  /** A grown-up, or else the kid using the family iPad. Only for things kids may do too. */
+  const whoAny = async (c: Context): Promise<Me | null> => (await whoIs(c)) ?? (await kidOf(c));
+
+  app.post("/api/device", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const token = randomBytes(32).toString("base64url");
+    await pool.query(`INSERT INTO devices (token_hash, made_by) VALUES ($1, $2)`, [hash(token), me.name]);
+    // The grown-up's own sign-in comes off this iPad, so kids can't reach grown-up things.
+    const out = await auth.api.signOut({ headers: c.req.raw.headers, asResponse: true });
+    for (const cookie of out.headers.getSetCookie()) c.header("set-cookie", cookie, { append: true });
+    setCookie(c, DEVICE, token, longCookie);
+    deleteCookie(c, KID, { path: "/" });
+    return c.json({ ok: true });
+  });
+
+  app.get("/api/device", async (c) => {
+    if (!(await deviceOf(c))) return c.json({ familyIpad: false, kid: null });
+    // Each check renews the cookies, so a family iPad in use never runs out.
+    setCookie(c, DEVICE, getCookie(c, DEVICE)!, longCookie);
+    const who = await kidOf(c);
+    if (who) setCookie(c, KID, getCookie(c, KID)!, longCookie);
+    return c.json({ familyIpad: true, kid: who ? who.kid : null });
+  });
+
+  app.get("/api/device/kids", async (c) => {
+    if (!(await deviceOf(c))) return c.json({ error: "This isn't the family iPad." }, 401);
+    try {
+      return c.json(await kidsInFamily());
+    } catch {
+      return c.json({ error: "Buddy isn't answering right now. Try again in a minute." }, 502);
+    }
+  });
+
+  app.post("/api/device/kid", async (c) => {
+    const device = await deviceOf(c);
+    if (!device) return c.json({ error: "This isn't the family iPad." }, 401);
+    const id = String((await c.req.json().catch(() => ({}))).id ?? "");
+    const kid = (await kidsInFamily().catch(() => [])).find((k) => k.id === id);
+    if (!kid) return c.json({ error: "That isn't one of the kids." }, 404);
+    // One kid at a time on this iPad: picking someone ends the last kid's turn.
+    await pool.query(`DELETE FROM kid_sessions WHERE device_id = $1`, [device]);
+    const token = randomBytes(32).toString("base64url");
+    await pool.query(`INSERT INTO kid_sessions (token_hash, device_id, person_id) VALUES ($1, $2, $3)`, [hash(token), device, kid.id]);
+    setCookie(c, KID, token, longCookie);
+    return c.json({ kid });
+  });
+
+  app.post("/api/device/leave-kid", async (c) => {
+    const device = await deviceOf(c);
+    if (device) await pool.query(`DELETE FROM kid_sessions WHERE device_id = $1`, [device]);
+    deleteCookie(c, KID, { path: "/" });
+    return c.json({ ok: true });
+  });
+
+  /** A grown-up signed in on the family iPad makes it an ordinary device again. */
+  app.post("/api/device/forget", async (c) => {
+    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    const device = await deviceOf(c);
+    if (device) await pool.query(`DELETE FROM devices WHERE id = $1`, [device]);
+    deleteCookie(c, DEVICE, { path: "/" });
+    deleteCookie(c, KID, { path: "/" });
+    return c.json({ ok: true });
+  });
+
   app.get("/api/me", async (c) => {
     const me = await whoIs(c);
     return me ? c.json(me) : c.json({ error: "Please sign in." }, 401);
@@ -191,7 +301,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const mine = asMessage(saved.rows[0]);
     let answer: { reply: string; outboxId: number | null };
     try {
-      answer = await askBot(config, { chatId: `app:${me.id}`, name: me.name, userId: me.id, text, thread: botThread(thread) });
+      answer = await askBot(config, { chatId: `app:${me.id}`, name: me.name, userId: me.id, text, thread: botThread(thread), kid: me.role === "kid" });
     } catch (problem) {
       // If Buddy answers later, the reply arrives through the outbox.
       if (problem instanceof BotUnreachable) return c.json({ mine, error: BOT_DOWN }, 502);
@@ -209,20 +319,20 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   }
 
   app.get("/api/chats", async (c) => {
-    const me = await whoIs(c);
+    const me = await whoAny(c);
     if (!me) return c.json({ error: "Please sign in." }, 401);
     return c.json(await listThreads(pool, me.id));
   });
 
   app.post("/api/chats", async (c) => {
-    const me = await whoIs(c);
+    const me = await whoAny(c);
     if (!me) return c.json({ error: "Please sign in." }, 401);
     const t = await newThread(pool, me.id);
     return c.json({ id: t.id, title: t.title, createdAt: t.created_at, activeAt: t.created_at, last: null }, 201);
   });
 
   app.get("/api/chats/:id", async (c) => {
-    const me = await whoIs(c);
+    const me = await whoAny(c);
     if (!me) return c.json({ error: "Please sign in." }, 401);
     const t = await ownThread(pool, me.id, c.req.param("id"));
     if (!t) return c.json({ error: "That chat isn't here." }, 404);
@@ -230,7 +340,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   });
 
   app.get("/api/chats/:id/messages", async (c) => {
-    const me = await whoIs(c);
+    const me = await whoAny(c);
     if (!me) return c.json({ error: "Please sign in." }, 401);
     const t = await ownThread(pool, me.id, c.req.param("id"));
     if (!t) return c.json({ error: "That chat isn't here." }, 404);
@@ -238,7 +348,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   });
 
   app.post("/api/chats/:id/messages", async (c) => {
-    const me = await whoIs(c);
+    const me = await whoAny(c);
     if (!me) return c.json({ error: "Please sign in." }, 401);
     const t = await ownThread(pool, me.id, c.req.param("id"));
     if (!t) return c.json({ error: "That chat isn't here." }, 404);
@@ -246,13 +356,13 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   });
 
   app.get("/api/messages", async (c) => {
-    const me = await whoIs(c);
+    const me = await whoAny(c);
     if (!me) return c.json({ error: "Please sign in." }, 401);
     return messagesOf(c, await latestThread(pool, me.id, false));
   });
 
   app.post("/api/messages", async (c) => {
-    const me = await whoIs(c);
+    const me = await whoAny(c);
     if (!me) return c.json({ error: "Please sign in." }, 401);
     return sendIn(c, me, (await latestThread(pool, me.id))!);
   });
@@ -271,8 +381,18 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     }
   });
 
+  /** A grown-up, or a kid on the family iPad for the groceries (the only list kids can use). */
+  async function listUser(c: Context): Promise<Me | Response> {
+    const me = await whoIs(c);
+    if (me) return me;
+    const kid = await kidOf(c);
+    if (!kid) return c.json({ error: "Please sign in." }, 401);
+    return listName(c) === "groceries" ? kid : c.json({ error: "That list is for grown-ups." }, 403);
+  }
+
   app.get("/api/lists/:name", async (c) => {
-    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    const me = await listUser(c);
+    if (me instanceof Response) return me;
     try {
       return c.json(await botGet(config, `/lists/${encodeURIComponent(listName(c))}`));
     } catch {
@@ -281,8 +401,8 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   });
 
   app.post("/api/lists/:name/items", async (c) => {
-    const me = await whoIs(c);
-    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const me = await listUser(c);
+    if (me instanceof Response) return me;
     const text = String((await c.req.json().catch(() => ({}))).text ?? "").trim();
     if (!text || text.length > 200) return c.json({ error: "Type what to add (up to 200 characters)." }, 400);
     try {
@@ -407,13 +527,13 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   }
 
   app.get("/api/photos", async (c) => {
-    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    if (!(await whoAny(c))) return c.json({ error: "Please sign in." }, 401);
     const { rows } = await pool.query(`SELECT key, updated_at FROM photos ORDER BY key`);
     return c.json(Object.fromEntries(rows.map((r) => [r.key, new Date(r.updated_at).getTime()])));
   });
 
   app.get("/api/photos/:key", async (c) => {
-    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    if (!(await whoAny(c))) return c.json({ error: "Please sign in." }, 401);
     const { rows } = await pool.query(`SELECT mime, data FROM photos WHERE key = $1`, [c.req.param("key")]);
     if (!rows.length) return c.json({ error: "No photo." }, 404);
     return c.body(new Uint8Array(rows[0].data), 200, {
@@ -552,11 +672,15 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   });
 
   app.get("/api/calendar", async (c) => {
-    if (!(await signedIn(c))) return needSignIn(c);
+    const kid = (await signedIn(c)) ? null : await kidOf(c);
+    if (!kid && !(await signedIn(c))) return needSignIn(c);
     const q = new URLSearchParams({ from: c.req.query("from") ?? "", to: c.req.query("to") ?? "" });
     const res = await viaBot(c, "GET", `/calendar?${q}`);
     if (res.status !== 200) return res;
-    return c.json(((await res.json()) as { events: unknown[] }).events);
+    const events = ((await res.json()) as { events: { who?: string[] }[] }).events;
+    if (!kid) return c.json(events);
+    const mine = (e: { who?: string[] }) => !e.who?.length || e.who.some((w) => w.toLowerCase() === kid.name.toLowerCase());
+    return c.json(events.filter(mine));
   });
   app.post("/api/calendar", async (c) => {
     const me = await signedIn(c);
@@ -600,7 +724,11 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   // ---- Kids' school timetables ----
   const personName = (c: Context) => encodeURIComponent(c.req.param("name")!.trim().slice(0, 40));
   app.get("/api/timetable/:name", async (c) => {
-    if (!(await signedIn(c))) return needSignIn(c);
+    if (!(await signedIn(c))) {
+      const kid = await kidOf(c);
+      if (!kid) return needSignIn(c);
+      if (c.req.param("name")!.trim().toLowerCase() !== kid.name.toLowerCase()) return c.json({ error: "That's someone else's timetable." }, 403);
+    }
     // The week, plus when it was saved and from which file.
     return viaBot(c, "GET", `/timetable/${personName(c)}`);
   });

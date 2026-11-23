@@ -212,3 +212,16 @@ def test_a_bad_thread_name_is_400(door):
     assert door("POST", "/message", {**message(), "thread": "../etc"})[0] == 400
     assert door("POST", "/message", {**message(), "thread": ""})[0] == 400
     assert door("POST", "/message", message(chat_id="app:u1#7"))[0] == 400
+
+
+def test_a_kid_on_the_family_ipad_is_marked_as_a_child_for_buddy(door):
+    status, body = door("POST", "/message", {**message(chat_id="app:kid:p1", name="Aarav", text_="when is my project due"), "kid": True})
+    assert status == 200
+    lines = str(chatlog.lines_of("app:kid:p1"))
+    assert "Aarav: when is my project due" in lines
+    assert "a child" in lines
+
+
+def test_a_grown_up_is_not_marked_as_a_child(door):
+    door("POST", "/message", message())
+    assert "a child" not in str(chatlog.lines_of("app:u1"))

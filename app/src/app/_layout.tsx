@@ -1,4 +1,4 @@
-// The frame around every screen: fonts, who is signed in, and where signed-out people go.
+// The frame around every screen: fonts, who is using the app, and where each of them goes.
 import {
   InterTight_400Regular,
   InterTight_500Medium,
@@ -15,9 +15,10 @@ import { SessionProvider, useSession } from "@/lib/session";
 import { colors } from "@/lib/theme";
 
 function Guard() {
-  const { me, loading } = useSession();
+  const { me, device, loading } = useSession();
   const [first] = useSegments();
   const open = first === "sign-in" || first === "join";
+  const kidArea = first === "kid" || first === "who";
   if (loading) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.cream }}>
@@ -25,8 +26,17 @@ function Guard() {
       </View>
     );
   }
-  if (!me && !open) return <Redirect href="/sign-in" />;
-  if (me && first === "sign-in") return <Redirect href="/" />;
+  if (me) {
+    // A grown-up: their own app (also when they sign in on the family iPad).
+    if (first === "sign-in" || kidArea) return <Redirect href="/" />;
+  } else if (device.familyIpad) {
+    // The family iPad: kids pick themselves on "Who's using?", then stay in their own space.
+    // "Grown-up sign in" is still open from there.
+    if (device.kid && first !== "kid") return <Redirect href="/kid" />;
+    if (!device.kid && first !== "who" && !open) return <Redirect href="/who" />;
+  } else if (!open) {
+    return <Redirect href="/sign-in" />;
+  }
   return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.cream } }} />;
 }
 

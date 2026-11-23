@@ -49,6 +49,20 @@ export async function createTables(pool: pg.Pool) {
       added_by    text NOT NULL,
       created_at  timestamptz NOT NULL DEFAULT now()
     );
+    -- The family iPad: a grown-up turns a device into it once; kids then pick themselves on it.
+    CREATE TABLE IF NOT EXISTS devices (
+      id          serial PRIMARY KEY,
+      token_hash  text UNIQUE NOT NULL,
+      made_by     text NOT NULL,
+      created_at  timestamptz NOT NULL DEFAULT now()
+    );
+    -- Which kid is using a family iPad right now (one at a time per iPad).
+    CREATE TABLE IF NOT EXISTS kid_sessions (
+      token_hash  text PRIMARY KEY,
+      device_id   integer NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+      person_id   text NOT NULL,
+      created_at  timestamptz NOT NULL DEFAULT now()
+    );
     CREATE TABLE IF NOT EXISTS threads (
       id          serial PRIMARY KEY,
       user_id     text NOT NULL,
@@ -77,5 +91,5 @@ export async function moveOldMessagesIntoThreads(pool: pg.Pool) {
 
 /** Empty every table. Only for the automatic checks. */
 export async function wipe(pool: pg.Pool) {
-  await pool.query(`TRUNCATE invites, messages, threads, photos, papers, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
+  await pool.query(`TRUNCATE invites, messages, threads, photos, papers, kid_sessions, devices, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
 }

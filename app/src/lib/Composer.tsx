@@ -19,13 +19,15 @@ const ATTACH: { title: string; about: string; icon: keyof typeof Ionicons.glyphM
   { title: "Family paper", about: "Passport, insurance, car papers — kept safe for grown-ups", icon: "document-text-outline", href: "/lists/papers" },
 ];
 
-export function Composer({ value, onChange, onSend, placeholder = "Add or ask…", busy, multiline }: {
+export function Composer({ value, onChange, onSend, placeholder = "Add or ask…", busy, multiline, attach = true }: {
   value: string;
   onChange: (text: string) => void;
   onSend: () => void;
   placeholder?: string;
   busy?: boolean;
   multiline?: boolean;
+  /** The + button for uploads (grown-ups only). */
+  attach?: boolean;
 }) {
   const [attaching, setAttaching] = useState(false);
   const [listening, setListening] = useState(false);
@@ -69,9 +71,11 @@ export function Composer({ value, onChange, onSend, placeholder = "Add or ask…
     <View style={{ gap: 6 }}>
       {note ? <Text style={s.note}>{note}</Text> : null}
       <View style={s.bar}>
-        <Pressable accessibilityRole="button" aria-label="Attach a photo or PDF" onPress={() => setAttaching(true)} style={s.round}>
-          <Ionicons name="add" size={22} color={colors.ink} />
-        </Pressable>
+        {attach ? (
+          <Pressable accessibilityRole="button" aria-label="Attach a photo or PDF" onPress={() => setAttaching(true)} style={s.round}>
+            <Ionicons name="add" size={22} color={colors.ink} />
+          </Pressable>
+        ) : <View style={{ width: 8 }} />}
         <TextInput
           value={value}
           onChangeText={onChange}
