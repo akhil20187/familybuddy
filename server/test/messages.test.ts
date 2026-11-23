@@ -21,7 +21,7 @@ test("a member's message goes to Buddy and both are kept", async () => {
   expect(r.status).toBe(201);
   expect(r.body.mine).toMatchObject({ sender: "me", text: "hello" });
   expect(r.body.reply).toMatchObject({ sender: "buddy", text: "ok: hello" });
-  expect(bot.received).toEqual([{ chat_id: "app:" + me.id, name: "Asha", user_id: me.id, text: "hello" }]);
+  expect(bot.received).toMatchObject([{ chat_id: "app:" + me.id, name: "Asha", user_id: me.id, text: "hello" }]);
   const list = await asha.call("GET", "/api/messages");
   expect(list.body.map((m: any) => [m.sender, m.text])).toEqual([["me", "hello"], ["buddy", "ok: hello"]]);
 });

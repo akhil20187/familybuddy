@@ -1,16 +1,24 @@
 // Talking to the Buddy bot through its private door (bot/web_door.py).
 import type pg from "pg";
 import type { Config } from "./config.js";
+import { latestThread, ownThread } from "./threads.js";
 
 export class BotUnreachable extends Error {}
 
-export async function askBot(config: Config, msg: { chatId: string; name: string; userId: string; text: string }) {
+export async function askBot(
+  config: Config,
+  msg: { chatId: string; name: string; userId: string; text: string; thread?: string | null },
+) {
   let res: Response;
   try {
     res = await fetch(`${config.botUrl}/message`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-worker-secret": config.workerSecret },
-      body: JSON.stringify({ chat_id: msg.chatId, name: msg.name, user_id: msg.userId, text: msg.text }),
+      // "thread" is left out for the first chat, which uses Buddy's old history.
+      body: JSON.stringify({
+        chat_id: msg.chatId, name: msg.name, user_id: msg.userId, text: msg.text,
+        ...(msg.thread ? { thread: msg.thread } : {}),
+      }),
       signal: AbortSignal.timeout(config.botTimeoutMs),
     });
   } catch (problem) {
@@ -45,8 +53,11 @@ export async function botPost(config: Config, path: string, body: unknown) {
 }
 
 /**
- * Collect reminders and routines the bot left for app chats, and add each to that
- * person's chat. Picks up from where it last stopped, and never adds one twice.
+ * Collect reminders, routines and late replies the bot left for app chats, and add each to that
+ * person's chats. Picks up from where it last stopped, and never adds one twice.
+ *
+ * A late reply names its thread ("app:<user>#<thread>") and goes back there. Anything else
+ * (reminders, routines, class alerts) goes into the chat the person used most recently.
  */
 export async function pollOutbox(pool: pg.Pool, config: Config) {
   const cursor = await pool.query(`SELECT last_id FROM outbox_cursor WHERE id = 1`);
@@ -61,13 +72,18 @@ export async function pollOutbox(pool: pg.Pool, config: Config) {
   for (const item of items) {
     last = Math.max(last, item.id);
     if (!item.chat_id.startsWith("app:")) continue;
-    const userId = item.chat_id.slice(4);
+    const [userId, threadName] = item.chat_id.slice(4).split("#");
     // Only for people who exist; a message for an unknown chat is skipped.
+    const known = await pool.query(`SELECT 1 FROM "user" WHERE id = $1`, [userId]);
+    if (!known.rows[0]) continue;
+    const already = await pool.query(`SELECT 1 FROM messages WHERE outbox_id = $1`, [item.id]);
+    if (already.rows[0]) continue;
+    const thread =
+      (threadName ? await ownThread(pool, userId, threadName) : null) ?? (await latestThread(pool, userId))!;
     await pool.query(
-      `INSERT INTO messages (user_id, sender, text, outbox_id)
-       SELECT $1, 'buddy', $2, $3 WHERE EXISTS (SELECT 1 FROM "user" WHERE id = $1)
+      `INSERT INTO messages (user_id, thread_id, sender, text, outbox_id) VALUES ($1, $2, 'buddy', $3, $4)
        ON CONFLICT (outbox_id) DO NOTHING`,
-      [userId, item.text, item.id],
+      [userId, thread.id, item.text, item.id],
     );
   }
   if (last !== after) {

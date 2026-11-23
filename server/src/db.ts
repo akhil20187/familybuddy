@@ -28,10 +28,35 @@ export async function createTables(pool: pg.Pool) {
       id       integer PRIMARY KEY CHECK (id = 1),
       last_id  integer NOT NULL
     );
+    -- Each person's separate chats with Buddy. The first one ("legacy") holds everything said
+    -- before chats could be split, and Buddy keeps reading its old history for it.
+    CREATE TABLE IF NOT EXISTS threads (
+      id          serial PRIMARY KEY,
+      user_id     text NOT NULL,
+      title       text,
+      created_at  timestamptz NOT NULL DEFAULT now(),
+      legacy      boolean NOT NULL DEFAULT false
+    );
+    CREATE INDEX IF NOT EXISTS threads_by_user ON threads (user_id, id);
+    CREATE UNIQUE INDEX IF NOT EXISTS one_legacy_thread ON threads (user_id) WHERE legacy;
+    ALTER TABLE messages ADD COLUMN IF NOT EXISTS thread_id integer REFERENCES threads(id) ON DELETE CASCADE;
+    CREATE INDEX IF NOT EXISTS messages_by_thread ON messages (thread_id, id);
+  `);
+  await moveOldMessagesIntoThreads(pool);
+}
+
+/** Messages from before threads existed go into a first thread per person, so nothing is lost. */
+export async function moveOldMessagesIntoThreads(pool: pg.Pool) {
+  await pool.query(`
+    INSERT INTO threads (user_id, title, created_at, legacy)
+      SELECT user_id, 'Me and Buddy', min(created_at), true FROM messages WHERE thread_id IS NULL GROUP BY user_id
+      ON CONFLICT (user_id) WHERE legacy DO NOTHING;
+    UPDATE messages m SET thread_id = t.id FROM threads t
+      WHERE m.thread_id IS NULL AND t.user_id = m.user_id AND t.legacy;
   `);
 }
 
 /** Empty every table. Only for the automatic checks. */
 export async function wipe(pool: pg.Pool) {
-  await pool.query(`TRUNCATE invites, messages, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
+  await pool.query(`TRUNCATE invites, messages, threads, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
 }

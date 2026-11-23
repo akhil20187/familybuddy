@@ -138,3 +138,77 @@ def test_button_press_waits_its_turn(tmp_list, monkeypatch):
     gateway.conversations.clear()
     gateway.handle_press({"id": "p1", "from": {"id": 111}, "data": "yes:x"}, ask=always("Done."))
     assert seen["free"] is False
+
+
+# ---- Threads: one person, several chats with Buddy ----
+
+class Remembering:
+    """A pretend model that notes what it was handed each time."""
+    def __init__(self):
+        self.seen = []
+
+    def __call__(self, messages, tools=None):
+        self.seen.append(str(messages))
+        return text("Noted.")
+
+
+def test_each_thread_hands_buddy_only_its_own_lines(tmp_list):
+    gateway.conversations.clear()
+    model = Remembering()
+    gateway.answer_text("app:u1", "Asha", "u1", "the old chat line", ask=model)
+    gateway.answer_text("app:u1", "Asha", "u1", "first thread line", ask=model, thread="7")
+    gateway.answer_text("app:u1", "Asha", "u1", "second thread line", ask=model, thread="8")
+    gateway.answer_text("app:u1", "Asha", "u1", "back in seven", ask=model, thread="7")
+    gateway.conversations.clear()  # as after a restart: refilled from the chat log
+    gateway.answer_text("app:u1", "Asha", "u1", "eight again", ask=model, thread="8")
+    assert "old chat line" not in model.seen[1] and "first thread" not in model.seen[2]
+    assert "first thread line" in model.seen[3] and "second thread" not in model.seen[3]
+    assert "second thread line" in model.seen[4] and "first thread" not in model.seen[4]
+    assert "Asha: the old chat line" in str(chatlog.lines_of("app:u1"))
+    assert "first thread" not in str(chatlog.lines_of("app:u1"))
+    assert "back in seven" in str(chatlog.lines_of("app:u1#7"))
+
+
+def test_a_thread_still_acts_for_the_whole_person(tmp_list, monkeypatch):
+    gateway.conversations.clear()
+    seen = {}
+
+    def fake_reply(messages, ask, stats, context):
+        seen.update(context)
+        stats.update(rounds=1, sent=0, from_cache=0)
+        return "ok"
+    monkeypatch.setattr(gateway, "reply", fake_reply)
+    gateway.answer_text("app:u1", "Asha", "u1", "remind me at 6", thread="7")
+    assert seen["chat_id"] == "app:u1"  # so reminders and routines are the person's, not the thread's
+
+
+def test_look_back_searches_every_thread_of_the_person(tmp_list):
+    chatlog.record("app:u1", "Asha: the plumber is Ramesh", "Noted.")
+    chatlog.record("app:u1#7", "Asha: the gate code is 4411", "Noted.")
+    chatlog.record("app:u2#7", "Ravi: my secret is pineapple", "Noted.")
+    found = chatlog.look_back("app:u1", "plumber gate pineapple")
+    assert "Ramesh" in found and "4411" in found and "Ravi" not in found
+
+
+def test_latest_log_is_the_thread_spoken_in_last(tmp_list):
+    assert chatlog.latest_log("app:u1") == "app:u1"
+    chatlog.record("app:u1#7", "Asha: hi", "Hi.")
+    chatlog.record("app:u1", "Asha: old", "Old.")
+    chatlog.record("app:u10#9", "Someone else", "Hi.")
+    assert chatlog.latest_log("app:u1") == "app:u1"
+    chatlog.record("app:u1#8", "Asha: newer", "Newer.")
+    assert chatlog.latest_log("app:u1") == "app:u1#8"
+
+
+def test_message_in_a_thread_is_recorded_there_and_its_reply_names_the_thread(door):
+    status, body = door("POST", "/message", {**message(), "thread": "12"})
+    assert status == 200 and body["reply"] == "Hello from Buddy."
+    assert "Asha: hello" in str(chatlog.lines_of("app:u1#12"))
+    assert chatlog.lines_of("app:u1") == []
+    assert [(i["id"], i["chat_id"]) for i in deliver.outbox_since(0)] == [(body["outbox_id"], "app:u1#12")]
+
+
+def test_a_bad_thread_name_is_400(door):
+    assert door("POST", "/message", {**message(), "thread": "../etc"})[0] == 400
+    assert door("POST", "/message", {**message(), "thread": ""})[0] == 400
+    assert door("POST", "/message", message(chat_id="app:u1#7"))[0] == 400

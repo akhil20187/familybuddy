@@ -1,8 +1,11 @@
-// Your private chat with Buddy (design: F-Ask for the header and composer, F-Chat for bubbles).
+// One of your private chats with Buddy (design: F-Chat for the header and bubbles, F-Ask for the composer).
+// Buddy only sees this chat's own messages, so a new chat starts fresh.
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, ApiError, type Message } from "@/lib/api";
+import { BackLink } from "@/lib/BackLink";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
 import { DoorwayIcon, Page } from "@/lib/ui";
@@ -31,6 +34,9 @@ function BuddyBubble({ children }: { children: React.ReactNode }) {
 
 export default function Chat() {
   const { me, refresh } = useSession();
+  const chat = Number(useLocalSearchParams<{ id: string }>().id);
+  const [title, setTitle] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -43,13 +49,19 @@ export default function Chat() {
   const load = useCallback(async () => {
     const mine = ++loadNumber.current;
     try {
-      const fresh = await api.messages();
+      const fresh = await api.messages(chat);
       // Ignore an answer that a newer load or a send has overtaken.
       if (mine === loadNumber.current && !sending.current) setMessages(fresh);
     } catch (problem) {
       if (problem instanceof ApiError && problem.status === 401) refresh();
+      if (problem instanceof ApiError && problem.status === 404) setMissing(true);
     }
-  }, [refresh]);
+  }, [refresh, chat]);
+
+  const loadTitle = useCallback(() => {
+    api.chat(chat).then((c) => setTitle(c.title), () => {});
+  }, [chat]);
+  useEffect(loadTitle, [loadTitle]);
 
   // Load the chat, then check now and then for reminders Buddy sends by itself.
   useEffect(() => {
@@ -71,8 +83,10 @@ export default function Chat() {
     setMessages((m) => [...m, pending]);
     setThinking(true);
     try {
-      const { mine, reply } = await api.send(text);
+      const { mine, reply } = await api.send(chat, text);
       setMessages((m) => [...m.filter((x) => x.id !== pending.id), mine, ...(reply ? [reply] : [])]);
+      // A new chat is named after its first message.
+      if (!title) loadTitle();
     } catch (problem) {
       const err = problem as ApiError;
       setError(err.message);
@@ -92,12 +106,14 @@ export default function Chat() {
   return (
     <Page>
       <View style={s.header}>
+        <BackLink label="Chats" fallback="/" />
         <DoorwayIcon size={38} />
-        <View style={{ gap: 1 }}>
-          <Text style={s.headerTitle}>Me and Buddy</Text>
+        <View style={{ gap: 1, flex: 1 }}>
+          <Text style={s.headerTitle} numberOfLines={1}>{title ?? "New chat"}</Text>
           <Text style={s.headerSub}>Private · only you see this</Text>
         </View>
       </View>
+      {missing ? <Text role="alert" style={[s.error, { paddingTop: 16 }]}>This chat isn't here any more. Go back to your chats.</Text> : null}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <FlatList
           ref={list}
@@ -110,8 +126,8 @@ export default function Chat() {
             <View style={{ gap: 6, paddingBottom: 24 }}>
               <Text style={s.emptyTitle}>Hi {me?.name ?? "there"} 👋</Text>
               <Text style={s.emptyBody}>
-                This is your private chat with Buddy. Ask it to add things to a list, remind you about something, or
-                what's on the groceries list.
+                This is a fresh chat with Buddy, private to you. Ask it to add things to a list, remind you about
+                something, or what's on the groceries list.
               </Text>
             </View>
           }

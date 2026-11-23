@@ -7,7 +7,7 @@ import type { Config } from "../src/config.js";
 export type FakeBot = {
   url: string;
   outbox: { id: number; chat_id: string; text: string; at: string }[];
-  received: { chat_id: string; name: string; user_id: string; text: string }[];
+  received: { chat_id: string; name: string; user_id: string; text: string; thread?: string }[];
   /** How long the pretend Buddy takes to answer. */
   options: { delayMs: number };
   /** The pretend Buddy's lists: list name -> items. */
@@ -161,7 +161,8 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       const reply = "ok: " + msg.text;
       const outbox_id = nextId++;
       setTimeout(() => {
-        bot.outbox.push({ id: outbox_id, chat_id: msg.chat_id, text: reply, at: "x" });
+        // A reply names its thread, as the real door does.
+        bot.outbox.push({ id: outbox_id, chat_id: msg.thread ? `${msg.chat_id}#${msg.thread}` : msg.chat_id, text: reply, at: "x" });
         if (res.destroyed) return;
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ reply, outbox_id }));
