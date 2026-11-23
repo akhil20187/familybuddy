@@ -150,6 +150,8 @@ export const api = {
   editFact: (id: string, changes: Partial<{ person: string; kind: FactKind; text: string }>) =>
     call<{ fact: Fact }>("POST", `/api/notes/${encodeURIComponent(id)}/edit`, changes),
   removeFact: (id: string) => call("POST", `/api/notes/${encodeURIComponent(id)}/remove`, {}),
+  /** The admin changes a grown-up's display name. */
+  renameGrownUp: (id: string, name: string) => call<{ name: string }>("POST", `/api/family/${encodeURIComponent(id)}/name`, { name }),
   ai: () => call<AiChoice>("GET", "/api/ai"),
   saveAi: (provider: string, model: string, key: string, fileProvider: "same" | "claude", fileKey: string, voice: "browser" | "sarvam", voiceKey: string) =>
     call<AiChoice>("PUT", "/api/ai", { provider, model, key, file_provider: fileProvider, file_key: fileKey, voice, voice_key: voiceKey }),
