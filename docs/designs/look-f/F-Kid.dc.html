@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kid iPad Today</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B8321F}a:hover{color:#8E2618}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1024px; height: 768px; box-sizing: border-box; background: #FBF9F4; color: #1A1A1A; font-family: 'Inter Tight', sans-serif; display: flex; overflow: hidden">
+  <nav aria-label="Aarav's lists" style="width: 240px; flex-shrink: 0; background: #F3F0E8; padding: 36px 20px; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box">
+    <span style="display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; margin-bottom: 24px"><span style="width: 36px; height: 36px; border-radius: 10px; background: #2F6DB5; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 16px">A</span>Aarav</span>
+    <a href="F-Kid.dc.html" aria-current="page" style="background: #FFFFFF; color: #1A1A1A; text-decoration: none; border-radius: 10px; padding: 12px 14px; font-weight: 600; font-size: 17px">Today</a>
+    <a href="F-KidTimetable.dc.html" style="color: #1A1A1A; text-decoration: none; border-radius: 10px; padding: 12px 14px; font-weight: 500; font-size: 17px">Timetable</a>
+    <a href="F-KidFood.dc.html" style="color: #1A1A1A; text-decoration: none; border-radius: 10px; padding: 12px 14px; font-weight: 500; font-size: 17px">Food in school</a>
+    <a href="F-KidChats.dc.html" style="color: #1A1A1A; text-decoration: none; border-radius: 10px; padding: 12px 14px; font-weight: 500; font-size: 17px; display: flex; justify-content: space-between">Chats<span>2</span></a>
+    <a href="F-KidGroceries.dc.html" style="color: #1A1A1A; text-decoration: none; border-radius: 10px; padding: 12px 14px; font-weight: 500; font-size: 17px">Groceries</a>
+  </nav>
+
+  <main style="flex-grow: 1; padding: 32px 36px 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0">
+    <header style="display: flex; justify-content: space-between; align-items: flex-end">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <h1 style="margin: 0; font-weight: 800; font-size: 46px; letter-spacing: -0.03em; line-height: 1">{{ title }}</h1>
+        <span style="font-size: 17px; color: #4E4A43">{{ subtitle }}</span>
+      </div>
+      <div role="tablist" aria-label="Day" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: #EFEBE2; border-radius: 12px; padding: 4px; width: 260px">
+        <button role="tab" onClick="{{ showToday }}" style="{{ todayTab }}">Today</button>
+        <button role="tab" onClick="{{ showTomorrow }}" style="{{ tomorrowTab }}">Tomorrow</button>
+      </div>
+    </header>
+
+    <div style="display: flex; gap: 24px; flex-grow: 1; min-height: 0">
+      <section aria-label="Timetable" style="flex: 1 1 0; display: flex; flex-direction: column; min-width: 0">
+        <h2 style="margin: 0 0 6px; font-size: 16px; font-weight: 700; color: #6B675E">Timetable</h2>
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <sc-for list="{{ periods }}" as="p" hint-placeholder-count="8">
+            <div style="display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 10px; align-items: stretch">
+              <span style="font-size: 15px; color: #6B675E; padding-top: 10px; text-align: right">{{ p.time }}</span>
+              <div style="{{ p.style }}">
+                <span style="font-size: 18px; font-weight: 700">{{ p.name }}</span>
+                <span style="{{ p.tagStyle }}">{{ p.tag }}</span>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+        <div style="margin-top: 12px; display: flex; align-items: center; gap: 12px; background: #FFFFFF; border: 1px solid #E8E4DA; border-radius: 14px; padding: 12px 14px">
+          <span style="display: flex; flex-direction: column; flex-grow: 1; gap: 2px"><span style="font-size: 14px; font-weight: 700; color: #6B675E">AFTER SCHOOL</span><span style="font-size: 18px; font-weight: 700">{{ classTitle }}</span><span style="font-size: 15px; color: #4E4A43">{{ classMeta }}</span></span>
+          <a href="#" style="{{ classBtnStyle }}">{{ classBtn }}</a>
+        </div>
+      </section>
+
+      <aside style="width: 300px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px">
+        <section aria-label="Take to school" style="background: #FFFFFF; border: 1px solid #E8E4DA; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column">
+          <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 18px; font-weight: 800">Take to school</h2><span style="font-size: 15px; font-weight: 700; color: {{ countColor }}">{{ count }}</span></div>
+          <span style="font-size: 14px; color: #5F5B53; margin: 2px 0 4px">From the timetable</span>
+          <sc-for list="{{ bag }}" as="b" hint-placeholder-count="4">
+            <label style="display: flex; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid #EFEBE2">
+              <input type="checkbox" checked="{{ b.done }}" onChange="{{ b.toggle }}" style="width: 28px; height: 28px; accent-color: #1E6B3C; flex-shrink: 0">
+              <span style="display: flex; flex-direction: column"><span style="{{ b.nameStyle }}">{{ b.name }}</span><span style="font-size: 13px; color: #5F5B53">{{ b.forWhat }}</span></span>
+            </label>
+          </sc-for>
+        </section>
+
+        <section aria-label="Food in school" style="background: #FFFFFF; border: 1px solid #E8E4DA; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+          <h2 style="margin: 0; font-size: 18px; font-weight: 800">Food in school</h2>
+          <div style="display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px 10px; font-size: 16px">
+            <span style="color: #5F5B53">Breakfast</span><span style="font-weight: 600">{{ breakfast }}</span>
+            <span style="color: #5F5B53">Lunch</span><span style="font-weight: 600">{{ lunch }}</span>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <form style="background: #FFFFFF; border: 1px solid #E8E4DA; border-radius: 18px; padding: 8px 8px 8px 20px; display: flex; gap: 8px; align-items: center; box-shadow: 0 6px 20px rgba(26,26,26,0.06)">
+      <label for="fk-msg" style="position: absolute; left: -9999px">Ask FamilyBuddy</label>
+      <input id="fk-msg" placeholder="Ask Buddy, or say what ran out…" style="flex-grow: 1; min-width: 0; border: 0; background: transparent; padding: 10px 0; font-size: 20px; font-family: inherit; color: #1A1A1A">
+      <button type="button" style="background: #1A1A1A; color: #FFFFFF; border: 0; border-radius: 12px; min-height: 52px; padding: 0 20px; font-weight: 600; font-size: 18px">Send</button>
+      <button type="button" style="background: #C8392B; color: #FFFFFF; border: 0; border-radius: 12px; min-height: 52px; padding: 0 20px; font-weight: 700; font-size: 18px; display: flex; align-items: center; gap: 8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>Speak</button>
+    </form>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1024,"height":768}}'>
+class Component extends DCLogic {
+constructor(props) {
+  super(props);
+  this.state = { day: 'today', done: { t0: true, t1: true, t2: true, t3: true, m0: false, m1: true, m2: true, m3: true } };
+}
+renderVals() {
+  const isToday = this.state.day === 'today';
+  const on = 'border: 0; border-radius: 9px; min-height: 44px; font-size: 16px; font-weight: 700; background: #FFFFFF; color: #1A1A1A; box-shadow: 0 1px 3px rgba(0,0,0,0.12)';
+  const off = 'border: 0; border-radius: 9px; min-height: 44px; font-size: 16px; font-weight: 500; background: transparent; color: #4E4A43';
+  const cell = (bg, bar, extra) => 'display: flex; justify-content: space-between; align-items: center; gap: 8px; background: ' + bg + '; border-left: 4px solid ' + bar + '; border-radius: 8px; padding: 8px 12px; min-height: 42px; box-sizing: border-box' + (extra || '');
+  const S = cell('#E6EEF8', '#2F6DB5'), F = cell('#FBE9D6', '#C2701E'), G = cell('#E3F1E8', '#1E6B3C');
+  const NOW = cell('#FFFFFF', '#1A1A1A', '; outline: 2px solid #1A1A1A');
+  const tagPlain = 'font-size: 14px; color: #3A3732';
+  const tagNow = 'font-size: 13px; font-weight: 700; color: #FFFFFF; background: #1A1A1A; border-radius: 6px; padding: 2px 8px';
+  const p = (time, name, style, tag, tagStyle) => ({ time: time, name: name, style: style, tag: tag || '', tagStyle: tagStyle || tagPlain });
+  const today = [
+    p('8:10', 'Maths', S, 'Maths book'),
+    p('8:50', 'Hindi', NOW, 'Now', tagNow),
+    p('9:30', 'Breakfast', F, 'Aloo paratha'),
+    p('9:50', 'EVS', S, 'EVS notebook'),
+    p('10:30', 'English', S, 'Stays in class'),
+    p('11:10', 'Computers', G),
+    p('11:50', 'Lunch', F, 'Veg pulao'),
+    p('12:30', 'Dance', G, 'Dance shoes')
+  ];
+  const tomorrow = [
+    p('8:10', 'Maths', S, 'Maths book'),
+    p('8:50', 'Hindi', S, 'Hindi book'),
+    p('9:30', 'Breakfast', F, 'Poha'),
+    p('9:50', 'EVS', S, 'EVS notebook'),
+    p('10:30', 'English', S, 'Stays in class'),
+    p('11:10', 'PE', G, 'White kit'),
+    p('11:50', 'Lunch', F, 'Rajma rice'),
+    p('12:30', 'Art', G, 'Stays in class')
+  ];
+  const done = this.state.done;
+  const item = (key, name, forWhat) => ({
+    name: name, forWhat: forWhat, done: !!done[key],
+    nameStyle: done[key] ? 'font-size: 18px; color: #6E6A62; text-decoration: line-through' : 'font-size: 18px; font-weight: 700',
+    toggle: () => this.setState({ done: Object.assign({}, done, { [key]: !done[key] }) })
+  });
+  const bag = isToday
+    ? [item('t0', 'Maths book', 'for Maths, 8:10'), item('t1', 'Hindi book', 'for Hindi, 8:50'), item('t2', 'EVS notebook', 'for EVS, 9:50'), item('t3', 'Dance shoes', 'for Dance, 12:30')]
+    : [item('m0', 'Maths book', 'for Maths, 8:10'), item('m1', 'Hindi book', 'for Hindi, 8:50'), item('m2', 'EVS notebook', 'for EVS, 9:50'), item('m3', 'White PE kit', 'for PE, 11:10')];
+  const packed = bag.filter((b) => b.done).length;
+  return {
+    title: isToday ? 'Today' : 'Tomorrow',
+    subtitle: isToday ? 'Wednesday 20 Nov · you are in Hindi now' : 'Thursday 21 Nov · pack tonight',
+    todayTab: isToday ? on : off,
+    tomorrowTab: isToday ? off : on,
+    showToday: () => this.setState({ day: 'today' }),
+    showTomorrow: () => this.setState({ day: 'tomorrow' }),
+    periods: isToday ? today : tomorrow,
+    bag: bag,
+    count: packed === bag.length ? 'All packed' : packed + ' of ' + bag.length,
+    countColor: packed === bag.length ? '#1E6B3C' : '#8A4B00',
+    classTitle: isToday ? 'Chess class · 6:00 pm' : 'No class tomorrow',
+    classMeta: isToday ? 'Online · Buddy will remind you at 5:50' : 'Swimming is on Friday, 7 am · bring a towel',
+    classBtn: isToday ? 'Join at 6' : 'See week',
+    classBtnStyle: 'flex-shrink: 0; min-height: 48px; border-radius: 12px; font-weight: 700; font-size: 16px; padding: 0 16px; display: flex; align-items: center; text-decoration: none; ' + (isToday ? 'background: #1A1A1A; color: #FFFFFF' : 'background: #F3F0E8; color: #1A1A1A'),
+    breakfast: isToday ? 'Aloo paratha and curd' : 'Poha and banana',
+    lunch: isToday ? 'Veg pulao and raita' : 'Rajma rice and salad'
+  };
+}
+}
+</script>
+</body>
+</html>

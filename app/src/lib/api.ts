@@ -1,0 +1,264 @@
+// Talking to the family's server. On the web the app is served by that same server,
+// so the address is empty; while developing it comes from .env.development.
+const BASE = process.env.EXPO_PUBLIC_SERVER_URL ?? "";
+
+/** A kid on the family iPad. */
+export type Kid = { id: string; name: string; colour: string; class_name: string };
+export type Device = { familyIpad: boolean; kid: Kid | null };
+/** One school day's food. */
+export type FoodDay = { breakfast: string; snack: string; lunch: string; note: string };
+export type FoodWeek = { days: Record<string, FoodDay>; votes: Record<string, Record<string, "yum" | "no">>; updated: string | null; source: string };
+/** One day's meals at home. */
+export type MealDay = { breakfast: string; lunch: string; dinner: string; note: string };
+/** A website login saved for Buddy (the password is never sent back). */
+export type SavedLogin = { id: number; name: string; url: string; username: string; updatedAt: string; alwaysAllowed: boolean };
+export type Me = { id: string; name: string; username: string; role: "admin" | "member" };
+/** A question from Buddy with buttons, and whether it's been answered. */
+export type Ask = { choices: ("yes" | "always" | "no" | "code")[]; state: "open" | "yes" | "always" | "no" | "late" | "closed" | "code" };
+export type Message = { id: number; sender: "me" | "buddy"; text: string; createdAt: string; ask?: Ask };
+/** One of my chats with Buddy. `title` is empty until the first message; `last` is its newest message. */
+export type ChatThread = {
+  id: number;
+  title: string | null;
+  createdAt: string;
+  activeAt: string;
+  last: { sender: "me" | "buddy"; text: string; createdAt: string } | null;
+};
+export type ListSummary = { name: string; count: number; done: number; archived: boolean };
+export type ListItem = {
+  name: string;
+  due: string | null;
+  added: string | null;
+  by: string | null;
+  fields?: Record<string, string>;
+  /** Set when ticked off: who and when. */
+  done?: { by: string | null; at: string } | null;
+  /** Set when tidied away into the list's history. */
+  archived?: string | null;
+  /** Groceries only: the shop section. */
+  section?: string | null;
+};
+/** A family paper (passport, insurance…) kept on the family server; the file opens with paperUrl. */
+export type Paper = { id: number; title: string; person: string; expires: string | null; filename: string; kind: "pdf" | "photo"; addedBy: string; addedAt: string };
+export type Person = { id: string; name: string; username: string; role: "admin" | "member"; joinedAt: string };
+export type AiChoice = {
+  provider: "claude" | "sarvam" | "local" | null;
+  model: string;
+  fileProvider: "same" | "claude";
+  /** What turns the Speak button's audio into text. */
+  voice: "browser" | "sarvam";
+  keys: { claude: string | null; sarvam: string | null };
+  ready: boolean;
+};
+export type FamilyPerson = { id: string; name: string; kind: "kid" | "grown-up"; class_name: string; colour: string };
+export type CalEvent = {
+  id: string;
+  title: string;
+  date: string;
+  end_date?: string;
+  time?: string;
+  end_time?: string;
+  who: string[];
+  repeat?: "" | "weekly";
+  place?: string;
+  link?: string;
+  note?: string;
+  added_by?: string;
+  source?: string;
+  /** Kept from the kids: hidden on the kids' iPad. */
+  private?: boolean;
+  /** True for events from the school (uploaded school calendar, or marked so). */
+  school?: boolean;
+  /** For school events: Event, Holiday, Exam, Due or Meeting. */
+  tag?: string;
+};
+/** An event found in an uploaded file, not yet saved. */
+export type FoundEvent = Omit<CalEvent, "id">;
+export type Period = { start: string; end: string; name: string; detail: string; bring?: string; kind: "subject" | "food" | "other" };
+export type TimetableInfo = { week: Week; updated: string | null; source: string };
+export type Week = Record<"mon" | "tue" | "wed" | "thu" | "fri" | "sat", Period[]>;
+export type Invite = { code: string; status: "open" | "used" | "expired"; expiresAt: string; usedBy: string | null };
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public body: any) {
+    super(message);
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      method,
+      credentials: "include",
+      headers: body === undefined ? undefined : { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+  }
+  const text = await res.text();
+  let json: any = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    // Not JSON (for example a crash page): keep going with no details.
+  }
+  if (!res.ok) throw new ApiError(res.status, json?.error ?? json?.message ?? "Something went wrong.", json);
+  return json as T;
+}
+
+export const api = {
+  me: () => call<Me>("GET", "/api/me"),
+  signIn: (username: string, password: string) =>
+    call("POST", "/api/auth/sign-in/username", { username: username.trim().toLowerCase(), password }),
+  signOut: () => call("POST", "/api/auth/sign-out", {}),
+  checkInvite: (code: string) => call<{ valid: boolean }>("GET", `/api/join/${encodeURIComponent(code)}`),
+  join: (code: string, name: string, username: string, password: string) =>
+    call<{ me: Me }>("POST", "/api/join", { code, name, username, password }),
+  chats: () => call<ChatThread[]>("GET", "/api/chats"),
+  newChat: () => call<ChatThread>("POST", "/api/chats"),
+  chat: (id: number) => call<{ id: number; title: string | null }>("GET", `/api/chats/${id}`),
+  messages: (chat: number) => call<Message[]>("GET", `/api/chats/${chat}/messages`),
+  send: (chat: number, text: string) =>
+    call<{ mine: Message; reply: Message | null }>("POST", `/api/chats/${chat}/messages`, { text }),
+  /** Tap Yes / Always allow / No under one of Buddy's questions. */
+  answerQuestion: (chat: number, message: number, choice: "yes" | "always" | "no" | "code", code?: string) =>
+    call<{ state: Ask["state"]; reply: Message | null }>("POST", `/api/chats/${chat}/messages/${message}/answer`, { choice, ...(code ? { code } : {}) }),
+  makeInvite: () => call<{ code: string; link: string; expiresAt: string }>("POST", "/api/invites"),
+  invites: () => call<Invite[]>("GET", "/api/invites"),
+  lists: () => call<ListSummary[]>("GET", "/api/lists"),
+  list: (name: string) => call<{ name: string; items: ListItem[] }>("GET", `/api/lists/${encodeURIComponent(name)}`),
+  addToList: (name: string, text: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/items`, { text }),
+  tickOff: (name: string, item: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/done`, { item }),
+  editItem: (name: string, item: string, text: string) =>
+    call("POST", `/api/lists/${encodeURIComponent(name)}/edit`, { item, text }),
+  deleteItem: (name: string, item: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/delete`, { item }),
+  untick: (name: string, item: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/undo`, { item }),
+  archiveBought: (name: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/archive-bought`, {}),
+  clearList: (name: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/clear`, {}),
+  archiveList: (name: string, archived: boolean) =>
+    call("POST", `/api/lists/${encodeURIComponent(name)}/archive`, { archived }),
+  family: () => call<Person[]>("GET", "/api/family"),
+  notes: () => call<{ notes: string[] }>("GET", "/api/notes"),
+  ai: () => call<AiChoice>("GET", "/api/ai"),
+  saveAi: (provider: string, model: string, key: string, fileProvider: "same" | "claude", fileKey: string, voice: "browser" | "sarvam", voiceKey: string) =>
+    call<AiChoice>("PUT", "/api/ai", { provider, model, key, file_provider: fileProvider, file_key: fileKey, voice, voice_key: voiceKey }),
+  /** Whether the Speak button uses Sarvam (true) or the browser's own speech-to-text. */
+  voiceMode: () => call<{ sarvam: boolean }>("GET", "/api/transcribe"),
+  /** Send a recording; Sarvam sends back what was said. */
+  transcribe: async (audio: Blob, name: string) => {
+    const form = new FormData();
+    form.append("audio", audio, name);
+    let res: Response;
+    try {
+      res = await fetch(BASE + "/api/transcribe", { method: "POST", credentials: "include", body: form });
+    } catch {
+      throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? "Couldn't turn that into text.", body);
+    return body as { text: string };
+  },
+  people: () => call<FamilyPerson[]>("GET", "/api/people"),
+  addPerson: (name: string, class_name: string) => call<{ person: FamilyPerson }>("POST", "/api/people", { name, class_name, kind: "kid" }),
+  removePerson: (id: string) => call("POST", `/api/people/${encodeURIComponent(id)}/remove`, {}),
+  calendar: (from: string, to: string) => call<CalEvent[]>("GET", `/api/calendar?from=${from}&to=${to}`),
+  addEvent: (event: Partial<CalEvent>) => call<{ event: CalEvent }>("POST", "/api/calendar", { event }),
+  changeEvent: (id: string, changes: Partial<CalEvent>) => call("POST", `/api/calendar/${encodeURIComponent(id)}/edit`, { changes }),
+  removeEvent: (id: string) => call("POST", `/api/calendar/${encodeURIComponent(id)}/remove`, {}),
+  addEvents: (events: FoundEvent[]) => call<{ added: number; already: number }>("POST", "/api/calendar/add-many", { events }),
+  /** Send a school calendar PDF or photo; Buddy reads it and sends back what it found, unsaved. */
+  readCalendarFile: async (form: FormData) => {
+    let res: Response;
+    try {
+      res = await fetch(BASE + "/api/calendar/read", { method: "POST", credentials: "include", body: form });
+    } catch {
+      throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? "Buddy couldn't read that file.", body);
+    return body as { events: FoundEvent[] };
+  },
+  timetable: (name: string) => call<TimetableInfo>("GET", `/api/timetable/${encodeURIComponent(name)}`),
+  saveTimetable: (name: string, week: Week, source = "") =>
+    call<{ week: Week }>("POST", `/api/timetable/${encodeURIComponent(name)}`, { week, source }),
+  event: (id: string) => call<CalEvent>("GET", `/api/calendar/${encodeURIComponent(id)}`),
+  /** Send a timetable PDF or photo; Buddy reads it and sends back the week it found, unsaved. */
+  readTimetableFile: async (form: FormData) => {
+    let res: Response;
+    try {
+      res = await fetch(BASE + "/api/timetable/read", { method: "POST", credentials: "include", body: form });
+    } catch {
+      throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? "Buddy couldn't read that file.", body);
+    return body as { week: Week };
+  },
+  /** Who has a profile photo: { "user:<id>" | "person:<id>": when it last changed }. */
+  photos: () => call<Record<string, number>>("GET", "/api/photos"),
+  photoUrl: (key: string, version: number) => `${BASE}/api/photos/${encodeURIComponent(key)}?v=${version}`,
+  uploadPhoto: async (key: string, form: FormData) => {
+    let res: Response;
+    try {
+      res = await fetch(BASE + `/api/photos/${encodeURIComponent(key)}`, { method: "POST", credentials: "include", body: form });
+    } catch {
+      throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? "That photo couldn't be saved.", body);
+  },
+  removePhoto: (key: string) => call("POST", `/api/photos/${encodeURIComponent(key)}/remove`, {}),
+  changePerson: (id: string, changes: { class_name?: string }) =>
+    call<{ person: FamilyPerson }>("POST", `/api/people/${encodeURIComponent(id)}/edit`, changes),
+  papers: () => call<Paper[]>("GET", "/api/papers"),
+  paperUrl: (id: number) => `${BASE}/api/papers/${id}/file`,
+  addPaper: async (form: FormData) => {
+    let res: Response;
+    try {
+      res = await fetch(BASE + "/api/papers", { method: "POST", credentials: "include", body: form });
+    } catch {
+      throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? "That paper couldn't be saved.", body);
+    return body as { id: number };
+  },
+  changePaper: (id: number, changes: { title?: string; person?: string; expires?: string | null }) =>
+    call("POST", `/api/papers/${id}/edit`, changes),
+  removePaper: (id: number) => call("POST", `/api/papers/${id}/remove`, {}),
+  device: () => call<Device>("GET", "/api/device"),
+  makeFamilyIpad: () => call("POST", "/api/device", {}),
+  forgetFamilyIpad: () => call("POST", "/api/device/forget", {}),
+  deviceKids: () => call<Kid[]>("GET", "/api/device/kids"),
+  pickKid: (id: string) => call<{ kid: Kid }>("POST", "/api/device/kid", { id }),
+  leaveKid: () => call("POST", "/api/device/leave-kid", {}),
+  meals: (from: string, to: string) => call<{ days: Record<string, MealDay>; updated: string | null }>("GET", `/api/meals?${new URLSearchParams({ from, to })}`),
+  saveMeals: (days: Record<string, Partial<MealDay>>) => call<{ saved: number }>("POST", "/api/meals", { days }),
+  food: (from: string, to: string) => call<FoodWeek>("GET", `/api/food?${new URLSearchParams({ from, to })}`),
+  saveFood: (days: Record<string, Partial<FoodDay>>, source = "") => call<{ saved: number }>("POST", "/api/food", { days, source }),
+  voteFood: (date: string, vote: "yum" | "no") => call("POST", "/api/food/vote", { date, vote }),
+  readMenu: async (form: FormData) => {
+    let res: Response;
+    try {
+      res = await fetch(BASE + "/api/food/read", { method: "POST", credentials: "include", body: form });
+    } catch {
+      throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? "Buddy couldn't read that menu.", body);
+    return body as { days: Record<string, FoodDay> };
+  },
+  /** The logins vault (admin only): never returns passwords. */
+  logins: () => call<SavedLogin[]>("GET", "/api/logins"),
+  addLogin: (login: { name: string; url: string; username: string; password: string }) => call("POST", "/api/logins", login),
+  changeLogin: (id: number, changes: { name?: string; url?: string; username?: string; password?: string }) =>
+    call("POST", `/api/logins/${id}/edit`, changes),
+  removeLogin: (id: number) => call("POST", `/api/logins/${id}/remove`, {}),
+  askAgainForLogin: (id: number) => call("POST", `/api/logins/${id}/ask-again`, {}),
+  familyName: () => call<{ name: string }>("GET", "/api/family-name"),
+  setFamilyName: (name: string) => call<{ name: string }>("PUT", "/api/family-name", { name }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    call("POST", "/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: true }),
+};

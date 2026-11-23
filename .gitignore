@@ -2,7 +2,7 @@
 groceries.json
 lists.json
 __pycache__/
-.venv/
+.venv
 state.json
 reminders.json
 memory.md
@@ -14,3 +14,14 @@ gmail_token.json
 routines.json
 outside/
 approvals.json
+.superpowers/
+calendar.json
+people.json
+timetables.json
+food.json
+meals.json
+class_alerts.json
+lists_meta.json
+*.damaged-*
+.*.part
+always_allowed.json

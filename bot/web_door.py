@@ -1,0 +1,389 @@
+"""The bot's private door for the family app.
+
+Only the app's server talks to it. It listens on this computer alone
+(127.0.0.1), and every request except /health must carry the secret from
+.env (WORKER_SECRET) in the X-Worker-Secret header.
+
+  POST /message      {"chat_id": "app:<id>", "name": "...", "user_id": "...", "text": "...", "thread": "7"}  ->  {"reply": "..."}
+                     "thread" is optional: which of the person's chats this is. Buddy is handed only that thread's lines.
+  GET  /outbox?after=N                                       ->  {"items": [...]}  reminders and routines for app chats
+                     A reply's chat_id names its thread ("app:<id>#7"); reminders and routines name only the person.
+  GET  /health                                               ->  {"ok": true}
+
+Run it alone with:  .venv/bin/python web_door.py     (gateway.py also opens it when WORKER_SECRET is set)
+"""
+
+import base64
+import hmac
+import json
+import os
+import re
+import threading
+import time
+from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlparse
+
+from dotenv import load_dotenv
+
+import ai_settings
+import approvals
+import attachments
+import calendar_reader
+import chatlog
+import family_calendar
+import food
+import vault
+import meals
+import people
+import timetables
+import deliver
+import gateway
+import lists
+import memory
+from model import ask_for_files, ask_model
+
+PORT = 8787
+MAX_TEXT = 4000
+# Added to what a kid on the family iPad says, so Buddy answers like it's talking to a child.
+# (The kid-safe limits themselves are in code: see KID_TOOLS in tools.py.)
+KID_NOTE = ("(this is a child in the family on the kids' iPad: keep answers short, simple and kind; "
+            "don't share or change grown-up things like bills, family papers or other people's chats)")
+# A thread's name: short, plain letters and numbers, so it can't be mistaken for anything else.
+THREAD_NAME = re.compile(r"[A-Za-z0-9_-]{1,40}")
+MAX_BODY = 64_000
+# An uploaded file arrives as base64 inside JSON: 10 MB of file is about 13.4 MB of text.
+MAX_UPLOAD_BODY = 14_000_000
+
+
+def read_with_model(data, kind, filename, who, today, ask):
+    """Kept separate so the checks can stand in for the model."""
+    return calendar_reader.read_events(data, kind, filename, who, today, ask)
+
+
+def read_timetable_with_model(data, kind, filename, ask):
+    """Kept separate so the checks can stand in for the model."""
+    return calendar_reader.read_timetable(data, kind, filename, ask)
+
+
+def read_menu_with_model(data, kind, filename, week, today, ask):
+    """Kept separate so the checks can stand in for the model."""
+    return calendar_reader.read_menu(data, kind, filename, week, today, ask)
+
+
+def make_server(port, secret, ask=None):
+    """A door on 127.0.0.1:port. ask is the model to use (a pretend one in the checks)."""
+    if not secret:
+        raise RuntimeError("WORKER_SECRET is empty, so the door would be open to anyone on this computer.")
+
+    class Door(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass  # no request lines in the output, so no family words end up in logs
+
+        def send_json(self, status, body):
+            data = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def allowed(self):
+            given = self.headers.get("X-Worker-Secret", "")
+            if hmac.compare_digest(given.encode(), secret.encode()):
+                return True
+            self.send_json(401, {"error": "wrong secret"})
+            return False
+
+        def read_body(self, most=MAX_BODY):
+            """The request's JSON body, or None if it is missing, too big or not JSON."""
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 0 or length > most:
+                    return None
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                return None
+            return body if isinstance(body, dict) else None
+
+        def do_GET(self):
+            address = urlparse(self.path)
+            if address.path == "/health":
+                return self.send_json(200, {"ok": True, "ai_version": ai_settings.version, "logins_version": vault.version})
+            if not self.allowed():
+                return
+            if address.path == "/outbox":
+                try:
+                    after = int(parse_qs(address.query).get("after", ["0"])[0])
+                except ValueError:
+                    return self.send_json(400, {"error": "after must be a number"})
+                return self.send_json(200, {"items": deliver.outbox_since(after)})
+            if address.path == "/lists":
+                return self.send_json(200, {"lists": lists.summary()})
+            if address.path.startswith("/lists/"):
+                name = lists.tidy(unquote(address.path[len("/lists/"):]))
+                return self.send_json(200, {"name": name, "items": lists.full_items(name)})
+            if address.path == "/notes":
+                return self.send_json(200, {"notes": memory.notes()})
+            if address.path == "/people":
+                return self.send_json(200, {"people": people.all_people()})
+            if address.path.startswith("/timetable/"):
+                return self.send_json(200, timetables.info(unquote(address.path[len("/timetable/"):])))
+            if address.path == "/approvals/always":
+                # What this person said "Always allow" to (Me → Logins for Buddy shows it).
+                person = (parse_qs(address.query).get("user_id") or [""])[0]
+                return self.send_json(200, {"keys": approvals.always_for(person)})
+            if address.path == "/meals":
+                query = parse_qs(address.query)
+                start, end = (query.get("from") or [""])[0], (query.get("to") or [""])[0]
+                if not (food.is_day(start) and food.is_day(end)):
+                    return self.send_json(400, {"error": "from and to must be dates written YYYY-MM-DD"})
+                return self.send_json(200, meals.info(start, end))
+            if address.path == "/food":
+                query = parse_qs(address.query)
+                start, end = (query.get("from") or [""])[0], (query.get("to") or [""])[0]
+                if not (food.is_day(start) and food.is_day(end)):
+                    return self.send_json(400, {"error": "from and to must be dates written YYYY-MM-DD"})
+                return self.send_json(200, food.info(start, end))
+            one = re.fullmatch(r"/calendar/([0-9a-f]{1,32})", address.path)
+            if one:
+                event = family_calendar.get_event(one.group(1))
+                return self.send_json(200, {"event": event}) if event else self.send_json(404, {"error": "no such event"})
+            if address.path == "/calendar":
+                query = parse_qs(address.query)
+                try:
+                    found = family_calendar.events_between(query.get("from", [""])[0], query.get("to", [""])[0])
+                except ValueError as problem:
+                    return self.send_json(400, {"error": str(problem)})
+                return self.send_json(200, {"events": found})
+            self.send_json(404, {"error": "no such page"})
+
+        def do_PUT(self):
+            if not self.allowed():
+                return
+            if urlparse(self.path).path == "/logins":
+                # The family's saved website logins, kept in memory only (see vault.py).
+                try:
+                    vault.apply(self.read_body() or {})
+                except (ValueError, AttributeError) as problem:
+                    return self.send_json(400, {"error": str(problem)})
+                return self.send_json(200, {"ok": True})
+            if urlparse(self.path).path != "/ai":
+                return self.send_json(404, {"error": "no such page"})
+            body = self.read_body()
+            try:
+                ai_settings.apply(body or {})
+            except ValueError as problem:
+                return self.send_json(400, {"error": str(problem)})
+            self.send_json(200, {"ok": True})
+
+        def do_POST(self):
+            if not self.allowed():
+                return
+            address = urlparse(self.path).path
+            if address == "/calendar/read":
+                return self.read_upload()
+            if address == "/timetable/read":
+                return self.read_upload(timetable=True)
+            if address == "/food/read":
+                return self.read_upload(menu=True)
+            if address == "/approvals/always/stop":
+                body = self.read_body() or {}
+                approvals.stop_always(str(body.get("user_id") or ""), str(body.get("key") or ""))
+                return self.send_json(200, {"ok": True})
+            if address == "/approvals/answer":
+                body = self.read_body() or {}
+                if body.get("choice") not in ("yes", "always", "no", "code") or not body.get("number") or not body.get("user_id"):
+                    return self.send_json(400, {"error": "number, choice (yes, always, no or code) and user_id are needed"})
+                return self.send_json(200, gateway.answer_app_press(str(body["number"]), body["choice"],
+                                                                     str(body["user_id"]), ask=ask or ask_model,
+                                                                     code=body.get("code")))
+            if address == "/meals":
+                body = self.read_body() or {}
+                with gateway.TURN_LOCK:
+                    saved = meals.set_days(body.get("days") or {}, clear_empty=True)
+                return self.send_json(200, {"saved": saved})
+            if address in ("/food", "/food/vote"):
+                body = self.read_body() or {}
+                try:
+                    with gateway.TURN_LOCK:
+                        if address == "/food/vote":
+                            food.vote(str(body.get("date") or ""), body.get("kid"), body.get("vote"))
+                            return self.send_json(200, {"ok": True})
+                        saved = food.set_days(body.get("days") or {}, source=body.get("source"), clear_empty=True)
+                except ValueError as problem:
+                    return self.send_json(400, {"error": str(problem)})
+                return self.send_json(200, {"saved": saved})
+            if address.startswith("/timetable/"):
+                body = self.read_body() or {}
+                try:
+                    with gateway.TURN_LOCK:
+                        week = timetables.set_week(unquote(address[len("/timetable/"):]), body.get("week") or {},
+                                                   source=body.get("source"))
+                except ValueError as problem:
+                    return self.send_json(400, {"error": str(problem)})
+                return self.send_json(200, {"week": week})
+            if address == "/people" or address.startswith("/people/") or address.startswith("/calendar/"):
+                return self.family_and_calendar(address)
+            match = re.fullmatch(r"/lists/([^/]+)/(add|remove|tick|untick|archive-done|clear|archive|unarchive|edit)", address)
+            if match:
+                return self.change_list(lists.tidy(unquote(match.group(1))), match.group(2))
+            if address != "/message":
+                return self.send_json(404, {"error": "no such page"})
+            body = self.read_body()
+            try:
+                chat_id, name = str(body["chat_id"]), str(body["name"]).strip() or "Someone"
+                user_id, text = str(body["user_id"]), str(body["text"]).strip()
+                thread = body.get("thread")
+                thread = None if thread is None else str(thread)
+            except (KeyError, TypeError):
+                return self.send_json(400, {"error": "bad message"})
+            if thread is not None and not THREAD_NAME.fullmatch(thread):
+                return self.send_json(400, {"error": "thread must be 1 to 40 letters, numbers, - or _"})
+            if not deliver.is_app_chat(chat_id) or chatlog.THREAD_MARK in chat_id:
+                return self.send_json(400, {"error": "chat_id must start with app: and name no thread"})
+            if not text or len(text) > MAX_TEXT:
+                return self.send_json(400, {"error": "text must be 1 to " + str(MAX_TEXT) + " characters"})
+            try:
+                # A kid on the family iPad: Buddy is told, so it answers simply and keeps grown-up things back.
+                kid = body.get("kid") is True
+                answer = gateway.answer_text(chat_id, name, user_id, text, ask=ask or ask_model, thread=thread,
+                                             note=KID_NOTE if kid else "", kid=kid)
+            except Exception as problem:
+                print("The door could not answer:", type(problem).__name__)
+                return self.send_json(500, {"error": "Something went wrong on my side. Please try again."})
+            # The reply also waits in the outbox. If the server stopped waiting because this took
+            # long, it still collects the reply from there; the number stops it being added twice.
+            # It is labelled with its thread, so it lands back in the thread it answers.
+            number = deliver.send_message(chatlog.log_name(chat_id, thread), answer) if answer else None
+            self.send_json(200, {"reply": answer or "", "outbox_id": number})
+
+        def family_and_calendar(self, address):
+            """Add, change or remove family people and calendar events."""
+            body = self.read_body() or {}
+            try:
+                with gateway.TURN_LOCK:
+                    if address == "/people":
+                        person = people.add_person(body.get("name"), body.get("kind", "kid"), body.get("class_name", ""))
+                        return self.send_json(200, {"person": person})
+                    if address == "/calendar/add":
+                        event = family_calendar.add_event(body.get("event") or {}, by=body.get("by"),
+                                                          source=body.get("source") or "app", by_chat=body.get("by_chat"))
+                        duplicate = bool(event.pop("duplicate", False))
+                        return self.send_json(200, {"event": event, "duplicate": duplicate})
+                    found = re.fullmatch(r"/(people|calendar)/([0-9a-f]{1,32})/(edit|remove)", address)
+                    if not found:
+                        return self.send_json(404, {"error": "no such page"})
+                    kind, the_id, how = found.groups()
+                    if kind == "people" and how == "edit":
+                        return self.send_json(200, {"person": people.change_person(the_id, body)})
+                    if kind == "people":
+                        people.remove_person(the_id)
+                        return self.send_json(200, {"ok": True})
+                    if how == "edit":
+                        return self.send_json(200, {"event": family_calendar.change_event(the_id, body.get("changes") or {})})
+                    family_calendar.remove_event(the_id)
+                    return self.send_json(200, {"ok": True})
+            except ValueError as problem:
+                status = 409 if "already" in str(problem) else 400
+                return self.send_json(status, {"error": str(problem)})
+
+        def read_upload(self, timetable=False, menu=False):
+            """Read a school calendar (or timetable) PDF or photo for review. Nothing is saved."""
+            body = self.read_body(most=MAX_UPLOAD_BODY)
+            try:
+                data = base64.b64decode(str((body or {})["data"]), validate=True)
+                kind, filename = str(body.get("kind", "")), str(body.get("filename", ""))
+                who = [str(w) for w in body.get("who") or []][:12]
+                today = str(body.get("today") or date.today().isoformat())
+            except (KeyError, TypeError, ValueError):
+                return self.send_json(400, {"error": "bad upload"})
+            try:
+                with gateway.TURN_LOCK:
+                    if timetable:
+                        return self.send_json(200, {"week": read_timetable_with_model(data, kind, filename, ask or ask_for_files)})
+                    if menu:
+                        week = str(body.get("week") or "")
+                        if not food.is_day(week):
+                            return self.send_json(400, {"error": "week must be a Monday written YYYY-MM-DD"})
+                        return self.send_json(200, {"days": read_menu_with_model(data, kind, filename, week, today, ask or ask_for_files)})
+                    found = read_with_model(data, kind, filename, who, today, ask or ask_for_files)
+            except attachments.Unreadable as problem:
+                return self.send_json(422, {"error": str(problem)})
+            except Exception as problem:
+                print("Could not read the upload:", type(problem).__name__)
+                return self.send_json(500, {"error": "Buddy couldn't read that file. Please try again."})
+            return self.send_json(200, {"events": found})
+
+        def change_list(self, list_name, how):
+            """Change a list from the app's list screens."""
+            body = self.read_body()
+            whole_list = {
+                "archive-done": lambda: lists.archive_done(list_name),
+                "clear": lambda: lists.clear_list(list_name),
+                "archive": lambda: lists.set_list_archived(list_name, True),
+                "unarchive": lambda: lists.set_list_archived(list_name, False),
+            }
+            if how == "edit":
+                item, text = str((body or {}).get("item") or ""), str((body or {}).get("text") or "")
+                if not item.strip() or not text.strip() or len(text) > 200:
+                    return self.send_json(400, {"error": "item and text are needed"})
+                with gateway.TURN_LOCK:
+                    try:
+                        said = lists.edit_item(list_name, item, text)
+                    except ValueError as problem:
+                        return self.send_json(409, {"error": str(problem)})
+                return self.send_json(200, {"ok": True, "said": said})
+            if how in whole_list:
+                if not list_name:
+                    return self.send_json(400, {"error": "which list?"})
+                with gateway.TURN_LOCK:
+                    said = whole_list[how]()
+                return self.send_json(200, {"ok": True, "said": said})
+            things = (body or {}).get("items")
+            if (not list_name or not isinstance(things, list) or not things
+                    or not all(isinstance(t, str) and t.strip() and len(t) <= 200 for t in things)):
+                return self.send_json(400, {"error": "items must be a list of names"})
+            # Waits its turn like a chat message, so it never clashes with Buddy changing the same list.
+            with gateway.TURN_LOCK:
+                who = str(body.get("by") or "").strip() or None
+                if how == "add":
+                    said = lists.add_items(list_name, things, by=who)
+                elif how == "tick":
+                    said = lists.tick_items(list_name, things, by=who)
+                elif how == "untick":
+                    said = lists.untick_items(list_name, things)
+                else:
+                    said = lists.remove_items(list_name, things)
+            self.send_json(200, {"ok": True, "said": said})
+
+    return ThreadingHTTPServer(("127.0.0.1", port), Door)
+
+
+def start_in_background(port=None):
+    """Open the door in a side thread. Used by gateway.py, which runs the scheduled jobs itself."""
+    server = make_server(port or int(os.environ.get("WORKER_PORT", PORT)), os.environ.get("WORKER_SECRET", ""))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    print("App door open on 127.0.0.1:" + str(server.server_address[1]))
+    return server
+
+
+def serve(port=None, run_schedule=True):
+    """Open the door and, when Telegram is not running, do the scheduled jobs too."""
+    server = start_in_background(port)
+    try:
+        while True:
+            if run_schedule:
+                try:
+                    gateway.run_scheduled_jobs()
+                except Exception as problem:
+                    print("A scheduled job failed:", type(problem).__name__)
+            time.sleep(30)
+    except KeyboardInterrupt:
+        print("\nStopped.")
+        server.shutdown()
+
+
+if __name__ == "__main__":
+    load_dotenv()
+    serve()

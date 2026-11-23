@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Family calendar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B8321F}a:hover{color:#8E2618}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FBF9F4; color: #1A1A1A; font-family: 'Inter Tight', sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 54px 20px 6px; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <h1 style="margin: 0; font-weight: 800; font-size: 34px; letter-spacing: -0.03em; line-height: 1">November</h1>
+      <a href="F-Activities.dc.html" style="margin-left: auto; margin-right: 8px; min-height: 44px; border: 1px solid #E8E4DA; border-radius: 12px; background: #FFFFFF; color: #1A1A1A; font-weight: 600; font-size: 15px; padding: 0 12px; display: flex; align-items: center; text-decoration: none">Kids' classes</a>
+      <button aria-label="Add an event" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: #C8392B; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+    </div>
+    <div role="tablist" aria-label="Whose events" style="display: flex; gap: 6px; overflow-x: auto; margin-right: -20px; padding-right: 20px">
+      <button role="tab" aria-selected="true" style="flex-shrink: 0; border: 0; background: #1A1A1A; color: #FFFFFF; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 600">Everyone</button>
+      <button role="tab" style="flex-shrink: 0; border: 1px solid #E8E4DA; background: #FFFFFF; color: #1A1A1A; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #2F6DB5"></span>Aarav</button>
+      <button role="tab" style="flex-shrink: 0; border: 1px solid #E8E4DA; background: #FFFFFF; color: #1A1A1A; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #8A4FB0"></span>Riya</button>
+      <button role="tab" style="flex-shrink: 0; border: 1px solid #E8E4DA; background: #FFFFFF; color: #1A1A1A; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #1E6B3C"></span>Dadi</button>
+      <button role="tab" style="flex-shrink: 0; border: 1px solid #E8E4DA; background: #FFFFFF; color: #1A1A1A; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #8A6A1E"></span>Dadu</button>
+      <button role="tab" style="flex-shrink: 0; border: 1px solid #E8E4DA; background: #FFFFFF; color: #1A1A1A; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 500">Just me</button>
+    </div>
+  </header>
+
+  <section aria-label="Month" style="padding: 4px 14px 8px; border-bottom: 1px solid #E8E4DA">
+    <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; font-size: 12px; font-weight: 600; color: #6B675E; padding-bottom: 2px">
+      <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 0">
+      <sc-for list="{{ cells }}" as="c" hint-placeholder-count="35">
+        <div style="height: 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px">
+          <span style="{{ c.numStyle }}">{{ c.n }}</span>
+          <span aria-hidden="true" style="{{ c.dotStyle }}"></span>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+
+  <div style="display: flex; flex-direction: column; padding: 8px 20px 0; flex-grow: 1; overflow: hidden">
+    <sc-for list="{{ days }}" as="d" hint-placeholder-count="5">
+      <div style="display: flex; flex-direction: column">
+        <span style="{{ d.headStyle }}">{{ d.label }}</span>
+        <sc-for list="{{ d.events }}" as="e" hint-placeholder-count="2">
+          <div style="display: flex; gap: 10px; padding: 7px 0; align-items: stretch">
+            <span aria-hidden="true" style="{{ e.bar }}"></span>
+            <div style="display: flex; flex-direction: column; gap: 1px; flex-grow: 1; min-width: 0">
+              <span style="font-size: 15px; font-weight: 600">{{ e.title }}</span>
+              <span style="font-size: 14px; color: #5F5B53">{{ e.meta }}</span>
+            </div>
+            <a href="F-Activities.dc.html" style="{{ e.actionStyle }}">{{ e.action }}</a>
+          </div>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+
+  <nav aria-label="Main" style="display: flex; border-top: 1px solid #E8E4DA; background: #FFFFFF; padding: 8px 6px 24px; flex-shrink: 0">
+    <a href="F-Parent.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Today</a>
+    <a href="F-Calendar.dc.html" aria-current="page" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #B8321F; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Calendar</a>
+    <a href="F-Chats.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Chats · 3</a>
+    <a href="F-Lists.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"></path></svg>Lists</a>
+    <a href="F-Settings.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>Me</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const AARAV = '#2F6DB5', RIYA = '#8A4FB0', DADI = '#1E6B3C', DADU = '#8A6A1E', FAMILY = '#1A1A1A', MONEY = '#C2701E';
+  const dots = { 20: RIYA, 21: AARAV, 23: AARAV, 25: MONEY, 26: DADI, 29: DADU, 30: FAMILY, 8: RIYA, 14: AARAV };
+  const cells = [];
+  for (let i = 0; i < 4; i++) cells.push({ n: '', numStyle: 'font-size: 14px', dotStyle: 'width: 5px; height: 5px' });
+  for (let d = 1; d <= 30; d++) {
+    let numStyle = 'font-size: 14px; width: 26px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 7px';
+    if (d < 20) numStyle += '; color: #8C887E';
+    if (d === 20) numStyle += '; background: #1A1A1A; color: #FFFFFF; font-weight: 700';
+    const c = dots[d];
+    const dotStyle = 'width: 5px; height: 5px; border-radius: 50%; background: ' + (c || 'transparent');
+    cells.push({ n: String(d), numStyle: numStyle, dotStyle: dotStyle });
+  }
+  cells.push({ n: '', numStyle: 'font-size: 14px', dotStyle: 'width: 5px; height: 5px' });
+  const bar = (c) => 'width: 4px; border-radius: 2px; flex-shrink: 0; background: ' + c;
+  const head = 'font-size: 13px; font-weight: 700; color: #6B675E; padding-top: 8px; border-top: 1px solid #EFEBE2; margin-top: 2px';
+  const headFirst = 'font-size: 13px; font-weight: 700; color: #1A1A1A; padding-top: 2px';
+  const join = 'flex-shrink: 0; align-self: center; min-height: 40px; border-radius: 10px; background: #1A1A1A; color: #FFFFFF; font-weight: 700; font-size: 14px; padding: 0 14px; display: flex; align-items: center; text-decoration: none';
+  const map = 'flex-shrink: 0; align-self: center; min-height: 40px; border-radius: 10px; border: 1px solid #E8E4DA; background: #FFFFFF; color: #1A1A1A; font-weight: 600; font-size: 14px; padding: 0 12px; display: flex; align-items: center; text-decoration: none';
+  const none = 'display: none';
+  const ev = (title, meta, color, action, actionStyle) => ({ title: title, meta: meta, bar: bar(color), action: action || '', actionStyle: actionStyle || none });
+  return {
+    cells: cells,
+    days: [
+      { label: 'Today · Wed 20', headStyle: headFirst, events: [
+        ev('Riya · Drawing class', '5:00 pm · online · reminder 4:50', RIYA, 'Join', join),
+        ev('Aarav · Chess class', '6:00 pm · online', AARAV, 'Join', join) ] },
+      { label: 'Tomorrow · Thu 21', headStyle: head, events: [
+        ev('Aarav · PE day', 'School · white kit is in his bag list', AARAV) ] },
+      { label: 'Sat 23', headStyle: head, events: [
+        ev('Aarav · Sports day', '8:00 am · from school email · Papa and Dadu going', AARAV),
+        ev('Riya · Dance class', '5:00 pm · Dance studio · Dadi drops', RIYA, 'Map', map) ] },
+      { label: 'Mon 25', headStyle: head, events: [
+        ev('Electricity bill due · ₹2,340', 'Grown-ups only · reminder Sun 7 pm', MONEY) ] },
+      { label: 'Tue 26', headStyle: head, events: [
+        ev('Dadi · Eye check-up', '11:00 am · reminder Mon 7 pm', DADI),
+        ev('Aarav · Science project due', 'School', AARAV) ] },
+      { label: 'Fri 29', headStyle: head, events: [
+        ev("Dadu's birthday", 'All day · repeats every year', DADU) ] },
+      { label: 'Sat 30', headStyle: head, events: [
+        ev("Neha's wedding · Jaipur", 'Whole family · packing list made', FAMILY) ] }
+    ]
+  };
+}
+}
+</script>
+</body>
+</html>

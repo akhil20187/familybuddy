@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Family papers</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B8321F}a:hover{color:#8E2618}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FBF9F4; color: #1A1A1A; font-family: 'Inter Tight', sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 54px 20px 8px; display: flex; flex-direction: column; gap: 8px">
+    <a href="F-Lists.dc.html" style="color: #B8321F; text-decoration: none; font-size: 16px; font-weight: 500; min-height: 32px; display: flex; align-items: center">‹ Lists</a>
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <h1 style="margin: 0; font-weight: 800; font-size: 34px; letter-spacing: -0.03em; line-height: 1">Family papers</h1>
+      <button aria-label="Add a Drive link" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: #C8392B; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+    </div>
+    <span style="font-size: 14px; color: #5F5B53">Grown-ups only · files stay in Google Drive</span>
+    <label for="fp-search" style="position: absolute; left: -9999px">Find a paper</label>
+    <input id="fp-search" placeholder="Find a paper, e.g. Riya's passport" style="border: 0; background: #EFEBE2; border-radius: 10px; padding: 11px 14px; font-size: 16px; font-family: inherit; color: #1A1A1A">
+    <div role="tablist" aria-label="Filter papers" style="display: flex; gap: 6px; overflow-x: auto; margin-right: -20px; padding-right: 20px">
+      <button role="tab" aria-selected="true" style="flex-shrink: 0; border: 0; background: #1A1A1A; color: #FFFFFF; border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 600">All · 12</button>
+      <button role="tab" style="flex-shrink: 0; border: 1px solid #E8E4DA; background: #FFFFFF; color: #1A1A1A; border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 500">Aarav</button>
+      <button role="tab" style="flex-shrink: 0; border: 1px solid #E8E4DA; background: #FFFFFF; color: #1A1A1A; border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 500">Riya</button>
+      <button role="tab" style="flex-shrink: 0; border: 1px solid #E8E4DA; background: #FFFFFF; color: #1A1A1A; border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 500">Dadi and Dadu</button>
+      <button role="tab" style="flex-shrink: 0; border: 1px solid #E8E4DA; background: #FFFFFF; color: #1A1A1A; border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 500">Home</button>
+      <button role="tab" style="flex-shrink: 0; border: 1px solid #E8E4DA; background: #FFFFFF; color: #1A1A1A; border-radius: 999px; padding: 7px 13px; font-size: 14px; font-weight: 500">Car</button>
+    </div>
+  </header>
+
+  <div style="display: flex; flex-direction: column; gap: 14px; padding: 6px 20px; flex-grow: 1">
+    <section style="background: #FFF4D6; border-radius: 12px; padding: 11px 13px; display: flex; flex-direction: column; gap: 3px">
+      <span style="font-size: 12px; font-weight: 700; color: #6A4B00">EXPIRING SOON</span>
+      <span style="font-size: 15px; font-weight: 600">Akhilesh's passport · expires 14 Mar</span>
+      <span style="font-size: 13px; color: #5F4A12">Buddy will remind you on 14 Dec to start renewal</span>
+    </section>
+
+    <section style="display: flex; flex-direction: column">
+      <h2 style="margin: 0 0 2px; font-size: 13px; font-weight: 600; color: #6B675E">People</h2>
+      <sc-for list="{{ people }}" as="d" hint-placeholder-count="3">
+        <a href="#" style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #E8E4DA; align-items: center; color: #1A1A1A; text-decoration: none">
+          <span aria-hidden="true" style="{{ d.tile }}">{{ d.initial }}</span>
+          <span style="display: flex; flex-direction: column; flex-grow: 1; min-width: 0"><span style="font-size: 15px; font-weight: 600">{{ d.name }}</span><span style="font-size: 13px; color: #5F5B53">{{ d.meta }}</span></span>
+          <span style="font-size: 13px; font-weight: 600; color: #B8321F">Open ↗</span>
+        </a>
+      </sc-for>
+    </section>
+
+    <section style="display: flex; flex-direction: column">
+      <h2 style="margin: 0 0 2px; font-size: 13px; font-weight: 600; color: #6B675E">Home and car</h2>
+      <sc-for list="{{ home }}" as="d" hint-placeholder-count="2">
+        <a href="#" style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #E8E4DA; align-items: center; color: #1A1A1A; text-decoration: none">
+          <span aria-hidden="true" style="{{ d.tile }}">{{ d.initial }}</span>
+          <span style="display: flex; flex-direction: column; flex-grow: 1; min-width: 0"><span style="font-size: 15px; font-weight: 600">{{ d.name }}</span><span style="font-size: 13px; color: #5F5B53">{{ d.meta }}</span></span>
+          <span style="font-size: 13px; font-weight: 600; color: #B8321F">Open ↗</span>
+        </a>
+      </sc-for>
+    </section>
+    <span style="font-size: 12px; color: #5F5B53">Tip: send Buddy a Drive link in chat and say "save this as Riya's passport".</span>
+  </div>
+
+  <nav aria-label="Main" style="display: flex; border-top: 1px solid #E8E4DA; background: #FFFFFF; padding: 8px 6px 24px; flex-shrink: 0">
+    <a href="F-Parent.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Today</a>
+    <a href="F-Calendar.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Calendar</a>
+    <a href="F-Chats.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Chats · 3</a>
+    <a href="F-Lists.dc.html" aria-current="page" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #B8321F; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"></path></svg>Lists</a>
+    <a href="F-Settings.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>Me</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const tile = (bg, fg) => 'width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px; background: ' + bg + '; color: ' + fg + '; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px';
+  return {
+    people: [
+      { initial: 'A', tile: tile('#E6EEF8', '#1F4E87'), name: 'Birth certificate', meta: 'Aarav · PDF in Drive' },
+      { initial: 'R', tile: tile('#EFE3F5', '#6B3790'), name: 'Aadhaar card', meta: 'Riya · photo in Drive' },
+      { initial: 'D', tile: tile('#E3F1E8', '#1E6B3C'), name: 'Health insurance card', meta: 'Dadi · renews in June' }
+    ],
+    home: [
+      { initial: 'H', tile: tile('#F3F0E8', '#4E4A43'), name: 'Rent agreement', meta: 'Home · renews in March' },
+      { initial: 'C', tile: tile('#F3F0E8', '#4E4A43'), name: 'Car insurance', meta: 'Car · expires in August' }
+    ]
+  };
+}
+}
+</script>
+</body>
+</html>

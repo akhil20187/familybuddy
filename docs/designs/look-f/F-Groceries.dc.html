@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Groceries list</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B8321F}a:hover{color:#8E2618}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FBF9F4; color: #1A1A1A; font-family: 'Inter Tight', sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <header style="padding: 54px 20px 8px; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <a href="F-Lists.dc.html" style="color: #B8321F; text-decoration: none; font-size: 16px; font-weight: 500">‹ Lists</a>
+      <span style="font-size: 13px; color: #5F5B53">Shared with the whole family</span>
+    </div>
+    <h1 style="margin: 0; font-weight: 800; font-size: 34px; letter-spacing: -0.03em; line-height: 1">Groceries <span style="font-weight: 500; color: #6B675E; font-size: 20px; letter-spacing: 0">6</span></h1>
+    <form style="display: flex; gap: 8px; align-items: center; background: #FFFFFF; border: 1px solid #E8E4DA; border-radius: 12px; padding: 4px 4px 4px 12px">
+      <label for="fg-add" style="position: absolute; left: -9999px">Add to groceries</label>
+      <input id="fg-add" placeholder="Add an item…" style="flex-grow: 1; border: 0; background: transparent; padding: 9px 0; font-size: 16px; font-family: inherit; color: #1A1A1A">
+      <button type="button" aria-label="Say it" style="width: 38px; height: 38px; border: 0; border-radius: 9px; background: #F3F0E8; color: #1A1A1A; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></button>
+    </form>
+  </header>
+
+  <div style="display: flex; flex-direction: column; padding: 4px 20px; flex-grow: 1">
+    <div style="display: flex; flex-direction: column; gap: 6px; background: #FFF4D6; border-radius: 12px; padding: 10px 12px; margin-bottom: 6px">
+      <span style="font-size: 13px; font-weight: 600; color: #6A4B00">Running low? You usually buy these weekly</span>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+        <button style="border: 1px solid #E5CF94; background: #FFFFFF; border-radius: 999px; padding: 5px 10px; font-size: 13px; font-weight: 600; color: #1A1A1A">+ Curd</button>
+        <button style="border: 1px solid #E5CF94; background: #FFFFFF; border-radius: 999px; padding: 5px 10px; font-size: 13px; font-weight: 600; color: #1A1A1A">+ Tomatoes</button>
+        <button style="border: 1px solid #E5CF94; background: #FFFFFF; border-radius: 999px; padding: 5px 10px; font-size: 13px; font-weight: 600; color: #1A1A1A">+ Onions</button>
+      </div>
+    </div>
+
+    <h2 style="margin: 10px 0 0; font-size: 13px; font-weight: 600; color: #6B675E">Dairy and eggs</h2>
+    <label style="display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid #E8E4DA; align-items: center; font-size: 16px"><input type="checkbox" style="width: 20px; height: 20px; accent-color: #C8392B">Milk, 2 litres<span style="font-size: 13px; color: #8A4B00; font-weight: 600">bought Mon, check first</span><span style="margin-left: auto; font-size: 12px; color: #1E6B3C; font-weight: 600">Dadi</span></label>
+    <label style="display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid #E8E4DA; align-items: center; font-size: 16px"><input type="checkbox" style="width: 20px; height: 20px; accent-color: #C8392B">Eggs, 12<span style="margin-left: auto; font-size: 12px; color: #5F5B53; font-weight: 600">You</span></label>
+
+    <h2 style="margin: 12px 0 0; font-size: 13px; font-weight: 600; color: #6B675E">Staples</h2>
+    <label style="display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid #E8E4DA; align-items: center; font-size: 16px"><input type="checkbox" style="width: 20px; height: 20px; accent-color: #C8392B">Atta, 5 kg<span style="margin-left: auto; font-size: 12px; color: #1E6B3C; font-weight: 600">Dadi</span></label>
+
+    <h2 style="margin: 12px 0 0; font-size: 13px; font-weight: 600; color: #6B675E">Breakfast</h2>
+    <label style="display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid #E8E4DA; align-items: center; font-size: 16px"><input type="checkbox" style="width: 20px; height: 20px; accent-color: #C8392B">Cornflakes<span style="margin-left: auto; font-size: 12px; color: #2F6DB5; font-weight: 600">Aarav</span></label>
+    <label style="display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid #E8E4DA; align-items: center; font-size: 16px"><input type="checkbox" style="width: 20px; height: 20px; accent-color: #C8392B">Bread, brown<span style="margin-left: auto; font-size: 12px; color: #5F5B53; font-weight: 600">You</span></label>
+
+    <h2 style="margin: 12px 0 0; font-size: 13px; font-weight: 600; color: #6B675E">Fruit and veg</h2>
+    <label style="display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid #E8E4DA; align-items: center; font-size: 16px"><input type="checkbox" style="width: 20px; height: 20px; accent-color: #C8392B">Bananas, 1 dozen<span style="margin-left: auto; font-size: 12px; color: #8A4FB0; font-weight: 600">Riya</span></label>
+
+    <a href="#" style="margin-top: 10px; font-size: 14px; color: #5F5B53; text-decoration: none">Bought · 9 items this week ›</a>
+  </div>
+
+  <div style="margin: 0 14px 8px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0">
+    <button style="background: #C8392B; color: #FFFFFF; border: 0; border-radius: 14px; padding: 15px; font-weight: 700; font-size: 16px">Fill my Swiggy Instamart cart</button>
+    <span style="font-size: 12px; color: #5F5B53; text-align: center">Buddy fills the cart. You check and pay in the Swiggy app.</span>
+  </div>
+
+  <nav aria-label="Main" style="display: flex; border-top: 1px solid #E8E4DA; background: #FFFFFF; padding: 8px 6px 24px; flex-shrink: 0">
+    <a href="F-Parent.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Today</a>
+    <a href="F-Calendar.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Calendar</a>
+    <a href="F-Chats.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>Chats · 3</a>
+    <a href="F-Lists.dc.html" aria-current="page" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #B8321F; font-size: 12px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"></path></svg>Lists</a>
+    <a href="F-Settings.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #6B675E; font-size: 12px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>Me</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
