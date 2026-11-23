@@ -41,23 +41,43 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   app.all("/api/auth/sign-up/*", (c) => c.json({ error: "Ask the family's admin for an invite." }, 403));
   // Names and usernames are set when joining; changing them is not offered yet.
   app.all("/api/auth/update-user", (c) => c.json({ error: "Your name can't be changed here yet." }, 403));
-  // A second limit, per username, so faking many addresses doesn't help someone guess a password.
+  // People sign in by username only. The hidden-email route is closed, so it can't skip the limits below.
+  app.all("/api/auth/sign-in/email", (c) => c.json({ error: "Sign in with your username." }, 403));
+
+  // A second limit, on top of Better Auth's per-address one, so faking many addresses doesn't help
+  // someone guess a password. Wrong tries are counted per username from one address (10), and per
+  // username overall (30). The higher overall cap means a stranger can't easily lock someone out.
   const GUESS_WINDOW_MS = 15 * 60 * 1000;
-  const MAX_WRONG = 10;
-  const wrongTries = new Map<string, number[]>();
+  const MAX_FROM_ONE_ADDRESS = 10;
+  const MAX_OVERALL = 30;
+  const tries = new Map<string, number[]>();
+  const recent = (key: string, now: number) => {
+    const list = (tries.get(key) ?? []).filter((t) => now - t < GUESS_WINDOW_MS);
+    tries.set(key, list);
+    return list;
+  };
   app.post("/api/auth/sign-in/username", async (c) => {
     const body = await c.req.raw.clone().json().catch(() => ({}));
     const who = String(body?.username ?? "").trim().toLowerCase();
+    const address = (c.req.header("x-forwarded-for") ?? "").split(",")[0].trim();
     const now = Date.now();
-    const recent = (wrongTries.get(who) ?? []).filter((t) => now - t < GUESS_WINDOW_MS);
-    if (recent.length >= MAX_WRONG) {
+    const overall = recent(`u:${who}`, now);
+    const fromHere = recent(`u:${who}|a:${address}`, now);
+    if (overall.length >= MAX_OVERALL || fromHere.length >= MAX_FROM_ONE_ADDRESS) {
       return c.json({ error: "Too many wrong tries. Wait 15 minutes and try again." }, 429);
     }
+    // Counted before the password is checked, so tries sent all at once are all counted.
+    overall.push(now);
+    fromHere.push(now);
     const res = await auth.handler(c.req.raw);
-    if (res.ok) wrongTries.delete(who);
-    else if (res.status !== 429) wrongTries.set(who, [...recent, now]);
+    if (res.ok) {
+      tries.delete(`u:${who}|a:${address}`);
+      const left = recent(`u:${who}`, now);
+      left.splice(left.indexOf(now), 1);
+    }
     return res;
   });
+
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
   async function whoIs(c: Context): Promise<Me | null> {

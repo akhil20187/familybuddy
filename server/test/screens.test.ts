@@ -147,12 +147,34 @@ test("too many wrong passwords in a minute are slowed down", async () => {
 
 test("guessing one person's password from many addresses is slowed down too", async () => {
   let last = 0;
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 31; i++) {
     // A fresh client each time means a fresh (faked) address each time.
     last = (await client(server).call("POST", "/api/auth/sign-in/username", { username: "admin", password: "wrong-" + i })).status;
   }
   expect(last).toBe(429);
   // Someone else can still sign in.
-  const admin = client(server);
-  expect((await admin.call("POST", "/api/auth/sign-in/username", { username: "nobody", password: "x-x-x-x-x" })).status).not.toBe(429);
+  const other = client(server);
+  expect((await other.call("POST", "/api/auth/sign-in/username", { username: "nobody", password: "x-x-x-x-x" })).status).not.toBe(429);
+});
+
+test("a stranger's wrong guesses from one address don't lock the real person out", async () => {
+  const stranger = client(server);
+  for (let i = 0; i < 12; i++) {
+    await stranger.call("POST", "/api/auth/sign-in/username", { username: "admin", password: "wrong-" + i }, { "x-forwarded-for": "10.9.9.9" });
+  }
+  // The admin, on their own phone, still gets in.
+  expect((await signInAdmin(server).catch(() => null)) !== null).toBe(true);
+});
+
+test("signing in with the hidden email is closed, so it can't skip the limits", async () => {
+  const r = await client(server).call("POST", "/api/auth/sign-in/email", { email: "admin@familybuddy.local", password: "admin-password-1" });
+  expect(r.status).toBe(403);
+});
+
+test("tries sent all at once are all counted", async () => {
+  const tries = Array.from({ length: 40 }, (_, i) =>
+    client(server).call("POST", "/api/auth/sign-in/username", { username: "admin", password: "wrong-" + i }),
+  );
+  const statuses = (await Promise.all(tries)).map((r) => r.status);
+  expect(statuses.filter((s) => s === 401).length).toBeLessThanOrEqual(30);
 });
