@@ -149,6 +149,7 @@ export default function Upload() {
                         niceTime(r.time),
                         r.place,
                         r.note,
+                        r.link ? `link: ${r.link}` : "",
                       ].filter(Boolean).join(" · ")}
                     </Text>
                   </Pressable>

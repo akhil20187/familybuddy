@@ -41,3 +41,14 @@ export function monthWeeks(year: number, month: number) {
   while (cells.length % 7) cells.push("");
   return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
 }
+
+/** Only plain web links may be opened with one tap (never "javascript:" or other kinds). */
+export function safeLink(link?: string) {
+  if (!link) return null;
+  try {
+    const url = new URL(link);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}

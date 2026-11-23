@@ -61,6 +61,9 @@ def read_events(data, kind, filename, for_whom, today, ask):
     for item in first_json_list(reply_text(ask(messages, tools=None))):
         if not isinstance(item, dict):
             continue
+        link = str(item.get("link") or "")
+        if link and not link.lower().startswith(("http://", "https://")):
+            item = {**item, "link": ""}  # a file's odd link is dropped, the event is kept
         try:
             event = family_calendar.clean({**item, "who": list(for_whom or [])})
         except ValueError:

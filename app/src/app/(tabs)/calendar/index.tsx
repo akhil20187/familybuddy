@@ -5,7 +5,7 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api, type CalEvent } from "@/lib/api";
-import { addDays, dayHeading, fromIso, iso, monthWeeks, niceTime, today } from "@/lib/dates";
+import { dayHeading, fromIso, iso, monthWeeks, niceTime, safeLink, today } from "@/lib/dates";
 import { colourFor, useFamily } from "@/lib/family";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
@@ -168,8 +168,8 @@ export default function Calendar() {
                     ].filter(Boolean).join(" · ")}
                   </Text>
                 </View>
-                {e.link ? (
-                  <Pressable accessibilityRole="link" onPress={() => Linking.openURL(e.link!)} style={s.join}>
+                {safeLink(e.link) ? (
+                  <Pressable accessibilityRole="link" onPress={() => Linking.openURL(safeLink(e.link)!)} style={s.join}>
                     <Text style={s.joinText}>Join</Text>
                   </Pressable>
                 ) : null}

@@ -155,3 +155,18 @@ def test_a_huge_date_range_is_refused(tmp_list):
         cal.events_between("2026-01-01", "9999-12-31")
     with pytest.raises(ValueError):
         cal.events_between("2026-12-01", "2026-11-01")
+
+
+def test_only_web_links_are_kept(tmp_list):
+    with pytest.raises(ValueError, match="http"):
+        cal.add_event({"title": "x", "date": "2026-11-28", "link": "javascript:alert(1)"})
+    ok = cal.add_event({"title": "x", "date": "2026-11-28", "link": "https://zoom.us/j/1"})
+    assert ok["link"] == "https://zoom.us/j/1"
+
+
+def test_a_bad_link_from_an_upload_is_dropped_not_the_event(tmp_list):
+    import calendar_reader
+    from tests.test_agent import text
+    ask = lambda messages, tools=None: text('[{"title": "Class", "date": "2026-12-01", "link": "javascript:alert(1)"}]')
+    found = calendar_reader.read_events(b"\x89PNG", "image/png", "x.png", for_whom=[], today="2026-11-23", ask=ask)
+    assert [(e["title"], e["link"]) for e in found] == [("Class", "")]

@@ -75,6 +75,9 @@ def clean(given, base=None):
     event["repeat"] = "weekly" if str(event.get("repeat") or "").lower() == "weekly" else ""
     for key in ("place", "link", "note"):
         event[key] = str(event.get(key) or "").strip()[:300]
+    # Only web links: a link is opened with one tap ("Join"), so nothing like "javascript:".
+    if event["link"] and not re.match(r"^https?://", event["link"], re.IGNORECASE):
+        raise ValueError("link must start with http:// or https://")
     return event
 
 
