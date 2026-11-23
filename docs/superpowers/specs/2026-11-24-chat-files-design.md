@@ -13,6 +13,7 @@ Buddy can send a file into an app chat from three sources:
 
 In the app, a message from Buddy can carry one file: a picture shows as a picture, a video plays, anything else shows as a card (icon, file name, size) that opens or downloads it.
 ## Non-goals (for now)
+- Buddy **reading** a Family paper to answer questions ("what's my PAN number?"). Raised by the family; parked to discuss later, because it means the paper's contents go to the AI service.
 - Buddy **making** videos (slideshows, screen recordings, AI-generated video). Discussed and parked.
   
 - More than one file per message (Buddy sends several messages if it needs to).
