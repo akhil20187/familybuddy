@@ -5,6 +5,9 @@ const BASE = process.env.EXPO_PUBLIC_SERVER_URL ?? "";
 /** A kid on the family iPad. */
 export type Kid = { id: string; name: string; colour: string; class_name: string };
 export type Device = { familyIpad: boolean; kid: Kid | null };
+/** One school day's food. */
+export type FoodDay = { breakfast: string; snack: string; lunch: string; note: string };
+export type FoodWeek = { days: Record<string, FoodDay>; votes: Record<string, Record<string, "yum" | "no">>; updated: string | null; source: string };
 export type Me = { id: string; name: string; username: string; role: "admin" | "member" };
 export type Message = { id: number; sender: "me" | "buddy"; text: string; createdAt: string };
 /** One of my chats with Buddy. `title` is empty until the first message; `last` is its newest message. */
@@ -202,6 +205,20 @@ export const api = {
   deviceKids: () => call<Kid[]>("GET", "/api/device/kids"),
   pickKid: (id: string) => call<{ kid: Kid }>("POST", "/api/device/kid", { id }),
   leaveKid: () => call("POST", "/api/device/leave-kid", {}),
+  food: (from: string, to: string) => call<FoodWeek>("GET", `/api/food?${new URLSearchParams({ from, to })}`),
+  saveFood: (days: Record<string, Partial<FoodDay>>, source = "") => call<{ saved: number }>("POST", "/api/food", { days, source }),
+  voteFood: (date: string, vote: "yum" | "no") => call("POST", "/api/food/vote", { date, vote }),
+  readMenu: async (form: FormData) => {
+    let res: Response;
+    try {
+      res = await fetch(BASE + "/api/food/read", { method: "POST", credentials: "include", body: form });
+    } catch {
+      throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? "Buddy couldn't read that menu.", body);
+    return body as { days: Record<string, FoodDay> };
+  },
   changePassword: (currentPassword: string, newPassword: string) =>
     call("POST", "/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: true }),
 };

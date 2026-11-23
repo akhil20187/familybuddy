@@ -13,6 +13,7 @@ import routines
 import chatlog
 import deliver
 import family_calendar
+import food
 import timetables
 import lists
 import mcp_tools
@@ -45,6 +46,21 @@ EVENT_PROPS = {
             }
 
 TOOLS = [
+    {
+        "name": "show_food",
+        "description": (
+            "What the school serves the kids: breakfast, snack and lunch by day. Use for questions like "
+            "'what's for lunch tomorrow?' or 'is there poha this week?'."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "from": {"type": "string", "description": "First day, YYYY-MM-DD."},
+                "to": {"type": "string", "description": "Last day, YYYY-MM-DD."},
+            },
+            "required": ["from", "to"],
+        },
+    },
     {
         "name": "show_timetable",
         "description": (
@@ -507,7 +523,7 @@ def send_phone_screenshot(context):
 # What Buddy can do for a kid on the family iPad: see their timetable and the family's events,
 # see and add to the groceries, and set their own reminders. Nothing else is even offered, and
 # run_tool refuses the rest too, so this holds whatever the model is told.
-KID_TOOLS = {"show_timetable", "find_events", "show_list", "add_items", "set_reminder", "show_reminders", "cancel_reminder"}
+KID_TOOLS = {"show_food", "show_timetable", "find_events", "show_list", "add_items", "set_reminder", "show_reminders", "cancel_reminder"}
 KID_LISTS = {"groceries"}
 
 
@@ -530,6 +546,11 @@ def run_tool(name, tool_input, context=None):
         return lists.show_list(list_name)
     if name == "add_items":
         return lists.add_items(list_name, tool_input.get("items", []), by=context.get("sender"))
+    if name == "show_food":
+        start, end = str(tool_input.get("from") or ""), str(tool_input.get("to") or "")
+        if not (food.is_day(start) and food.is_day(end)):
+            return "Error: give the days as YYYY-MM-DD."
+        return food.describe(start, end)
     if name == "show_timetable":
         person = str(tool_input.get("person") or "")
         if not timetables.has_timetable(person):

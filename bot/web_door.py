@@ -31,6 +31,7 @@ import attachments
 import calendar_reader
 import chatlog
 import family_calendar
+import food
 import people
 import timetables
 import deliver
@@ -60,6 +61,11 @@ def read_with_model(data, kind, filename, who, today, ask):
 def read_timetable_with_model(data, kind, filename, ask):
     """Kept separate so the checks can stand in for the model."""
     return calendar_reader.read_timetable(data, kind, filename, ask)
+
+
+def read_menu_with_model(data, kind, filename, week, today, ask):
+    """Kept separate so the checks can stand in for the model."""
+    return calendar_reader.read_menu(data, kind, filename, week, today, ask)
 
 
 def make_server(port, secret, ask=None):
@@ -120,6 +126,12 @@ def make_server(port, secret, ask=None):
                 return self.send_json(200, {"people": people.all_people()})
             if address.path.startswith("/timetable/"):
                 return self.send_json(200, timetables.info(unquote(address.path[len("/timetable/"):])))
+            if address.path == "/food":
+                query = parse_qs(address.query)
+                start, end = (query.get("from") or [""])[0], (query.get("to") or [""])[0]
+                if not (food.is_day(start) and food.is_day(end)):
+                    return self.send_json(400, {"error": "from and to must be dates written YYYY-MM-DD"})
+                return self.send_json(200, food.info(start, end))
             one = re.fullmatch(r"/calendar/([0-9a-f]{1,32})", address.path)
             if one:
                 event = family_calendar.get_event(one.group(1))
@@ -153,6 +165,19 @@ def make_server(port, secret, ask=None):
                 return self.read_upload()
             if address == "/timetable/read":
                 return self.read_upload(timetable=True)
+            if address == "/food/read":
+                return self.read_upload(menu=True)
+            if address in ("/food", "/food/vote"):
+                body = self.read_body() or {}
+                try:
+                    with gateway.TURN_LOCK:
+                        if address == "/food/vote":
+                            food.vote(str(body.get("date") or ""), body.get("kid"), body.get("vote"))
+                            return self.send_json(200, {"ok": True})
+                        saved = food.set_days(body.get("days") or {}, source=body.get("source"), clear_empty=True)
+                except ValueError as problem:
+                    return self.send_json(400, {"error": str(problem)})
+                return self.send_json(200, {"saved": saved})
             if address.startswith("/timetable/"):
                 body = self.read_body() or {}
                 try:
@@ -227,7 +252,7 @@ def make_server(port, secret, ask=None):
                 status = 409 if "already" in str(problem) else 400
                 return self.send_json(status, {"error": str(problem)})
 
-        def read_upload(self, timetable=False):
+        def read_upload(self, timetable=False, menu=False):
             """Read a school calendar (or timetable) PDF or photo for review. Nothing is saved."""
             body = self.read_body(most=MAX_UPLOAD_BODY)
             try:
@@ -241,6 +266,11 @@ def make_server(port, secret, ask=None):
                 with gateway.TURN_LOCK:
                     if timetable:
                         return self.send_json(200, {"week": read_timetable_with_model(data, kind, filename, ask or ask_for_files)})
+                    if menu:
+                        week = str(body.get("week") or "")
+                        if not food.is_day(week):
+                            return self.send_json(400, {"error": "week must be a Monday written YYYY-MM-DD"})
+                        return self.send_json(200, {"days": read_menu_with_model(data, kind, filename, week, today, ask or ask_for_files)})
                     found = read_with_model(data, kind, filename, who, today, ask or ask_for_files)
             except attachments.Unreadable as problem:
                 return self.send_json(422, {"error": str(problem)})

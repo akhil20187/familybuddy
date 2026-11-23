@@ -42,7 +42,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   app.use("/api/*", cors({ origin: [config.appOrigin, config.publicUrl], credentials: true }));
   // Refuse oversized requests before reading them: uploads up to about 10 MB, everything else 100 KB.
   const tooBig = (c: Context) => c.json({ error: "That's too big to send." }, 413);
-  const UPLOADS = ["/api/calendar/read", "/api/timetable/read", "/api/papers"];
+  const UPLOADS = ["/api/calendar/read", "/api/timetable/read", "/api/papers", "/api/food/read"];
   for (const path of UPLOADS) app.use(path, bodyLimit({ maxSize: 10_500_000, onError: tooBig }));
   // Profile photos are small: the app shrinks them before sending.
   const isPhotoUpload = (path: string) => /^\/api\/photos\/[^/]+$/.test(path);
@@ -744,6 +744,48 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     if (!(await signedIn(c))) return needSignIn(c);
     const b = await c.req.json().catch(() => ({}));
     return viaBot(c, "POST", `/timetable/${personName(c)}`, { week: b.week ?? {}, source: String(b.source ?? "").slice(0, 120) });
+  });
+
+  // ---- Food in school ----
+  // The school's menu by day. Grown-ups upload or fix it; everyone, kids too, can see it;
+  // a kid on the family iPad says Yum or Not for me.
+  const isDay = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+  app.get("/api/food", async (c) => {
+    if (!(await whoAny(c))) return needSignIn(c);
+    const from = c.req.query("from") ?? "";
+    const to = c.req.query("to") ?? "";
+    if (!isDay(from) || !isDay(to)) return c.json({ error: "Pick the days to show." }, 400);
+    return viaBot(c, "GET", `/food?${new URLSearchParams({ from, to })}`);
+  });
+
+  app.post("/api/food/read", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+    const file = form["file"];
+    if (!(file instanceof File)) return c.json({ error: "Choose a photo or PDF of the menu." }, 400);
+    if (file.size > 10_000_000) return c.json({ error: "That file is too big. The most is 10 MB." }, 400);
+    const week = String(form["week"] ?? "");
+    if (!isDay(week)) return c.json({ error: "Pick which week the menu is for." }, 400);
+    const data = Buffer.from(await file.arrayBuffer()).toString("base64");
+    return viaBot(c, "POST", "/food/read", { data, kind: file.type, filename: file.name, week }, 200, 240_000);
+  });
+
+  app.post("/api/food", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const b = await c.req.json().catch(() => ({}));
+    const days = b.days && typeof b.days === "object" ? b.days : {};
+    return viaBot(c, "POST", "/food", { days, source: String(b.source ?? "").slice(0, 120) });
+  });
+
+  app.post("/api/food/vote", async (c) => {
+    if (await signedIn(c)) return c.json({ error: "Only the kids vote on their food." }, 403);
+    const kid = await kidOf(c);
+    if (!kid) return needSignIn(c);
+    const b = await c.req.json().catch(() => ({}));
+    if (!isDay(b.date)) return c.json({ error: "Which day?" }, 400);
+    // Always as the kid using the iPad, whatever the request says.
+    return viaBot(c, "POST", "/food/vote", { date: b.date, kid: kid.name, vote: b.vote });
   });
 
   app.get("/api/calendar/:id", async (c) => {

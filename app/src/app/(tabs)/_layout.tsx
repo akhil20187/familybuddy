@@ -38,7 +38,7 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: colors.cream },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Today", tabBarIcon: icon("home-outline") }} />
+      <Tabs.Screen name="(home)" options={{ title: "Today", tabBarIcon: icon("home-outline") }} />
       <Tabs.Screen name="calendar" options={{ title: "Calendar", tabBarIcon: icon("calendar-outline") }} />
       <Tabs.Screen name="(chat)" options={{ title: "Chats", tabBarIcon: icon("chatbubble-outline") }} />
       <Tabs.Screen name="lists" options={{ title: "Lists", tabBarIcon: icon("list-outline") }} />

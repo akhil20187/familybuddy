@@ -111,3 +111,31 @@ def read_timetable(data, kind, filename, ask):
     messages = [{"role": "user", "content": [{"type": "text", "text": TIMETABLE_ASK}, piece]}]
     found = first_json_object(reply_text(ask(messages, tools=None)))
     return timetables.clean_week(found, drop_broken=True)
+
+
+MENU_ASK = (
+    "This is a school food menu. Today is {today}. The family says it is for the week starting {week} "
+    "(a Monday). Reply with ONLY a JSON list, no other words. One item per school day: "
+    '{{"date": "YYYY-MM-DD" if the menu gives the date, otherwise "day": one of "mon", "tue", "wed", "thu", '
+    '"fri", "sat"; "breakfast": what is served, "snack": only if shown, "lunch": what is served, '
+    '"note": only if shown, e.g. "special lunch"}}. Keep the words on the menu, short. '
+    "Work out the year from today's date when the menu leaves it out. If there is no menu, reply []."
+)
+
+
+def read_menu(data, kind, filename, week, today, ask):
+    """School food found in the file, by date ({"YYYY-MM-DD": day}), checked and tidied. Not saved.
+    A day given only by its name (Mon, Tue…) goes on the week starting `week`."""
+    import food
+    piece = piece_for(data, kind, filename)
+    messages = [{"role": "user", "content": [{"type": "text", "text": MENU_ASK.format(today=today, week=week)}, piece]}]
+    on_week = food.week_dates(week)
+    days = {}
+    for item in first_json_list(reply_text(ask(messages, tools=None))):
+        if not isinstance(item, dict):
+            continue
+        when = item.get("date") if food.is_day(item.get("date")) else on_week.get(str(item.get("day") or "").lower()[:3])
+        day = food.clean_day(item)
+        if when and day:
+            days[when] = day
+    return dict(sorted(days.items()))

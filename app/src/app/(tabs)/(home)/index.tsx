@@ -3,11 +3,12 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { api, type CalEvent, type ChatThread, type ListItem } from "@/lib/api";
+import { api, type CalEvent, type ChatThread, type FoodDay, type ListItem } from "@/lib/api";
 import { addDays, fromIso, niceTime, today } from "@/lib/dates";
 import { Composer } from "@/lib/Composer";
 import { sayInChat } from "@/lib/pendingSay";
 import { colourFor, useFamily } from "@/lib/family";
+import { nextFoodDay, shortMenu } from "@/lib/food";
 import { bringList, holidayOn, periodsOn, schoolSummary, useTimetables } from "@/lib/school";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
@@ -21,6 +22,7 @@ export default function Today() {
   const [chats, setChats] = useState<ChatThread[]>([]);
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [groceries, setGroceries] = useState<ListItem[] | null>(null);
+  const [food, setFood] = useState<Record<string, FoodDay>>({});
   const [ask, setAsk] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -31,6 +33,7 @@ export default function Today() {
   const load = useCallback(() => {
     api.chats().then(setChats, () => {});
     api.calendar(day, tomorrow).then(setEvents, () => {});
+    api.food(day, addDays(day, 7)).then((w) => setFood(w.days), () => {});
     api.lists()
       .then((all) => {
         const name = all.find((l) => l.name.toLowerCase() === "groceries")?.name;
@@ -168,6 +171,27 @@ export default function Today() {
               })}
             </View>
           ) : null}
+
+          {/* School food: today's, or the next school day's */}
+          {(() => {
+            const when = nextFoodDay(food, day);
+            if (!when) {
+              return (
+                <Pressable accessibilityRole="link" onPress={() => router.push("/food")} style={[styles.row, { paddingVertical: 14 }]}>
+                  <Text style={s.rowTitle}>School food</Text>
+                  <Text style={[styles.rowMeta, { flex: 1 }]} numberOfLines={1}>Add this week's menu</Text>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
+              );
+            }
+            return (
+              <Pressable accessibilityRole="link" onPress={() => router.push("/food")} style={[styles.row, { paddingVertical: 14 }]}>
+                <Text style={s.rowTitle}>School food {when === day ? "today" : fromIso(when).toLocaleDateString(undefined, { weekday: "short" })}</Text>
+                <Text style={[styles.rowMeta, { flex: 1 }]} numberOfLines={1}>{shortMenu(food[when])}</Text>
+                <Text style={styles.chevron}>›</Text>
+              </Pressable>
+            );
+          })()}
 
           {/* Groceries */}
           {groceries ? (

@@ -1,5 +1,5 @@
 // A kid's space on the family iPad (design: F-Kid): a sidebar with their photo and name, and
-// Today, Timetable, Chats and Groceries. Tapping their photo hands the iPad to someone else.
+// Today, Timetable, Food in school, Chats and Groceries. Tapping their photo hands the iPad to someone else.
 // On a narrow screen the sidebar becomes a strip along the top.
 import { router, Slot, usePathname, type Href } from "expo-router";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
@@ -12,6 +12,7 @@ import { colors, font } from "@/lib/theme";
 const PLACES: { title: string; href: Href; path: string }[] = [
   { title: "Today", href: "/kid", path: "/kid" },
   { title: "Timetable", href: "/kid/timetable", path: "/kid/timetable" },
+  { title: "Food in school", href: "/kid/food", path: "/kid/food" },
   { title: "Chats", href: "/kid/chats", path: "/kid/chats" },
   { title: "Groceries", href: "/kid/groceries", path: "/kid/groceries" },
 ];

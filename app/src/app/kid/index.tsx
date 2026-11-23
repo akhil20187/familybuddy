@@ -3,7 +3,7 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { api, type CalEvent, type TimetableInfo } from "@/lib/api";
+import { api, type CalEvent, type FoodDay, type TimetableInfo } from "@/lib/api";
 import { Composer } from "@/lib/Composer";
 import { addDays, fromIso, niceTime, safeLink, today } from "@/lib/dates";
 import { sayInChat } from "@/lib/pendingSay";
@@ -21,6 +21,7 @@ export default function KidToday() {
   const [info, setInfo] = useState<TimetableInfo | null>(null);
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [packed, setPacked] = useState<Record<string, boolean>>({});
+  const [food, setFood] = useState<Record<string, FoodDay>>({});
   const [ask, setAsk] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -31,6 +32,7 @@ export default function KidToday() {
     useCallback(() => {
       api.timetable(kid.name).then(setInfo, () => setInfo(null));
       api.calendar(today(), addDays(today(), 1)).then(setEvents, () => {});
+      api.food(today(), addDays(today(), 1)).then((w) => setFood(w.days), () => {});
     }, [kid.name]),
   );
 
@@ -120,6 +122,23 @@ export default function KidToday() {
             );
           })}
         </View>
+      ) : null}
+      {food[day] && !holiday ? (
+        <Pressable accessibilityRole="link" onPress={() => router.replace("/kid/food")} style={s.card}>
+          <Text style={s.cardTitle}>Food in school</Text>
+          {food[day].breakfast ? (
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <Text style={[s.meta, { width: 80 }]}>Breakfast</Text>
+              <Text style={[s.periodName, { flex: 1 }]}>{food[day].breakfast}</Text>
+            </View>
+          ) : null}
+          {food[day].lunch ? (
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <Text style={[s.meta, { width: 80 }]}>Lunch</Text>
+              <Text style={[s.periodName, { flex: 1 }]}>{food[day].lunch}</Text>
+            </View>
+          ) : null}
+        </Pressable>
       ) : null}
       {allDay.length ? (
         <View style={s.card}>
