@@ -107,16 +107,28 @@ test("events remember whose chat gets the class alert", async () => {
 
 test("a child's timetable can be read from an upload, saved and shown", async () => {
   const admin = await signInAdmin(server);
-  expect((await admin.call("GET", "/api/timetable/Aarav")).body.mon).toEqual([]);
+  expect((await admin.call("GET", "/api/timetable/Aarav")).body.week.mon).toEqual([]);
   const form = new FormData();
   form.append("file", new Blob([new Uint8Array([1, 2])], { type: "image/png" }), "tt.png");
   const res = await server.app.request("/api/timetable/read", { method: "POST", body: form, headers: { cookie: admin.cookie, origin: "http://localhost:8081" } });
   expect(res.status).toBe(200);
   const { week } = await res.json();
   expect(week.mon[0].name).toBe("Maths");
-  expect((await admin.call("POST", "/api/timetable/Aarav", { week })).status).toBe(200);
-  expect((await admin.call("GET", "/api/timetable/Aarav")).body.mon[0].name).toBe("Maths");
+  expect((await admin.call("POST", "/api/timetable/Aarav", { week, source: "Tatva 4A.pdf" })).status).toBe(200);
+  const saved = (await admin.call("GET", "/api/timetable/Aarav")).body;
+  expect(saved.week.mon[0].name).toBe("Maths");
+  expect(saved).toMatchObject({ source: "Tatva 4A.pdf", updated: "2026-11-23T20:12" });
   const bad = await admin.call("POST", "/api/timetable/Aarav", { week: { mon: [{ start: "8am", name: "x" }] } });
   expect(bad.status).toBe(400);
   expect((await client(server).call("GET", "/api/timetable/Aarav")).status).toBe(401);
+});
+
+
+test("one event can be opened by its id", async () => {
+  const admin = await signInAdmin(server);
+  const { body } = await admin.call("POST", "/api/calendar", { event: { title: "Drawing", date: "2026-11-04", repeat: "weekly" } });
+  const r = await admin.call("GET", `/api/calendar/${body.event.id}`);
+  expect(r.status).toBe(200);
+  expect(r.body.title).toBe("Drawing");
+  expect((await admin.call("GET", "/api/calendar/nothere")).status).toBe(404);
 });

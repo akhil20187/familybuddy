@@ -66,9 +66,15 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
     }
     if (req.method === "GET" && url.pathname === "/notes") return send(res, 200, { notes: bot.notes });
     if (req.method === "GET" && url.pathname === "/people") return send(res, 200, { people: bot.people });
+    const oneEvent = /^\/calendar\/([0-9a-z]+)$/.exec(url.pathname);
+    if (req.method === "GET" && oneEvent) {
+      const found = bot.events.find((e) => e.id === oneEvent[1]);
+      return found ? send(res, 200, { event: found }) : send(res, 404, { error: "no such event" });
+    }
     if (req.method === "GET" && url.pathname.startsWith("/timetable/")) {
       const who = decodeURIComponent(url.pathname.slice(11)).toLowerCase();
-      return send(res, 200, { week: bot.timetables[who] ?? { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [] } });
+      const saved = bot.timetables[who];
+      return send(res, 200, saved ?? { week: { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [] }, updated: null, source: "" });
     }
     if (req.method === "GET" && url.pathname === "/calendar") {
       const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
@@ -141,7 +147,7 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       if (req.method === "POST" && url.pathname.startsWith("/timetable/")) {
         const who = decodeURIComponent(url.pathname.slice(11)).toLowerCase();
         if (b.week?.mon?.some((p: any) => !/^\d\d:\d\d$/.test(p.start))) return send(res, 400, { error: "a period's start must be HH:MM, like 08:10" });
-        bot.timetables[who] = b.week;
+        bot.timetables[who] = { week: b.week, updated: "2026-11-23T20:12", source: b.source ?? "" };
         return send(res, 200, { week: b.week });
       }
       if (req.method === "POST" && url.pathname === "/calendar/read") {

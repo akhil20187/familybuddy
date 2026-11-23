@@ -304,6 +304,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
       return c.json({ error: LISTS_DOWN }, 502);
     }
     const answer = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (res.status === 404) return c.json({ error: "That couldn't be found. It may have been removed." }, 404);
     if ([400, 409, 422].includes(res.status)) {
       const why = String(answer.error ?? "That didn't work.");
       return c.json({ error: why.charAt(0).toUpperCase() + why.slice(1) }, res.status as 400 | 409 | 422);
@@ -380,9 +381,8 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   const personName = (c: Context) => encodeURIComponent(c.req.param("name")!.trim().slice(0, 40));
   app.get("/api/timetable/:name", async (c) => {
     if (!(await signedIn(c))) return needSignIn(c);
-    const res = await viaBot(c, "GET", `/timetable/${personName(c)}`);
-    if (res.status !== 200) return res;
-    return c.json(((await res.json()) as { week: unknown }).week);
+    // The week, plus when it was saved and from which file.
+    return viaBot(c, "GET", `/timetable/${personName(c)}`);
   });
   app.post("/api/timetable/read", async (c) => {
     if (!(await signedIn(c))) return needSignIn(c);
@@ -395,7 +395,14 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   app.post("/api/timetable/:name", async (c) => {
     if (!(await signedIn(c))) return needSignIn(c);
     const b = await c.req.json().catch(() => ({}));
-    return viaBot(c, "POST", `/timetable/${personName(c)}`, { week: b.week ?? {} });
+    return viaBot(c, "POST", `/timetable/${personName(c)}`, { week: b.week ?? {}, source: String(b.source ?? "").slice(0, 120) });
+  });
+
+  app.get("/api/calendar/:id", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const res = await viaBot(c, "GET", `/calendar/${safeId(c)}`);
+    if (res.status !== 200) return res;
+    return c.json(((await res.json()) as { event: unknown }).event);
   });
 
   app.post("/api/calendar/:id/edit", async (c) => {
