@@ -672,6 +672,11 @@ def run_tool(name, tool_input, context=None):
     if name == "read_skill_file":
         return skills.read_file(tool_input.get("skill", ""), tool_input.get("path", ""))
     if name == "browser":
+        if browser.SIGNED_IN_BY is not None and str(context.get("sender_id")) != browser.SIGNED_IN_BY:
+            # Signed in for someone else: close it first, so nobody uses another person's sign-in.
+            browser.forget_sign_in()
+        if tool_input.get("action") == "close":
+            browser.SIGNED_IN_BY = None
         if tool_input.get("action") == "screenshot":
             return send_screenshot(context)
         if tool_input.get("action") == "sign_in":

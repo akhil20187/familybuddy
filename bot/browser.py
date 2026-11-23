@@ -579,6 +579,19 @@ def take_screenshot(path):
 # agent-browser keeps a login it is given encrypted with this key, which lives only in Buddy's
 # memory and is new each time Buddy starts. (The login is deleted again straight after use.)
 SIGN_IN_ENV = {**os.environ, "AGENT_BROWSER_ENCRYPTION_KEY": os.urandom(32).hex()}
+# Who the browser is signed in for, if anyone. Buddy has one browser, so anyone else's step
+# closes it first: a new browser starts with no sign-ins (see tools.run_tool).
+SIGNED_IN_BY = None
+
+
+def forget_sign_in():
+    """Close the browser, which ends any sign-in, so the next person starts fresh."""
+    global SIGNED_IN_BY
+    try:
+        run_command(["close"])
+    except ValueError:
+        pass
+    SIGNED_IN_BY = None
 
 
 def sign_in(login_name, context):
@@ -599,11 +612,17 @@ def sign_in(login_name, context):
         raise ValueError("there is no saved login called '" + str(login_name) + "'. The saved logins are: "
                          + saved + ". Logins are added in the app, in Me → Logins for Buddy.")
     check_public(login["url"])
+    global SIGNED_IN_BY
     profile = "fb-" + uuid.uuid4().hex[:10]  # a throwaway name, deleted again below
     try:
         run_command(["auth", "save", profile, "--url", login["url"], "--username", login["username"],
                      "--password-stdin"], stdin=login["password"])
         said = run_command(["auth", "login", profile])
+        SIGNED_IN_BY = str(context.get("sender_id"))
+    except ValueError:
+        # The browser's own words could hold the login's details, so they never go on.
+        raise ValueError("signing in with '" + login["name"] + "' didn't work. The site's sign-in page may have "
+                         "changed, or the saved password may be wrong: check it in Me → Logins for Buddy.") from None
     finally:
         try:
             run_command(["auth", "delete", profile])

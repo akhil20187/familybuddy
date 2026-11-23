@@ -106,3 +106,27 @@ def test_the_admin_is_told_the_names_of_saved_logins_never_passwords_and_others_
     assert "School portal" in seen[-1] and "S3cret" not in seen[-1]
     gateway.answer_text("app:asha1", "Asha", "asha1", "hi", ask=ask)
     assert "School portal" not in seen[-1]
+
+
+def test_a_failed_sign_in_never_passes_on_the_browsers_own_words(saved, monkeypatch):
+    def failing(arguments, most=None, stdin=None):
+        if arguments[:2] == ["auth", "login"]:
+            raise ValueError("timeout filling password S3cret-pass! into #password")
+        return "ok"
+
+    monkeypatch.setattr(browser, "run_command", failing)
+    with pytest.raises(ValueError) as problem:
+        tools.run_tool("browser", {"action": "sign_in", "login": "School portal"}, ADMIN)
+    assert "S3cret" not in str(problem.value) and "#password" not in str(problem.value)
+    assert "didn't work" in str(problem.value)
+
+
+def test_someone_else_using_the_browser_after_a_sign_in_gets_a_fresh_one(saved, monkeypatch):
+    monkeypatch.setattr(browser, "use", lambda tool_input: "page")
+    tools.run_tool("browser", {"action": "sign_in", "login": "School portal"}, ADMIN)
+    assert browser.SIGNED_IN_BY == "admin1"
+    tools.run_tool("browser", {"action": "open", "url": "https://example.com"}, ADMIN)  # the admin carries on
+    assert ["close"] not in [r["args"] for r in saved]
+    tools.run_tool("browser", {"action": "open", "url": "https://example.com"}, {**ADMIN, "sender_id": "asha1"})
+    assert ["close"] in [r["args"] for r in saved]  # closed first: the admin's sign-in is gone
+    assert browser.SIGNED_IN_BY is None
