@@ -22,6 +22,8 @@ export default function Ai() {
   const [provider, setProvider] = useState<Provider>("claude");
   const [model, setModel] = useState("");
   const [key, setKey] = useState("");
+  const [fileProvider, setFileProvider] = useState<"same" | "claude">("same");
+  const [fileKey, setFileKey] = useState("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -33,6 +35,7 @@ export default function Ai() {
         setCurrent(ai);
         if (ai.provider) setProvider(ai.provider);
         setModel(ai.model);
+        setFileProvider(ai.fileProvider ?? "same");
       })
       .catch((p) => setError((p as Error).message));
   }, []);
@@ -44,8 +47,9 @@ export default function Ai() {
     setError("");
     setSaved(false);
     try {
-      setCurrent(await api.saveAi(provider, model, key));
+      setCurrent(await api.saveAi(provider, model, key, fileProvider, fileKey));
       setKey("");
+      setFileKey("");
       setSaved(true);
     } catch (problem) {
       setError((problem as Error).message);
@@ -106,6 +110,39 @@ export default function Ai() {
             />
           ) : null}
           <Field label="Model name (optional)" value={model} onChangeText={setModel} placeholder={choice.modelHint} />
+        </View>
+
+        <View style={{ gap: 8 }}>
+          <Text style={styles.label}>Reading uploaded photos and PDFs</Text>
+          <Text style={styles.rowMeta}>
+            Grid timetable PDFs are read exactly on your own server, with no AI. Photos and other files need a model: Claude reads them far better than a small local one.
+          </Text>
+          <View style={s.card} accessibilityRole="radiogroup">
+            {([
+              ["same", "Same as chat", "Files stay with the model you picked above."],
+              ["claude", "Claude", "Only uploaded files go to Anthropic; chat stays as above."],
+            ] as const).map(([id, title, about], i) => (
+              <Pressable key={id} accessibilityRole="radio" aria-checked={fileProvider === id} onPress={() => setFileProvider(id)} style={[s.choice, i > 0 && s.divider]}>
+                <View style={[s.radio, fileProvider === id && s.radioOn]}>{fileProvider === id ? <View style={s.dot} /> : null}</View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={s.choiceTitle}>{title}</Text>
+                  <Text style={s.choiceAbout}>{about}</Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+          {fileProvider === "claude" && provider !== "claude" ? (
+            <Field
+              label={current?.keys.claude ? `Claude key (saved, ending ${current.keys.claude.replace("…", "")})` : "Claude key"}
+              value={fileKey}
+              onChangeText={setFileKey}
+              secureTextEntry
+              placeholder={current?.keys.claude ? "Leave empty to keep the saved key" : "Paste your Claude key here"}
+            />
+          ) : null}
+        </View>
+
+        <View style={{ gap: 16 }}>
           <ErrorText>{error}</ErrorText>
           {saved ? <Text style={s.saved}>Saved ✓ Buddy will use this from the next message.</Text> : null}
           <Button title="Save" onPress={save} busy={busy} />

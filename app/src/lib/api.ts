@@ -22,6 +22,7 @@ export type Person = { id: string; name: string; username: string; role: "admin"
 export type AiChoice = {
   provider: "claude" | "sarvam" | "local" | null;
   model: string;
+  fileProvider: "same" | "claude";
   keys: { claude: string | null; sarvam: string | null };
   ready: boolean;
 };
@@ -103,7 +104,8 @@ export const api = {
   family: () => call<Person[]>("GET", "/api/family"),
   notes: () => call<{ notes: string[] }>("GET", "/api/notes"),
   ai: () => call<AiChoice>("GET", "/api/ai"),
-  saveAi: (provider: string, model: string, key: string) => call<AiChoice>("PUT", "/api/ai", { provider, model, key }),
+  saveAi: (provider: string, model: string, key: string, fileProvider: "same" | "claude", fileKey: string) =>
+    call<AiChoice>("PUT", "/api/ai", { provider, model, key, file_provider: fileProvider, file_key: fileKey }),
   people: () => call<FamilyPerson[]>("GET", "/api/people"),
   addPerson: (name: string, class_name: string) => call<{ person: FamilyPerson }>("POST", "/api/people", { name, class_name, kind: "kid" }),
   removePerson: (id: string) => call("POST", `/api/people/${encodeURIComponent(id)}/remove`, {}),
