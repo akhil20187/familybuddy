@@ -76,6 +76,15 @@ def describe(asker, name, tool_input):
     Each detail is written the way a program would write it, on one line, so a detail with
     a line break tucked inside cannot pass itself off as a second detail.
     """
+    if name == "browser" and (tool_input or {}).get("action") == "sign_in":
+        import vault
+        from urllib.parse import urlsplit
+        login = vault.find(tool_input.get("login"))
+        if not login:
+            raise ValueError("there is no saved login called '" + str(tool_input.get("login")) + "'. The saved logins are: "
+                             + (", ".join(vault.names()) or "none yet") + ".")
+        return (asker + ", shall I sign in to " + login["name"] + "?\n\nWebsite: " + urlsplit(login["url"]).hostname
+                + "\nAs: " + login["username"])
     lines = [asker + ", shall I do this?", "", name.replace(mcp_tools.JOIN, ": ", 1)]
     for key, value in (tool_input or {}).items():
         if not isinstance(key, str) or not PLAIN_NAME.fullmatch(key):
@@ -184,6 +193,11 @@ def stop_always(person_id, key):
     keys = set(everyone.get(str(person_id), [])) - {key}
     everyone[str(person_id)] = sorted(keys)
     store.write_json(ALWAYS_FILE, everyone)
+
+
+def always_for(person_id):
+    """Everything this person said "Always allow" to."""
+    return store.read_json(ALWAYS_FILE, dict).get(str(person_id), [])
 
 
 def always_allowed(context, name, tool_input):

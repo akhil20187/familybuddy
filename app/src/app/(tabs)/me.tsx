@@ -180,6 +180,7 @@ export default function Me() {
             <SectionHeading>Buddy</SectionHeading>
             <View>
               <Row title="AI model" href="/ai" />
+              <Row title="Logins for Buddy" href="/logins" />
             </View>
           </View>
         ) : null}

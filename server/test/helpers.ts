@@ -9,6 +9,9 @@ export type FakeBot = {
   outbox: { id: number; chat_id: string; text: string; at: string; ask?: string; choices?: string[] }[];
   /** Taps on Yes / Always allow / No the server passed on. */
   taps: { number: string; choice: string; user_id: string }[];
+  /** Every list of logins the server handed over (newest last), and Always-allow keys by person. */
+  logins: any[];
+  always: Record<string, string[]>;
   received: { chat_id: string; name: string; user_id: string; text: string; thread?: string; kid?: boolean }[];
   /** How long the pretend Buddy takes to answer. */
   options: { delayMs: number };
@@ -36,7 +39,7 @@ export type FakeBot = {
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
-    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [],
+    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [], logins: [], always: {},
   };
   let nextId = 1000;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -45,7 +48,7 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   };
   const server = http.createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://x").pathname;
-    if (path === "/health") return send(res, 200, { ok: true, ai_version: bot.ai.at(-1)?.version ?? null });
+    if (path === "/health") return send(res, 200, { ok: true, ai_version: bot.ai.at(-1)?.version ?? null, logins_version: bot.logins.at(-1)?.version ?? null });
     // (The pretend Sarvam at /speech-to-text checks its own key instead of Buddy's secret.)
     if (path !== "/speech-to-text" && req.headers["x-worker-secret"] !== secret) {
       res.writeHead(401).end("{}");
@@ -83,6 +86,9 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       const who = decodeURIComponent(url.pathname.slice(11)).toLowerCase();
       const saved = bot.timetables[who];
       return send(res, 200, saved ?? { week: { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [] }, updated: null, source: "" });
+    }
+    if (req.method === "GET" && url.pathname === "/approvals/always") {
+      return send(res, 200, { keys: bot.always[url.searchParams.get("user_id") ?? ""] ?? [] });
     }
     if (req.method === "GET" && url.pathname === "/meals") {
       const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
@@ -135,6 +141,15 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         if (list.some((x) => x.name === newName && x.name !== item)) return send(res, 409, { error: newName + " is already on the list" });
         for (const x of list) if (x.name === item) x.name = newName;
         return send(res, 200, { ok: true });
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === "PUT" && url.pathname === "/logins") {
+        bot.logins.push(JSON.parse(body));
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === "POST" && url.pathname === "/approvals/always/stop") {
+        const b = JSON.parse(body);
+        bot.always[b.user_id] = (bot.always[b.user_id] ?? []).filter((k) => k !== b.key);
         return send(res, 200, { ok: true });
       }
       if (req.method === "PUT" && url.pathname === "/ai") {

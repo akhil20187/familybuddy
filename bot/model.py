@@ -46,7 +46,7 @@ SYSTEM_PROMPT = read_instructions()
 NOTES_LABEL = "Family notes"
 
 
-def briefing(messages, with_notes=True):
+def briefing(messages, with_notes=True, logins=()):
     """A short note for this turn: the time, and the family notes if they are new.
 
     `with_notes` is False for a kid on the family iPad: the family notes are for grown-ups.
@@ -61,6 +61,9 @@ def briefing(messages, with_notes=True):
     """
     # The model does not know the date or time unless we tell it.
     words = "It is now " + datetime.now().strftime("%A, %Y-%m-%d, %H:%M") + "."
+    if logins:
+        # Only names: the passwords never reach the model (see vault.py).
+        words += " Saved logins you can sign in with (browser 'sign_in'): " + ", ".join(logins) + "."
     if not with_notes:
         return {"role": "system", "content": words}
 

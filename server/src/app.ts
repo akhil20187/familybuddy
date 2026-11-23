@@ -10,6 +10,7 @@ import { cors } from "hono/cors";
 import pg from "pg";
 import { ensureAdmin, hiddenEmail, makeAuth, migrateAuth, type Auth } from "./auth.js";
 import { aiForScreen, AiSettingsError, saveAi, syncAi, voiceKey } from "./ai.js";
+import { addLogin, changeLogin, LoginError, loginsForScreen, pushLogins, removeLogin, syncLogins } from "./logins.js";
 import { askBot, BotUnreachable, botGet, botPost, pollOutbox } from "./bot.js";
 import type { Config } from "./config.js";
 import { createTables, wipe } from "./db.js";
@@ -807,6 +808,71 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   // a kid on the family iPad says Yum or Not for me.
   const isDay = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
+  // ---- The logins vault (admin only) ----
+  // Website logins for Buddy to sign in with. Passwords are never sent back to the app.
+  async function adminOnly(c: Context): Promise<Me | Response> {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    if (me.role !== "admin") return c.json({ error: "Only the admin can see saved logins." }, 403);
+    return me;
+  }
+  async function loginChange(c: Context, change: () => Promise<void>, ok = 200) {
+    try {
+      await change();
+    } catch (problem) {
+      if (problem instanceof LoginError) return c.json({ error: problem.message }, problem.status);
+      throw problem;
+    }
+    // Buddy gets the new list now; if it isn't running, it gets it when it is (see syncLogins).
+    await pushLogins(pool, config).catch(() => {});
+    return c.json({ ok: true }, ok as 200);
+  }
+  const loginId = (c: Context) => Number(c.req.param("id")) || 0;
+
+  app.get("/api/logins", async (c) => {
+    const me = await adminOnly(c);
+    if (me instanceof Response) return me;
+    const logins = await loginsForScreen(pool);
+    // Which ones this admin said "Always allow" to (asked once, then never again).
+    let always: string[] = [];
+    try {
+      always = (await botGet<{ keys: string[] }>(config, `/approvals/always?${new URLSearchParams({ user_id: me.id })}`)).keys;
+    } catch {
+      always = [];
+    }
+    return c.json(logins.map((l) => ({ ...l, alwaysAllowed: always.includes("sign_in:" + l.name.toLowerCase()) })));
+  });
+  app.post("/api/logins", async (c) => {
+    const me = await adminOnly(c);
+    if (me instanceof Response) return me;
+    const b = await c.req.json().catch(() => ({}));
+    return loginChange(c, () => addLogin(pool, config, me.name, b), 201);
+  });
+  app.post("/api/logins/:id/edit", async (c) => {
+    const me = await adminOnly(c);
+    if (me instanceof Response) return me;
+    const b = await c.req.json().catch(() => ({}));
+    return loginChange(c, () => changeLogin(pool, config, loginId(c), b));
+  });
+  app.post("/api/logins/:id/remove", async (c) => {
+    const me = await adminOnly(c);
+    if (me instanceof Response) return me;
+    return loginChange(c, () => removeLogin(pool, loginId(c)));
+  });
+  /** Back to asking every time, after "Always allow". */
+  app.post("/api/logins/:id/ask-again", async (c) => {
+    const me = await adminOnly(c);
+    if (me instanceof Response) return me;
+    const { rows } = await pool.query(`SELECT name FROM logins WHERE id = $1`, [loginId(c)]);
+    if (!rows[0]) return c.json({ error: "That login isn't here." }, 404);
+    try {
+      await botPost(config, "/approvals/always/stop", { user_id: me.id, key: "sign_in:" + rows[0].name.toLowerCase() });
+    } catch {
+      return c.json({ error: "Buddy isn't answering right now. Try again in a minute." }, 502);
+    }
+    return c.json({ ok: true });
+  });
+
   // ---- The family's name ----
   // Shown as "<name> Buddy". Any grown-up can set it; everyone in the family (and the family
   // iPad's "Who's using?" screen) can see it.
@@ -1000,6 +1066,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     // Every few seconds: collect Buddy's outbox, and make sure Buddy knows the AI choice.
     pollOutbox: async () => {
       await syncAi(pool, config).catch(() => {});
+      await syncLogins(pool, config).catch(() => {});
       await pollOutbox(pool, config);
     },
     close: () => pool.end(),

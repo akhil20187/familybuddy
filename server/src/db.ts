@@ -63,6 +63,18 @@ export async function createTables(pool: pg.Pool) {
       person_id   text NOT NULL,
       created_at  timestamptz NOT NULL DEFAULT now()
     );
+    -- The logins vault: website logins the admin saved for Buddy. Passwords locked with DATA_KEY.
+    CREATE TABLE IF NOT EXISTS logins (
+      id          serial PRIMARY KEY,
+      name        text NOT NULL,
+      url         text NOT NULL,
+      username    text NOT NULL,
+      password    text NOT NULL,
+      added_by    text NOT NULL,
+      created_at  timestamptz NOT NULL DEFAULT now(),
+      updated_at  timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS logins_by_name ON logins (lower(name));
     CREATE TABLE IF NOT EXISTS threads (
       id          serial PRIMARY KEY,
       user_id     text NOT NULL,
@@ -96,5 +108,5 @@ export async function moveOldMessagesIntoThreads(pool: pg.Pool) {
 
 /** Empty every table. Only for the automatic checks. */
 export async function wipe(pool: pg.Pool) {
-  await pool.query(`TRUNCATE invites, messages, threads, photos, papers, kid_sessions, devices, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
+  await pool.query(`TRUNCATE invites, messages, threads, photos, papers, logins, kid_sessions, devices, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
 }

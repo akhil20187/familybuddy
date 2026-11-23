@@ -10,6 +10,8 @@ export type FoodDay = { breakfast: string; snack: string; lunch: string; note: s
 export type FoodWeek = { days: Record<string, FoodDay>; votes: Record<string, Record<string, "yum" | "no">>; updated: string | null; source: string };
 /** One day's meals at home. */
 export type MealDay = { breakfast: string; lunch: string; dinner: string; note: string };
+/** A website login saved for Buddy (the password is never sent back). */
+export type SavedLogin = { id: number; name: string; url: string; username: string; updatedAt: string; alwaysAllowed: boolean };
 export type Me = { id: string; name: string; username: string; role: "admin" | "member" };
 /** A question from Buddy with buttons, and whether it's been answered. */
 export type Ask = { choices: ("yes" | "always" | "no")[]; state: "open" | "yes" | "always" | "no" | "late" | "closed" };
@@ -248,6 +250,13 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, body?.error ?? "Buddy couldn't read that menu.", body);
     return body as { days: Record<string, FoodDay> };
   },
+  /** The logins vault (admin only): never returns passwords. */
+  logins: () => call<SavedLogin[]>("GET", "/api/logins"),
+  addLogin: (login: { name: string; url: string; username: string; password: string }) => call("POST", "/api/logins", login),
+  changeLogin: (id: number, changes: { name?: string; url?: string; username?: string; password?: string }) =>
+    call("POST", `/api/logins/${id}/edit`, changes),
+  removeLogin: (id: number) => call("POST", `/api/logins/${id}/remove`, {}),
+  askAgainForLogin: (id: number) => call("POST", `/api/logins/${id}/ask-again`, {}),
   familyName: () => call<{ name: string }>("GET", "/api/family-name"),
   setFamilyName: (name: string) => call<{ name: string }>("PUT", "/api/family-name", { name }),
   changePassword: (currentPassword: string, newPassword: string) =>

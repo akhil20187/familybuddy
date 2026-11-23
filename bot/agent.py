@@ -162,7 +162,10 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None, outside
 
     # Tell the model the time and the family notes, right after the person's message.
     # A kid on the family iPad is not shown the family notes (they are for grown-ups).
-    messages.append(briefing(messages, with_notes=not (context or {}).get("kid")))
+    import vault
+    who = (context or {}).get("sender_id")
+    usable = vault.names() if who is not None and vault.may_use(who) and not (context or {}).get("kid") else []
+    messages.append(briefing(messages, with_notes=not (context or {}).get("kid"), logins=usable))
 
     # Becomes True once the model has read anything from the web during this turn.
     searched_web = sent_a_file or outside_text

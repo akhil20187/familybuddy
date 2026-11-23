@@ -27,11 +27,13 @@ from urllib.parse import parse_qs, unquote, urlparse
 from dotenv import load_dotenv
 
 import ai_settings
+import approvals
 import attachments
 import calendar_reader
 import chatlog
 import family_calendar
 import food
+import vault
 import meals
 import people
 import timetables
@@ -107,7 +109,7 @@ def make_server(port, secret, ask=None):
         def do_GET(self):
             address = urlparse(self.path)
             if address.path == "/health":
-                return self.send_json(200, {"ok": True, "ai_version": ai_settings.version})
+                return self.send_json(200, {"ok": True, "ai_version": ai_settings.version, "logins_version": vault.version})
             if not self.allowed():
                 return
             if address.path == "/outbox":
@@ -127,6 +129,10 @@ def make_server(port, secret, ask=None):
                 return self.send_json(200, {"people": people.all_people()})
             if address.path.startswith("/timetable/"):
                 return self.send_json(200, timetables.info(unquote(address.path[len("/timetable/"):])))
+            if address.path == "/approvals/always":
+                # What this person said "Always allow" to (Me → Logins for Buddy shows it).
+                person = (parse_qs(address.query).get("user_id") or [""])[0]
+                return self.send_json(200, {"keys": approvals.always_for(person)})
             if address.path == "/meals":
                 query = parse_qs(address.query)
                 start, end = (query.get("from") or [""])[0], (query.get("to") or [""])[0]
@@ -155,6 +161,13 @@ def make_server(port, secret, ask=None):
         def do_PUT(self):
             if not self.allowed():
                 return
+            if urlparse(self.path).path == "/logins":
+                # The family's saved website logins, kept in memory only (see vault.py).
+                try:
+                    vault.apply(self.read_body() or {})
+                except (ValueError, AttributeError) as problem:
+                    return self.send_json(400, {"error": str(problem)})
+                return self.send_json(200, {"ok": True})
             if urlparse(self.path).path != "/ai":
                 return self.send_json(404, {"error": "no such page"})
             body = self.read_body()
@@ -174,6 +187,10 @@ def make_server(port, secret, ask=None):
                 return self.read_upload(timetable=True)
             if address == "/food/read":
                 return self.read_upload(menu=True)
+            if address == "/approvals/always/stop":
+                body = self.read_body() or {}
+                approvals.stop_always(str(body.get("user_id") or ""), str(body.get("key") or ""))
+                return self.send_json(200, {"ok": True})
             if address == "/approvals/answer":
                 body = self.read_body() or {}
                 if body.get("choice") not in ("yes", "always", "no") or not body.get("number") or not body.get("user_id"):

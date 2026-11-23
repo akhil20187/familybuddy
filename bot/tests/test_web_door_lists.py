@@ -66,7 +66,7 @@ def test_ai_settings_change_the_model_in_memory_only(door, monkeypatch, tmp_path
     assert os.environ["SARVAM_API_KEY"] == "sk-test-123"
     assert os.environ["SARVAM_MODEL"] == "sarvam-m"
     assert list(tmp_path.iterdir()) == []
-    assert door("GET", "/health", secret=None)[1] == {"ok": True, "ai_version": "v1"}
+    assert door("GET", "/health", secret=None)[1] == {"ok": True, "ai_version": "v1", "logins_version": None}
 
 
 def test_unknown_ai_provider_is_400(door):

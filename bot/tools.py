@@ -674,6 +674,8 @@ def run_tool(name, tool_input, context=None):
     if name == "browser":
         if tool_input.get("action") == "screenshot":
             return send_screenshot(context)
+        if tool_input.get("action") == "sign_in":
+            return browser.sign_in(tool_input.get("login"), context)
         return browser.use(tool_input)
     if name == "phone_screenshot":
         return send_phone_screenshot(context)
