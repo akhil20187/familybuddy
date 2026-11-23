@@ -46,7 +46,12 @@ export async function listThreads(pool: pg.Pool, userId: string) {
   const { rows } = await pool.query(
     `SELECT t.id, t.title, t.created_at, ${ACTIVE_AT} AS active_at, last.sender, last.text, last.created_at AS last_at
      FROM threads t
-     LEFT JOIN LATERAL (SELECT sender, text, created_at FROM messages m WHERE m.thread_id = t.id ORDER BY m.id DESC LIMIT 1) last ON true
+     LEFT JOIN LATERAL (
+       SELECT m.sender, m.created_at,
+         -- A message that is only a file shows as "📎 its name" in the chat list.
+         CASE WHEN m.text = '' AND coalesce(f.filename, p.title) IS NOT NULL THEN '📎 ' || coalesce(f.filename, p.title) ELSE m.text END AS text
+       FROM messages m LEFT JOIN chat_files f ON f.message_id = m.id LEFT JOIN papers p ON p.id = m.paper_id
+       WHERE m.thread_id = t.id ORDER BY m.id DESC LIMIT 1) last ON true
      WHERE t.user_id = $1
      ORDER BY active_at DESC, t.id DESC`,
     [userId],

@@ -1,6 +1,7 @@
 // Talking to the Buddy bot through its private door (bot/web_door.py).
 import type pg from "pg";
 import type { Config } from "./config.js";
+import { buddyCanForget, fetchFromBuddy, NO_PAPERS_FOR_KIDS, NOT_DELIVERED, PAPER_GONE } from "./chatFiles.js";
 import { latestThread, ownThread } from "./threads.js";
 
 export class BotUnreachable extends Error {}
@@ -69,7 +70,9 @@ export async function pollOutbox(pool: pg.Pool, config: Config) {
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new BotUnreachable(`bot answered ${res.status}`);
-  const { items } = (await res.json()) as { items: { id: number; chat_id: string; text: string; ask?: string; choices?: string[] }[] };
+  const { items } = (await res.json()) as {
+    items: { id: number; chat_id: string; text: string; ask?: string; choices?: string[]; file?: { name: string }; paper?: number }[];
+  };
   let last = after;
   for (const item of items) {
     last = Math.max(last, item.id);
@@ -88,11 +91,44 @@ export async function pollOutbox(pool: pg.Pool, config: Config) {
       (threadName ? await ownThread(pool, userId, threadName) : null) ?? (await latestThread(pool, userId))!;
     // A question with buttons keeps Buddy's number for it and which buttons it offers.
     const ask = item.ask ? [item.ask, (item.choices ?? ["yes", "no"]).join(","), "open"] : [null, null, null];
-    await pool.query(
-      `INSERT INTO messages (user_id, thread_id, sender, text, outbox_id, ask_id, ask_choices, ask_state)
-       VALUES ($1, $2, 'buddy', $3, $4, $5, $6, $7) ON CONFLICT (outbox_id) DO NOTHING`,
-      [userId, thread.id, item.text, item.id, ...ask],
-    );
+    let text = item.text;
+    let paperId: number | null = null;
+    let file: { name: string; bytes: Uint8Array; mime: string } | null = null;
+    if (item.file) {
+      // Buddy's file: fetched and checked again here; if it's gone or not allowed, say so plainly.
+      const got = await fetchFromBuddy(config, item.id, item.file.name);
+      if (got) file = { name: item.file.name, ...got };
+      else text = NOT_DELIVERED;
+    } else if (item.paper != null) {
+      // A Family paper: never in a kid's chat, whatever Buddy asked. Linked, not copied.
+      if (userId.startsWith("kid:")) text = NO_PAPERS_FOR_KIDS;
+      else {
+        const paper = await pool.query(`SELECT 1 FROM papers WHERE id = $1`, [item.paper]);
+        if (paper.rows[0]) paperId = item.paper;
+        else text = PAPER_GONE;
+      }
+    }
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      const saved = await db.query(
+        `INSERT INTO messages (user_id, thread_id, sender, text, outbox_id, ask_id, ask_choices, ask_state, paper_id)
+         VALUES ($1, $2, 'buddy', $3, $4, $5, $6, $7, $8) ON CONFLICT (outbox_id) DO NOTHING RETURNING id`,
+        [userId, thread.id, text, item.id, ...ask, paperId],
+      );
+      if (file && saved.rows[0]) {
+        await db.query(`INSERT INTO chat_files (message_id, filename, mime, size, data) VALUES ($1, $2, $3, $4, $5)`, [
+          saved.rows[0].id, file.name, file.mime, file.bytes.length, Buffer.from(file.bytes),
+        ]);
+      }
+      await db.query("COMMIT");
+    } catch (problem) {
+      await db.query("ROLLBACK");
+      throw problem;
+    } finally {
+      db.release();
+    }
+    if (file) await buddyCanForget(config, item.id);
   }
   if (last !== after) {
     await pool.query(

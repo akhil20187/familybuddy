@@ -1,4 +1,5 @@
 // The app server: sign-in, invites, and each person's private chats with Buddy.
+import { FILE_COLUMNS, FILE_JOINS, fileOfMessage, safeFileName, showsInline } from "./chatFiles.js";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -284,13 +285,16 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     createdAt: r.created_at,
     // A question with buttons: which buttons, and whether it's still open (Buddy's own number stays here).
     ...(r.ask_id ? { ask: { choices: String(r.ask_choices ?? "yes,no").split(","), state: r.ask_state ?? "open" } } : {}),
+    // A file Buddy sent, or a linked Family paper (see chatFiles.ts).
+    ...(fileOfMessage(r) ? { file: fileOfMessage(r) } : {}),
   });
 
   async function messagesOf(c: Context, thread: Thread | null) {
     if (!thread) return c.json([]);
     const before = Number(c.req.query("before") ?? 0) || 0;
     const { rows } = await pool.query(
-      `SELECT * FROM (SELECT * FROM messages WHERE thread_id = $1 AND ($2 = 0 OR id < $2) ORDER BY id DESC LIMIT 100) t
+      `SELECT * FROM (SELECT m.*, ${FILE_COLUMNS} FROM messages m ${FILE_JOINS}
+         WHERE m.thread_id = $1 AND ($2 = 0 OR m.id < $2) ORDER BY m.id DESC LIMIT 100) t
        ORDER BY id`,
       [thread.id, before],
     );
@@ -353,6 +357,35 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const t = await ownThread(pool, me.id, c.req.param("id"));
     if (!t) return c.json({ error: "That chat isn't here." }, 404);
     return messagesOf(c, t);
+  });
+
+  // A file in a chat: only for the chat's owner. A linked paper also needs a grown-up, and
+  // the paper must still be saved (a removed paper is gone from chats too).
+  app.get("/api/chats/:id/messages/:mid/file", async (c) => {
+    const me = await whoAny(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const t = await ownThread(pool, me.id, c.req.param("id"));
+    const mid = Number(c.req.param("mid"));
+    if (!t || !Number.isInteger(mid)) return c.json({ error: "That file isn't here." }, 404);
+    const { rows } = await pool.query(
+      `SELECT f.filename, f.mime, f.data, m.paper_id FROM messages m LEFT JOIN chat_files f ON f.message_id = m.id
+       WHERE m.id = $1 AND m.thread_id = $2`,
+      [mid, t.id],
+    );
+    const row = rows[0];
+    let file: { filename: string; mime: string; data: Buffer } | null = row?.filename ? row : null;
+    if (!file && row?.paper_id != null && !me.id.startsWith("kid:") && (await whoIs(c))) {
+      const paper = await pool.query(`SELECT filename, mime, data FROM papers WHERE id = $1`, [row.paper_id]);
+      file = paper.rows[0] ?? null;
+    }
+    if (!file) return c.json({ error: "That file isn't here." }, 404);
+    return c.body(new Uint8Array(file.data), 200, {
+      "content-type": file.mime,
+      "content-disposition": `${showsInline(file.mime) ? "inline" : "attachment"}; filename="${safeFileName(file.filename)}"`,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "sandbox",
+      "cache-control": "private, no-store",
+    });
   });
 
   app.post("/api/chats/:id/messages", async (c) => {

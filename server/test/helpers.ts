@@ -6,7 +6,10 @@ import type { Config } from "../src/config.js";
 
 export type FakeBot = {
   url: string;
-  outbox: { id: number; chat_id: string; text: string; at: string; ask?: string; choices?: string[] }[];
+  outbox: { id: number; chat_id: string; text: string; at: string; ask?: string; choices?: string[]; file?: { name: string; mime: string; size: number }; paper?: number }[];
+  /** Files waiting in the pretend outbox (by outbox number), and the numbers the server said it has. */
+  files: Record<number, { mime: string; data: Buffer }>;
+  filesDone: number[];
   /** Taps on Yes / Always allow / No the server passed on. */
   taps: { number: string; choice: string; user_id: string; code?: string }[];
   /** Every list of logins the server handed over (newest last), and Always-allow keys by person. */
@@ -39,7 +42,7 @@ export type FakeBot = {
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
-    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [], logins: [], always: {},
+    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [], logins: [], always: {}, files: {}, filesDone: [],
   };
   let nextId = 1000;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -55,6 +58,20 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       return;
     }
     const url = new URL(req.url ?? "/", "http://x");
+    const outboxFile = /^\/outbox\/(\d+)\/file(\/done)?$/.exec(url.pathname);
+    if (outboxFile) {
+      const n = Number(outboxFile[1]);
+      if (req.method === "POST" && outboxFile[2]) {
+        bot.filesDone.push(n);
+        delete bot.files[n];
+        return send(res, 200, { ok: true });
+      }
+      const f = bot.files[n];
+      if (!f) return send(res, 404, { error: "gone" });
+      res.writeHead(200, { "content-type": f.mime });
+      res.end(f.data);
+      return;
+    }
     if (req.method === "GET" && url.pathname === "/outbox") {
       const after = Number(url.searchParams.get("after") ?? 0);
       res.writeHead(200, { "content-type": "application/json" });
