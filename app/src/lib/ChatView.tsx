@@ -7,6 +7,7 @@ import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, 
 import { api, ApiError, type Message } from "@/lib/api";
 import { BackLink } from "@/lib/BackLink";
 import { Composer } from "@/lib/Composer";
+import { RichText } from "@/lib/RichText";
 import { takeSaid } from "@/lib/pendingSay";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
@@ -156,7 +157,7 @@ export function ChatView({ chat, kid }: {
                   </View>
                 ) : (
                   <BuddyBubble>
-                    <Text style={s.text}>{item.text}</Text>
+                    <RichText text={item.text} style={s.text} />
                   </BuddyBubble>
                 )}
               </View>

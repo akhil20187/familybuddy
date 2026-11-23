@@ -125,34 +125,35 @@ export default function KidToday() {
           })}
         </View>
       ) : null}
-      {food[day] && !holiday ? (
-        <Pressable accessibilityRole="link" onPress={() => router.replace("/kid/food")} style={s.card}>
-          <Text style={s.cardTitle}>Food in school</Text>
-          {food[day].breakfast ? (
-            <View style={{ flexDirection: "row", gap: 12 }}>
-              <Text style={[s.meta, { width: 80 }]}>Breakfast</Text>
-              <Text style={[s.periodName, { flex: 1 }]}>{food[day].breakfast}</Text>
+      {/* Food in school and at home: always both, so it's clear when a day has nothing yet. */}
+      <Pressable accessibilityRole="link" onPress={() => router.replace("/kid/food")} style={s.card}>
+        <Text style={s.cardTitle}>Food in school</Text>
+        {holiday ? (
+          <Text style={s.meta}>No school {which}.</Text>
+        ) : food[day] ? (
+          (["breakfast", "snack", "lunch"] as const).filter((m) => food[day][m]).map((m) => (
+            <View key={m} style={{ flexDirection: "row", gap: 12 }}>
+              <Text style={[s.meta, { width: 80 }]}>{m[0].toUpperCase() + m.slice(1)}</Text>
+              <Text style={[s.periodName, { flex: 1 }]}>{food[day][m]}</Text>
             </View>
-          ) : null}
-          {food[day].lunch ? (
-            <View style={{ flexDirection: "row", gap: 12 }}>
-              <Text style={[s.meta, { width: 80 }]}>Lunch</Text>
-              <Text style={[s.periodName, { flex: 1 }]}>{food[day].lunch}</Text>
-            </View>
-          ) : null}
-        </Pressable>
-      ) : null}
-      {meals[day] ? (
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Meals at home</Text>
-          {(["breakfast", "lunch", "dinner"] as const).filter((m) => meals[day][m]).map((m) => (
+          ))
+        ) : (
+          <Text style={s.meta}>No school menu for {which} yet.</Text>
+        )}
+      </Pressable>
+      <View style={s.card}>
+        <Text style={s.cardTitle}>Meals at home</Text>
+        {meals[day] ? (
+          (["breakfast", "lunch", "dinner"] as const).filter((m) => meals[day][m]).map((m) => (
             <View key={m} style={{ flexDirection: "row", gap: 12 }}>
               <Text style={[s.meta, { width: 80 }]}>{m[0].toUpperCase() + m.slice(1)}</Text>
               <Text style={[s.periodName, { flex: 1 }]}>{meals[day][m]}</Text>
             </View>
-          ))}
-        </View>
-      ) : null}
+          ))
+        ) : (
+          <Text style={s.meta}>Nothing planned at home {which} yet.</Text>
+        )}
+      </View>
       {allDay.length ? (
         <View style={s.card}>
           <Text style={s.cardTitle}>Also on {which}</Text>
