@@ -55,6 +55,8 @@ export default function OneList() {
   const [showDone, setShowDone] = useState(true);
   const [showHistory, setShowHistory] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  // The item being edited, and what its box says now.
+  const [editing, setEditing] = useState<{ item: string; text: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -103,8 +105,24 @@ export default function OneList() {
 
   const who = (by: string | null | undefined) => (by && me && by === me.name ? "You" : by);
 
-  function Row({ item }: { item: ListItem }) {
+  function startEdit(item: ListItem) {
+    setError("");
+    setEditing({ item: item.name, text: label(item) });
+  }
+
+  function saveEdit() {
+    if (!editing) return;
+    const { item, text } = editing;
+    const before = items?.find((i) => i.name === item);
+    setEditing(null);
+    if (!text.trim() || (before && text.trim() === label(before))) return; // nothing changed
+    act(item, () => api.editItem(name, item, text.trim()));
+  }
+
+  // Called as a plain function (not <Row/>), so the edit box keeps focus while typing.
+  function renderRow(item: ListItem) {
     const ticked = Boolean(item.done);
+    const isEditing = editing?.item === item.name;
     return (
       <View style={[styles.row, { paddingVertical: 8 }]}>
         <Pressable
@@ -117,11 +135,49 @@ export default function OneList() {
         >
           {ticked ? <Ionicons name="checkmark" size={14} color={colors.paper} /> : null}
         </Pressable>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={[styles.rowText, ticked && s.crossed]}>{label(item)}</Text>
-          {item.due && !ticked ? <Text style={s.due}>Due {item.due}</Text> : null}
-        </View>
-        {ticked ? (
+        {isEditing ? (
+          <View style={{ flex: 1, gap: 6 }}>
+            <TextInput
+              value={editing.text}
+              onChangeText={(text) => setEditing({ item: item.name, text })}
+              onSubmitEditing={saveEdit}
+              onBlur={saveEdit}
+              onKeyPress={(e: any) => {
+                if (e.nativeEvent.key === "Escape") setEditing(null);
+              }}
+              autoFocus
+              selectTextOnFocus
+              returnKeyType="done"
+              aria-label={`Edit ${item.name}`}
+              style={s.editInput}
+            />
+            <Text style={s.tip}>Put the amount after a comma: "Tomatoes, 2 kg". Enter saves, Esc cancels.</Text>
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            aria-label={`Edit ${item.name}`}
+            onPress={() => (ticked ? null : startEdit(item))}
+            style={{ flex: 1, gap: 2 }}
+          >
+            <Text style={[styles.rowText, ticked && s.crossed]}>{label(item)}</Text>
+            {item.due && !ticked ? <Text style={s.due}>Due {item.due}</Text> : null}
+          </Pressable>
+        )}
+        {isEditing ? (
+          <Pressable
+            accessibilityRole="button"
+            aria-label={`Delete ${item.name}`}
+            // onPressIn runs before the box loses focus, so Delete wins over saving.
+            onPressIn={() => {
+              setEditing(null);
+              act(item.name, () => api.deleteItem(name, item.name));
+            }}
+            hitSlop={8}
+          >
+            <Text style={s.delete}>Delete</Text>
+          </Pressable>
+        ) : ticked ? (
           <Text style={s.meta}>{[who(item.done?.by), when(item.done?.at)].filter(Boolean).join(" · ")}</Text>
         ) : item.by ? (
           <Text style={[s.by, { color: who(item.by) === "You" ? colors.meta : personColour(item.by) }]}>{who(item.by)}</Text>
@@ -170,7 +226,7 @@ export default function OneList() {
           rows.length ? (
             <View key={sec || "items"}>
               {sec ? <SectionHeading>{sec}</SectionHeading> : null}
-              {rows.map((item) => <Row key={item.name} item={item} />)}
+              {rows.map((item) => <View key={item.name}>{renderRow(item)}</View>)}
             </View>
           ) : null,
         )}
@@ -182,7 +238,7 @@ export default function OneList() {
             </Pressable>
             {showDone ? (
               <>
-                {done.map((item) => <Row key={item.name} item={item} />)}
+                {done.map((item) => <View key={item.name}>{renderRow(item)}</View>)}
                 <Pressable accessibilityRole="button" onPress={() => act("archive-bought", () => api.archiveBought(name))} style={{ paddingTop: 10 }}>
                   <Text style={s.link}>{busy === "archive-bought" ? "Archiving…" : `Archive ${word.toLowerCase()} items`}</Text>
                 </Pressable>
@@ -266,5 +322,10 @@ const s = StyleSheet.create({
   foldText: { fontFamily: font.semibold, fontSize: 14, color: colors.soft },
   link: { fontFamily: font.semibold, fontSize: 15, color: colors.redText },
   tip: { fontFamily: font.regular, fontSize: 14, color: colors.meta, paddingBottom: 4 },
+  editInput: {
+    fontFamily: font.regular, fontSize: 16, color: colors.ink, backgroundColor: colors.paper,
+    borderWidth: 1, borderColor: colors.red, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6,
+  },
+  delete: { fontFamily: font.semibold, fontSize: 14, color: colors.redText },
   confirm: { gap: 12, padding: 14, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 12 },
 });

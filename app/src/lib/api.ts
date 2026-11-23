@@ -72,6 +72,9 @@ export const api = {
   list: (name: string) => call<{ name: string; items: ListItem[] }>("GET", `/api/lists/${encodeURIComponent(name)}`),
   addToList: (name: string, text: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/items`, { text }),
   tickOff: (name: string, item: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/done`, { item }),
+  editItem: (name: string, item: string, text: string) =>
+    call("POST", `/api/lists/${encodeURIComponent(name)}/edit`, { item, text }),
+  deleteItem: (name: string, item: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/delete`, { item }),
   untick: (name: string, item: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/undo`, { item }),
   archiveBought: (name: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/archive-bought`, {}),
   clearList: (name: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/clear`, {}),
