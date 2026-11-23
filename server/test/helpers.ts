@@ -19,6 +19,7 @@ export type FakeBot = {
   /** What the pretend Buddy "finds" in an uploaded file, and the last upload it was sent. */
   readResult: any[];
   uploads: any[];
+  timetables: Record<string, any>;
   notes: string[];
   /** Every AI setting the server sent, newest last. */
   ai: any[];
@@ -28,7 +29,7 @@ export type FakeBot = {
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
-    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [],
+    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {},
   };
   let nextId = 1000;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -65,6 +66,10 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
     }
     if (req.method === "GET" && url.pathname === "/notes") return send(res, 200, { notes: bot.notes });
     if (req.method === "GET" && url.pathname === "/people") return send(res, 200, { people: bot.people });
+    if (req.method === "GET" && url.pathname.startsWith("/timetable/")) {
+      const who = decodeURIComponent(url.pathname.slice(11)).toLowerCase();
+      return send(res, 200, { week: bot.timetables[who] ?? { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [] } });
+    }
     if (req.method === "GET" && url.pathname === "/calendar") {
       const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return send(res, 400, { error: "from must be a date written YYYY-MM-DD" });
@@ -119,7 +124,7 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       }
       if (req.method === "POST" && url.pathname === "/calendar/add") {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(b.event?.date ?? "")) return send(res, 400, { error: "date must be a date written YYYY-MM-DD" });
-        const event = { ...b.event, id: "e" + (bot.events.length + 1), added_by: b.by, source: b.source ?? "app" };
+        const event = { ...b.event, id: "e" + (bot.events.length + 1), added_by: b.by, added_by_chat: b.by_chat, source: b.source ?? "app" };
         bot.events.push(event);
         return send(res, 200, { event });
       }
@@ -128,6 +133,16 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         if (em[2] === "remove") bot.events = bot.events.filter((e) => e.id !== em[1]);
         else Object.assign(bot.events.find((e) => e.id === em[1]) ?? {}, b.changes);
         return send(res, 200, { ok: true });
+      }
+      if (req.method === "POST" && url.pathname === "/timetable/read") {
+        bot.uploads.push(b);
+        return send(res, 200, { week: { mon: [{ start: "08:10", end: "", name: "Maths", detail: "", kind: "subject" }] } });
+      }
+      if (req.method === "POST" && url.pathname.startsWith("/timetable/")) {
+        const who = decodeURIComponent(url.pathname.slice(11)).toLowerCase();
+        if (b.week?.mon?.some((p: any) => !/^\d\d:\d\d$/.test(p.start))) return send(res, 400, { error: "a period's start must be HH:MM, like 08:10" });
+        bot.timetables[who] = b.week;
+        return send(res, 200, { week: b.week });
       }
       if (req.method === "POST" && url.pathname === "/calendar/read") {
         bot.uploads.push(b);

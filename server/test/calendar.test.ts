@@ -95,3 +95,28 @@ test("oversized requests are refused before they are read", async () => {
   });
   expect(res.status).toBe(413);
 });
+
+test("events remember whose chat gets the class alert", async () => {
+  const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha", "Asha");
+  const me = (await asha.call("GET", "/api/me")).body;
+  await asha.call("POST", "/api/calendar", { event: { title: "Chess", date: "2026-11-25", time: "18:00", link: "https://meet.google.com/x" } });
+  await asha.call("POST", "/api/calendar/add-many", { events: [{ title: "Drawing", date: "2026-11-26" }] });
+  expect(bot.events.map((e: any) => e.added_by_chat)).toEqual([`app:${me.id}`, `app:${me.id}`]);
+});
+
+test("a child's timetable can be read from an upload, saved and shown", async () => {
+  const admin = await signInAdmin(server);
+  expect((await admin.call("GET", "/api/timetable/Aarav")).body.mon).toEqual([]);
+  const form = new FormData();
+  form.append("file", new Blob([new Uint8Array([1, 2])], { type: "image/png" }), "tt.png");
+  const res = await server.app.request("/api/timetable/read", { method: "POST", body: form, headers: { cookie: admin.cookie, origin: "http://localhost:8081" } });
+  expect(res.status).toBe(200);
+  const { week } = await res.json();
+  expect(week.mon[0].name).toBe("Maths");
+  expect((await admin.call("POST", "/api/timetable/Aarav", { week })).status).toBe(200);
+  expect((await admin.call("GET", "/api/timetable/Aarav")).body.mon[0].name).toBe("Maths");
+  const bad = await admin.call("POST", "/api/timetable/Aarav", { week: { mon: [{ start: "8am", name: "x" }] } });
+  expect(bad.status).toBe(400);
+  expect((await client(server).call("GET", "/api/timetable/Aarav")).status).toBe(401);
+});

@@ -39,9 +39,10 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   app.use("/api/*", cors({ origin: [config.appOrigin, config.publicUrl], credentials: true }));
   // Refuse oversized requests before reading them: uploads up to about 10 MB, everything else 100 KB.
   const tooBig = (c: Context) => c.json({ error: "That's too big to send." }, 413);
-  app.use("/api/calendar/read", bodyLimit({ maxSize: 10_500_000, onError: tooBig }));
+  const UPLOADS = ["/api/calendar/read", "/api/timetable/read"];
+  for (const path of UPLOADS) app.use(path, bodyLimit({ maxSize: 10_500_000, onError: tooBig }));
   app.use("/api/*", async (c, next) =>
-    c.req.path === "/api/calendar/read" ? next() : bodyLimit({ maxSize: 100_000, onError: tooBig })(c, next),
+    UPLOADS.includes(c.req.path) ? next() : bodyLimit({ maxSize: 100_000, onError: tooBig })(c, next),
   );
 
   // Nobody signs up by themselves; accounts come only from /api/join.
@@ -345,7 +346,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const me = await signedIn(c);
     if (!me) return needSignIn(c);
     const b = await c.req.json().catch(() => ({}));
-    return viaBot(c, "POST", "/calendar/add", { event: b.event ?? {}, by: me.name, source: "app" }, 201);
+    return viaBot(c, "POST", "/calendar/add", { event: b.event ?? {}, by: me.name, by_chat: `app:${me.id}`, source: "app" }, 201);
   });
   app.post("/api/calendar/add-many", async (c) => {
     const me = await signedIn(c);
@@ -353,7 +354,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const b = await c.req.json().catch(() => ({}));
     const events = Array.isArray(b.events) ? b.events.slice(0, 200) : [];
     for (const event of events) {
-      const res = await viaBot(c, "POST", "/calendar/add", { event, by: me.name, source: "upload" });
+      const res = await viaBot(c, "POST", "/calendar/add", { event, by: me.name, by_chat: `app:${me.id}`, source: "upload" });
       if (res.status !== 200) return res;
     }
     return c.json({ added: events.length }, 201);
@@ -375,6 +376,28 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     // Reading can take a while on a small local model.
     return viaBot(c, "POST", "/calendar/read", { data, kind: file.type, filename: file.name, who, today }, 200, 240_000);
   });
+  // ---- Kids' school timetables ----
+  const personName = (c: Context) => encodeURIComponent(c.req.param("name")!.trim().slice(0, 40));
+  app.get("/api/timetable/:name", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const res = await viaBot(c, "GET", `/timetable/${personName(c)}`);
+    if (res.status !== 200) return res;
+    return c.json(((await res.json()) as { week: unknown }).week);
+  });
+  app.post("/api/timetable/read", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+    const file = form["file"];
+    if (!(file instanceof File)) return c.json({ error: "Choose a PDF or a photo of the timetable." }, 400);
+    const data = Buffer.from(await file.arrayBuffer()).toString("base64");
+    return viaBot(c, "POST", "/timetable/read", { data, kind: file.type, filename: file.name }, 200, 240_000);
+  });
+  app.post("/api/timetable/:name", async (c) => {
+    if (!(await signedIn(c))) return needSignIn(c);
+    const b = await c.req.json().catch(() => ({}));
+    return viaBot(c, "POST", `/timetable/${personName(c)}`, { week: b.week ?? {} });
+  });
+
   app.post("/api/calendar/:id/edit", async (c) => {
     if (!(await signedIn(c))) return needSignIn(c);
     const b = await c.req.json().catch(() => ({}));
