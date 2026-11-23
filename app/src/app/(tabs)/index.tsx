@@ -6,6 +6,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { api, type CalEvent, type ChatThread, type ListItem } from "@/lib/api";
 import { addDays, fromIso, niceTime, today } from "@/lib/dates";
 import { Composer } from "@/lib/Composer";
+import { sayInChat } from "@/lib/pendingSay";
 import { colourFor, useFamily } from "@/lib/family";
 import { bringList, holidayOn, periodsOn, schoolSummary, useTimetables } from "@/lib/school";
 import { useSession } from "@/lib/session";
@@ -49,7 +50,8 @@ export default function Today() {
       // Goes to the chat used most recently, or a new one if there are none yet.
       const chat = chats[0] ?? (await api.newChat());
       setAsk("");
-      router.push({ pathname: "/chat/[id]", params: { id: String(chat.id), say: text } });
+      sayInChat(chat.id, text);
+      router.push({ pathname: "/chat/[id]", params: { id: String(chat.id) } });
     } catch (problem) {
       setError((problem as Error).message);
     } finally {

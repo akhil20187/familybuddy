@@ -1,12 +1,13 @@
 // One of your private chats with Buddy (design: F-Chat for the header and bubbles, F-Ask for the composer).
 // Buddy only sees this chat's own messages, so a new chat starts fresh.
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, ApiError, type Message } from "@/lib/api";
 import { BackLink } from "@/lib/BackLink";
 import { Composer } from "@/lib/Composer";
+import { takeSaid } from "@/lib/pendingSay";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
 import { DoorwayIcon, Page } from "@/lib/ui";
@@ -35,8 +36,7 @@ function BuddyBubble({ children }: { children: React.ReactNode }) {
 
 export default function Chat() {
   const { me, refresh } = useSession();
-  const params = useLocalSearchParams<{ id: string; say?: string }>();
-  const chat = Number(params.id);
+  const chat = Number(useLocalSearchParams<{ id: string }>().id);
   const [title, setTitle] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -74,16 +74,12 @@ export default function Chat() {
     return () => clearInterval(timer);
   }, [load]);
 
-  // Opened from Today's "Add or ask…" box with something to say: send it straight away, once.
-  const said = useRef(false);
+  // Opened from Today's "Add or ask…" box: send what was typed there, once.
   useEffect(() => {
-    if (params.say && !said.current) {
-      said.current = true;
-      send(params.say);
-      router.setParams({ say: undefined });
-    }
+    const text = takeSaid(chat);
+    if (text) send(text);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.say]);
+  }, [chat]);
 
   async function send(given?: string) {
     const text = (given ?? draft).trim();
