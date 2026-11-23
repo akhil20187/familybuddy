@@ -1,6 +1,8 @@
-import { defineRailway, postgres, project, service, volume } from "railway/iac";
+import { defineRailway, github, postgres, project, service, volume } from "railway/iac";
 
 export default defineRailway(() => {
+  // Both parts deploy on their own when main changes on GitHub (each only if its folders changed).
+  const repo = github("akhil20187/familybuddy", { branch: "main" });
   const Postgres = postgres("Postgres", { region: "asia-southeast1-eqsg3a" });
   Postgres.deploy = { multiRegionConfig: { "asia-southeast1-eqsg3a": { numReplicas: 1 } } };
   Postgres.networking = { privateNetworkEndpoint: "postgres" };
@@ -9,6 +11,7 @@ export default defineRailway(() => {
   // The family app server (website + API). Built from the repo root because it also builds app/.
   // Only rebuilt when something under server/ or app/ changes.
   const server = service("server", {
+    source: repo,
     build: {
       buildEnvironment: "V3",
       builder: "DOCKERFILE",
@@ -26,6 +29,7 @@ export default defineRailway(() => {
   // Buddy (the bot). Only rebuilt when something under bot/ changes.
   // Its health check is asked on PORT, which is set to 8787 (the port Buddy listens on).
   const bot = service("bot", {
+    source: repo,
     build: {
       buildEnvironment: "V3",
       builder: "DOCKERFILE",
