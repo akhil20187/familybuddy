@@ -34,7 +34,7 @@ import deliver
 import gateway
 import lists
 import memory
-from model import ask_model
+from model import ask_for_files, ask_model
 
 PORT = 8787
 MAX_TEXT = 4000
@@ -217,8 +217,8 @@ def make_server(port, secret, ask=None):
             try:
                 with gateway.TURN_LOCK:
                     if timetable:
-                        return self.send_json(200, {"week": read_timetable_with_model(data, kind, filename, ask or ask_model)})
-                    found = read_with_model(data, kind, filename, who, today, ask or ask_model)
+                        return self.send_json(200, {"week": read_timetable_with_model(data, kind, filename, ask or ask_for_files)})
+                    found = read_with_model(data, kind, filename, who, today, ask or ask_for_files)
             except attachments.Unreadable as problem:
                 return self.send_json(422, {"error": str(problem)})
             except Exception as problem:

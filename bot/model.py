@@ -121,3 +121,13 @@ def ask_model(messages, tools=None):
     # words stay on the laptop while they are in fact being sent away.
     raise RuntimeError("MODEL_PROVIDER in the .env file says '" + provider + "', which is not a "
                        "choice. Use claude, sarvam or local (ollama also means local).")
+
+
+def ask_for_files(messages, tools=None):
+    """Like ask_model, for reading uploaded files. FILE_MODEL_PROVIDER=claude sends them to
+    Claude (when a key is set) even if chat uses another model; otherwise the chat model reads them."""
+    load_dotenv()
+    if os.environ.get("FILE_MODEL_PROVIDER", "").strip().lower() == "claude" and os.environ.get("ANTHROPIC_API_KEY"):
+        import claude_model
+        return claude_model.ask(messages, tools=tools)
+    return ask_model(messages, tools=tools)

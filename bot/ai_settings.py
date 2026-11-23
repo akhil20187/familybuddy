@@ -35,4 +35,12 @@ def apply(settings):
         os.environ[where["model"]] = model_name
     else:
         os.environ.pop(where["model"], None)  # back to that model's default
+    # Reading uploaded files can use Claude even when chat stays on another model.
+    if str(settings.get("file_provider") or "").lower() == "claude":
+        os.environ["FILE_MODEL_PROVIDER"] = "claude"
+        file_key = str(settings.get("file_key") or "").strip()
+        if file_key:
+            os.environ["ANTHROPIC_API_KEY"] = file_key
+    else:
+        os.environ["FILE_MODEL_PROVIDER"] = ""
     version = str(settings.get("version") or "")

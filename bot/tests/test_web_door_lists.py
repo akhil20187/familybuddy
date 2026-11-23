@@ -106,3 +106,31 @@ def test_archive_bought_clear_and_archive_list_from_the_app(door):
     assert door("GET", "/lists")[1]["lists"][0]["archived"] is True
     assert door("POST", "/lists/groceries/unarchive", {})[0] == 200
     assert door("GET", "/lists")[1]["lists"][0]["archived"] is False
+
+
+def test_files_can_be_read_by_claude_while_chat_stays_local(door, monkeypatch):
+    import ai_settings
+    import model
+    for key in ("MODEL_PROVIDER", "FILE_MODEL_PROVIDER", "ANTHROPIC_API_KEY", "LOCAL_MODEL"):
+        monkeypatch.setenv(key, "")
+    monkeypatch.setattr(ai_settings, "version", None)
+    status, _ = door("PUT", "/ai", {"version": "v3", "provider": "local", "model": "qwen3.5:4b",
+                                    "file_provider": "claude", "file_key": "sk-ant-files"})
+    assert status == 200
+    assert os.environ["MODEL_PROVIDER"] == "local"
+    assert os.environ["FILE_MODEL_PROVIDER"] == "claude"
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-ant-files"
+    import claude_model, local_model
+    monkeypatch.setattr(claude_model, "ask", lambda messages, tools=None: "claude")
+    monkeypatch.setattr(local_model, "ask", lambda messages, tools=None: "local")
+    assert model.ask_for_files([]) == "claude"
+    assert model.ask_model([]) == "local"
+
+
+def test_files_use_the_chat_model_by_default(monkeypatch):
+    import model
+    import local_model
+    monkeypatch.setenv("MODEL_PROVIDER", "local")
+    monkeypatch.setenv("FILE_MODEL_PROVIDER", "")
+    monkeypatch.setattr(local_model, "ask", lambda messages, tools=None: "local")
+    assert model.ask_for_files([]) == "local"
