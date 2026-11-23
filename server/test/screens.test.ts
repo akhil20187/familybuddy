@@ -144,3 +144,15 @@ test("too many wrong passwords in a minute are slowed down", async () => {
   }
   expect(last).toBe(429);
 });
+
+test("guessing one person's password from many addresses is slowed down too", async () => {
+  let last = 0;
+  for (let i = 0; i < 11; i++) {
+    // A fresh client each time means a fresh (faked) address each time.
+    last = (await client(server).call("POST", "/api/auth/sign-in/username", { username: "admin", password: "wrong-" + i })).status;
+  }
+  expect(last).toBe(429);
+  // Someone else can still sign in.
+  const admin = client(server);
+  expect((await admin.call("POST", "/api/auth/sign-in/username", { username: "nobody", password: "x-x-x-x-x" })).status).not.toBe(429);
+});

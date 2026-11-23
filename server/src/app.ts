@@ -41,6 +41,23 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   app.all("/api/auth/sign-up/*", (c) => c.json({ error: "Ask the family's admin for an invite." }, 403));
   // Names and usernames are set when joining; changing them is not offered yet.
   app.all("/api/auth/update-user", (c) => c.json({ error: "Your name can't be changed here yet." }, 403));
+  // A second limit, per username, so faking many addresses doesn't help someone guess a password.
+  const GUESS_WINDOW_MS = 15 * 60 * 1000;
+  const MAX_WRONG = 10;
+  const wrongTries = new Map<string, number[]>();
+  app.post("/api/auth/sign-in/username", async (c) => {
+    const body = await c.req.raw.clone().json().catch(() => ({}));
+    const who = String(body?.username ?? "").trim().toLowerCase();
+    const now = Date.now();
+    const recent = (wrongTries.get(who) ?? []).filter((t) => now - t < GUESS_WINDOW_MS);
+    if (recent.length >= MAX_WRONG) {
+      return c.json({ error: "Too many wrong tries. Wait 15 minutes and try again." }, 429);
+    }
+    const res = await auth.handler(c.req.raw);
+    if (res.ok) wrongTries.delete(who);
+    else if (res.status !== 429) wrongTries.set(who, [...recent, now]);
+    return res;
+  });
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
   async function whoIs(c: Context): Promise<Me | null> {
