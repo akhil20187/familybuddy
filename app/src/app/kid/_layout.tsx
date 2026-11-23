@@ -15,6 +15,7 @@ const PLACES: { title: string; href: Href; path: string }[] = [
   { title: "Food in school", href: "/kid/food", path: "/kid/food" },
   { title: "Chats", href: "/kid/chats", path: "/kid/chats" },
   { title: "Groceries", href: "/kid/groceries", path: "/kid/groceries" },
+  { title: "My files", href: "/kid/files", path: "/kid/files" },
 ];
 
 export default function KidLayout() {

@@ -29,15 +29,30 @@ const ATTACH: { title: string; about: string; icon: keyof typeof Ionicons.glyphM
   { title: "Family paper", about: "Passport, insurance, car papers — kept safe for grown-ups", icon: "document-text-outline", href: "/lists/papers" },
 ];
 
-export function Composer({ value, onChange, onSend, placeholder = "Add or ask…", busy, multiline, attach = true }: {
+/** Ask the browser for one file (web only). */
+function pickFile(onPicked: (file: File) => void) {
+  if (Platform.OS !== "web") return;
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt";
+  input.onchange = () => {
+    const file = input.files?.[0];
+    if (file) onPicked(file);
+  };
+  input.click();
+}
+
+export function Composer({ value, onChange, onSend, placeholder = "Add or ask…", busy, multiline, attach = true, onFile }: {
   value: string;
   onChange: (text: string) => void;
   onSend: () => void;
   placeholder?: string;
   busy?: boolean;
   multiline?: boolean;
-  /** The + button for uploads (grown-ups only). */
+  /** The + button's grown-up uploads (calendar, timetable, papers). */
   attach?: boolean;
+  /** Send a file into this chat (grown-ups and kids). Adds "A file for Buddy" to the + button. */
+  onFile?: (file: File) => void;
 }) {
   const [attaching, setAttaching] = useState(false);
   const [listening, setListening] = useState(false);
@@ -146,8 +161,8 @@ export function Composer({ value, onChange, onSend, placeholder = "Add or ask…
     <View style={{ gap: 6 }}>
       {note ? <Text style={s.note}>{note}</Text> : null}
       <View style={s.bar}>
-        {attach ? (
-          <Pressable accessibilityRole="button" aria-label="Attach a photo or PDF" onPress={() => setAttaching(true)} style={s.round}>
+        {attach || onFile ? (
+          <Pressable accessibilityRole="button" aria-label="Attach a file" onPress={() => setAttaching(true)} style={s.round}>
             <Ionicons name="add" size={22} color={colors.ink} />
           </Pressable>
         ) : <View style={{ width: 8 }} />}
@@ -188,8 +203,25 @@ export function Composer({ value, onChange, onSend, placeholder = "Add or ask…
       <Modal visible={attaching} transparent animationType="slide" onRequestClose={() => setAttaching(false)}>
         <Pressable accessibilityRole="button" aria-label="Close" onPress={() => setAttaching(false)} style={s.scrim} />
         <View style={s.sheet}>
-          <Text style={s.sheetTitle}>Attach a photo or PDF</Text>
-          {ATTACH.map((a) => (
+          <Text style={s.sheetTitle}>Attach a file</Text>
+          {onFile ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setAttaching(false);
+                pickFile(onFile);
+              }}
+              style={s.option}
+            >
+              <View style={s.optionIcon}><Ionicons name="attach-outline" size={20} color={colors.ink} /></View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={s.optionTitle}>A file for Buddy</Text>
+                <Text style={s.optionAbout}>A photo, video, PDF or document — it stays in this chat</Text>
+              </View>
+              <Text style={{ fontSize: 20, color: colors.faint }}>›</Text>
+            </Pressable>
+          ) : null}
+          {(attach ? ATTACH : []).map((a) => (
             <Pressable
               key={a.title}
               accessibilityRole="link"

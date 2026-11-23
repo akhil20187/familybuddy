@@ -1,4 +1,6 @@
 // The app server: sign-in, invites, and each person's private chats with Buddy.
+import { papersChanged, syncPapers } from "./papers.js";
+import { FILE_COLUMNS, FILE_JOINS, fileHeaders, fileKind, fileOfMessage, MAX_FILE_BYTES, safeFileName } from "./chatFiles.js";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -45,13 +47,18 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   const tooBig = (c: Context) => c.json({ error: "That's too big to send." }, 413);
   const UPLOADS = ["/api/calendar/read", "/api/timetable/read", "/api/papers", "/api/food/read", "/api/transcribe"];
   for (const path of UPLOADS) app.use(path, bodyLimit({ maxSize: 10_500_000, onError: tooBig }));
+  // A file uploaded into a chat: up to 25 MB, like files Buddy sends (see chatFiles.ts).
+  const isChatUpload = (path: string) => /^\/api\/chats\/\d+\/files$/.test(path);
+  app.use("/api/chats/:id/files", async (c, next) =>
+    isChatUpload(c.req.path) ? bodyLimit({ maxSize: 26_000_000, onError: tooBig })(c, next) : next(),
+  );
   // Profile photos are small: the app shrinks them before sending.
   const isPhotoUpload = (path: string) => /^\/api\/photos\/[^/]+$/.test(path);
   app.use("/api/photos/:key", async (c, next) =>
     isPhotoUpload(c.req.path) ? bodyLimit({ maxSize: 2_500_000, onError: tooBig })(c, next) : next(),
   );
   app.use("/api/*", async (c, next) =>
-    UPLOADS.includes(c.req.path) || isPhotoUpload(c.req.path) ? next() : bodyLimit({ maxSize: 100_000, onError: tooBig })(c, next),
+    UPLOADS.includes(c.req.path) || isPhotoUpload(c.req.path) || isChatUpload(c.req.path) ? next() : bodyLimit({ maxSize: 100_000, onError: tooBig })(c, next),
   );
 
   // Nobody signs up by themselves; accounts come only from /api/join.
@@ -284,13 +291,16 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     createdAt: r.created_at,
     // A question with buttons: which buttons, and whether it's still open (Buddy's own number stays here).
     ...(r.ask_id ? { ask: { choices: String(r.ask_choices ?? "yes,no").split(","), state: r.ask_state ?? "open" } } : {}),
+    // A file Buddy sent, or a linked Family paper (see chatFiles.ts).
+    ...(fileOfMessage(r) ? { file: fileOfMessage(r) } : {}),
   });
 
   async function messagesOf(c: Context, thread: Thread | null) {
     if (!thread) return c.json([]);
     const before = Number(c.req.query("before") ?? 0) || 0;
     const { rows } = await pool.query(
-      `SELECT * FROM (SELECT * FROM messages WHERE thread_id = $1 AND ($2 = 0 OR id < $2) ORDER BY id DESC LIMIT 100) t
+      `SELECT * FROM (SELECT m.*, ${FILE_COLUMNS} FROM messages m ${FILE_JOINS}
+         WHERE m.thread_id = $1 AND ($2 = 0 OR m.id < $2) ORDER BY m.id DESC LIMIT 100) t
        ORDER BY id`,
       [thread.id, before],
     );
@@ -301,15 +311,43 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const body = await c.req.json().catch(() => ({}));
     const text = String(body.text ?? "").trim();
     if (!text || text.length > MAX_TEXT) return c.json({ error: `A message is 1 to ${MAX_TEXT} characters.` }, 400);
-    const saved = await pool.query(
-      `INSERT INTO messages (user_id, thread_id, sender, text) VALUES ($1, $2, 'me', $3) RETURNING *`,
-      [me.id, thread.id, text],
+    return sendMessage(c, me, thread, text);
+  }
+
+  /** Save my message (with an uploaded file, if any), ask Buddy, and save Buddy's reply. */
+  async function sendMessage(c: Context, me: Me, thread: Thread, text: string, upload?: { name: string; mime: string; bytes: Uint8Array }) {
+    const db = await pool.connect();
+    let savedRow: any;
+    try {
+      await db.query("BEGIN");
+      savedRow = (await db.query(
+        `INSERT INTO messages (user_id, thread_id, sender, text) VALUES ($1, $2, 'me', $3) RETURNING *`,
+        [me.id, thread.id, text],
+      )).rows[0];
+      if (upload) {
+        await db.query(`INSERT INTO chat_files (message_id, filename, mime, size, data) VALUES ($1, $2, $3, $4, $5)`, [
+          savedRow.id, upload.name, upload.mime, upload.bytes.length, Buffer.from(upload.bytes),
+        ]);
+      }
+      await db.query("COMMIT");
+    } catch (problem) {
+      await db.query("ROLLBACK");
+      throw problem;
+    } finally {
+      db.release();
+    }
+    await nameThreadIfNew(pool, thread, text || (upload ? upload.name : ""));
+    const mine = asMessage(
+      upload ? { ...savedRow, thread_id: thread.id, file_name: upload.name, file_mime: upload.mime, file_size: upload.bytes.length } : savedRow,
     );
-    await nameThreadIfNew(pool, thread, text);
-    const mine = asMessage(saved.rows[0]);
+    // Buddy reads photos and PDFs (up to 10 MB, as on Telegram); anything else is only named to it.
+    const readable = upload && upload.bytes.length <= 10_000_000 && (/^image\/(jpeg|png|webp|gif)$/.test(upload.mime) || upload.mime === "application/pdf");
+    const file = upload
+      ? { name: upload.name, mime: upload.mime, ...(readable ? { data: Buffer.from(upload.bytes).toString("base64") } : {}) }
+      : undefined;
     let answer: { reply: string; outboxId: number | null };
     try {
-      answer = await askBot(config, { chatId: `app:${me.id}`, name: me.name, userId: me.id, text, thread: botThread(thread), kid: me.role === "kid" });
+      answer = await askBot(config, { chatId: `app:${me.id}`, name: me.name, userId: me.id, text, thread: botThread(thread), kid: me.role === "kid", file });
     } catch (problem) {
       // If Buddy answers later, the reply arrives through the outbox.
       if (problem instanceof BotUnreachable) return c.json({ mine, error: BOT_DOWN }, 502);
@@ -353,6 +391,117 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const t = await ownThread(pool, me.id, c.req.param("id"));
     if (!t) return c.json({ error: "That chat isn't here." }, 404);
     return messagesOf(c, t);
+  });
+
+  // A file in a chat: only for the chat's owner. A linked paper also needs a grown-up, and
+  // the paper must still be saved (a removed paper is gone from chats too).
+  app.get("/api/chats/:id/messages/:mid/file", async (c) => {
+    const me = await whoAny(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const t = await ownThread(pool, me.id, c.req.param("id"));
+    const mid = Number(c.req.param("mid"));
+    if (!t || !Number.isInteger(mid)) return c.json({ error: "That file isn't here." }, 404);
+    const { rows } = await pool.query(
+      `SELECT f.filename, f.mime, f.data, m.paper_id FROM messages m LEFT JOIN chat_files f ON f.message_id = m.id
+       WHERE m.id = $1 AND m.thread_id = $2`,
+      [mid, t.id],
+    );
+    const row = rows[0];
+    let file: { filename: string; mime: string; data: Buffer } | null = row?.filename ? row : null;
+    if (!file && row?.paper_id != null && !me.id.startsWith("kid:") && (await whoIs(c))) {
+      const paper = await pool.query(`SELECT filename, mime, data FROM papers WHERE id = $1`, [row.paper_id]);
+      file = paper.rows[0] ?? null;
+    }
+    if (!file) return c.json({ error: "That file isn't here." }, 404);
+    return c.body(new Uint8Array(file.data), 200, fileHeaders(file.mime, file.filename));
+  });
+
+  // Me → Files. Every grown-up sees every family file (kids' chats too) and may delete any;
+  // a kid sees only files in their own chats and can't delete. Family papers stay in Family papers.
+  async function ownerNames() {
+    const people = await pool.query(`SELECT id, name FROM "user"`);
+    const names = new Map<string, string>(people.rows.map((r) => [r.id, r.name]));
+    for (const k of await kidsInFamily().catch(() => [])) names.set(`kid:${k.id}`, k.name);
+    return names;
+  }
+
+  app.get("/api/files", async (c) => {
+    const me = await whoAny(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const kid = me.role === "kid";
+    const { rows } = await pool.query(
+      `SELECT m.id, m.thread_id, m.user_id, m.sender, m.created_at, f.filename, f.mime, f.size
+       FROM chat_files f JOIN messages m ON m.id = f.message_id
+       WHERE ($1::text IS NULL OR m.user_id = $1) ORDER BY m.id DESC LIMIT 500`,
+      [kid ? me.id : null],
+    );
+    const names = await ownerNames();
+    return c.json(rows.map((r) => ({
+      id: r.id,
+      chat: r.thread_id,
+      owner: names.get(r.user_id) ?? "Someone",
+      from: r.sender === "me" ? "me" : "buddy",
+      name: r.filename,
+      mime: r.mime,
+      size: r.size,
+      createdAt: r.created_at,
+      url: `/api/files/${r.id}`,
+    })));
+  });
+
+  app.get("/api/files/:id", async (c) => {
+    const me = await whoAny(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id)) return c.json({ error: "That file isn't here." }, 404);
+    const { rows } = await pool.query(
+      `SELECT f.filename, f.mime, f.data FROM chat_files f JOIN messages m ON m.id = f.message_id
+       WHERE f.message_id = $1 AND ($2::text IS NULL OR m.user_id = $2)`,
+      [id, me.role === "kid" ? me.id : null],
+    );
+    const file = rows[0];
+    if (!file) return c.json({ error: "That file isn't here." }, 404);
+    return c.body(new Uint8Array(file.data), 200, fileHeaders(file.mime, file.filename));
+  });
+
+  app.post("/api/files/:id/remove", async (c) => {
+    const me = await whoAny(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    if (me.role === "kid") return c.json({ error: "Only grown-ups can delete files." }, 403);
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id)) return c.json({ error: "That file isn't here." }, 404);
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      const gone = await db.query(`DELETE FROM chat_files WHERE message_id = $1`, [id]);
+      if (gone.rowCount) await db.query(`UPDATE messages SET file_removed = true WHERE id = $1`, [id]);
+      await db.query("COMMIT");
+      return gone.rowCount ? c.json({ ok: true }) : c.json({ error: "That file isn't here." }, 404);
+    } catch (problem) {
+      await db.query("ROLLBACK");
+      throw problem;
+    } finally {
+      db.release();
+    }
+  });
+
+  // Upload a file into one of my chats (grown-ups and kids). Kept with my message, and Buddy is sent it.
+  app.post("/api/chats/:id/files", async (c) => {
+    const me = await whoAny(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const t = await ownThread(pool, me.id, c.req.param("id"));
+    if (!t) return c.json({ error: "That chat isn't here." }, 404);
+    const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+    const file = form.file;
+    if (!(file instanceof File)) return c.json({ error: "Choose the file first." }, 400);
+    if (file.size > MAX_FILE_BYTES) return c.json({ error: "That file is too big. The most is 25 MB." }, 400);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const name = safeFileName(tidy(file.name, 120) || "file");
+    const mime = bytes.length ? fileKind(bytes, name) : null;
+    if (!mime) return c.json({ error: "Buddy can't take that kind of file. Photos, videos, PDFs and Office files are fine." }, 422);
+    const text = String(form.text ?? "").trim();
+    if (text.length > MAX_TEXT) return c.json({ error: `A message is at most ${MAX_TEXT} characters.` }, 400);
+    return sendMessage(c, me, t, text, { name, mime, bytes });
   });
 
   app.post("/api/chats/:id/messages", async (c) => {
@@ -683,6 +832,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
       `INSERT INTO papers (title, person, expires, filename, mime, data, added_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
       [title, tidy(form.person, 40), expires, tidy(file.name, 120) || "paper", mime, Buffer.from(bytes), me.name],
     );
+    await papersChanged(pool, config);
     return c.json({ id: rows[0].id }, 201);
   });
 
@@ -727,6 +877,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     if (!sets.length) return c.json({ ok: true });
     values.push(id);
     const { rowCount } = await pool.query(`UPDATE papers SET ${sets.join(", ")} WHERE id = $${values.length}`, values);
+    if (rowCount) await papersChanged(pool, config);
     return rowCount ? c.json({ ok: true }) : c.json({ error: "No such paper." }, 404);
   });
 
@@ -735,6 +886,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id)) return c.json({ error: "No such paper." }, 404);
     const { rowCount } = await pool.query(`DELETE FROM papers WHERE id = $1`, [id]);
+    if (rowCount) await papersChanged(pool, config);
     return rowCount ? c.json({ ok: true }) : c.json({ error: "No such paper." }, 404);
   });
 
@@ -1104,6 +1256,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     pollOutbox: async () => {
       await syncAi(pool, config).catch(() => {});
       await syncLogins(pool, config).catch(() => {});
+      await syncPapers(pool, config).catch(() => {});
       await pollOutbox(pool, config);
     },
     close: () => pool.end(),

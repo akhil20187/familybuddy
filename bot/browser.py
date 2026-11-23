@@ -78,7 +78,7 @@ MAX_PICTURE_BYTES = 1500000
 TAG_SHAPE = re.compile(r"@?(e\d{1,4})")
 KEYS = {"Enter", "Tab", "Escape", "ArrowDown", "ArrowUp", "PageDown", "PageUp"}
 ACTIONS = {"open", "look", "read", "find", "click", "fill", "press", "back", "close", "screenshot", "see", "scroll",
-           "type", "drag", "sign_in", "ask_code"}
+           "type", "drag", "sign_in", "ask_code", "download"}
 # A drag shorter than this, out of 1000 across the page, is a click in disguise.
 SHORTEST_DRAG = 20
 
@@ -117,7 +117,9 @@ TOOL = {
         "Escape. Only then start the next shape. Keep shapes clear of the site's own panels "
         "and toolbars, and leave space between shapes for arrows. If a cookie box or pop-up "
         "covers the page, close it first: press the option that declines or rejects, never one "
-        "that agrees or accepts. 'screenshot' sends a "
+        "that agrees or accepts. 'download' with 'ref' set to a link or button's tag, and 'name' "
+        "set to a file name with its ending (for example 'homework.pdf'), saves the file it leads "
+        "to and sends it to the person's chat; you are only told it was sent. 'screenshot' sends a "
         "picture of the page to the person's chat. You do not see the picture yourself, so use "
         "it only when they ask to see the page, and first make sure from the title and the list "
         "that you are on the page they asked for. If the title or the list shows a check that you "
@@ -154,6 +156,7 @@ TOOL = {
             "words": {"type": "string", "description": "For 'find': one or two words from the name of the thing you want."},
             "part": {"type": "integer", "description": "For 'read': which part of a long page. Leave out for part 1."},
             "login": {"type": "string", "description": "For 'sign_in': the name of a saved login, such as 'School portal'."},
+            "name": {"type": "string", "description": "For 'download': the file's name with its ending, like 'homework.pdf'."},
             "why": {"type": "string", "description": "For 'ask_code': one short line saying who sent the code."},
         },
         "required": ["action"],
@@ -734,7 +737,7 @@ def use(tool_input):
     if action == "ask_code":
         # Asking for a code goes through the app's question box (see approvals.py), never here.
         raise ValueError("a code can only be asked for from inside an app chat.")
-    if action == "screenshot":
+    if action in ("screenshot", "download"):
         # Sending needs to know which chat asked, which this file does not. See tools.py.
-        raise ValueError("a screenshot can only be sent from inside a chat.")
+        raise ValueError("a file can only be sent from inside a chat.")
     return run_command(["close"])

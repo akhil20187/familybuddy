@@ -5,13 +5,17 @@ the model asks.
 """
 
 import os
+import shutil
 import tempfile
+from urllib.parse import unquote, urljoin, urlsplit
 
 import browser
 import plan
 import routines
 import chatlog
+import chat_files
 import deliver
+import make_files
 import family_calendar
 import food
 import meals
@@ -19,6 +23,8 @@ import timetables
 import lists
 import mcp_tools
 import memory
+import papers_list
+import safe_fetch
 import phone
 import reminders
 import skills
@@ -48,6 +54,53 @@ EVENT_PROPS = {
             }
 
 TOOLS = [
+    {
+        "name": "send_paper",
+        "description": "Send one of the family's saved papers (Me → Family papers, such as a passport or an "
+                       "insurance policy) into this chat, as a file the person can open. You never see what is "
+                       "in it. Use only when a grown-up asks for that paper. Leave 'paper' out to get the list.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "paper": {"type": "string", "description": "The paper's number or exact title from the list."},
+                "caption": {"type": "string", "description": "One short line to go with it."},
+            },
+        },
+    },
+    {
+        "name": "make_file",
+        "description": "Make a file and send it into this chat: a spreadsheet (xlsx or csv), a Word document "
+                       "(docx), a PDF, or slides (pptx). Use when someone asks for one, for example 'a spreadsheet "
+                       "of this month's meals'. Give the content in this shape: for xlsx/csv "
+                       "{\"sheets\": [{\"name\": \"...\", \"rows\": [[\"Day\", \"Dinner\"], ...]}]}; for docx/pdf "
+                       "{\"blocks\": [{\"heading\": \"...\"}, {\"text\": \"...\"}, {\"bullets\": [\"...\"]}]}; for pptx "
+                       "{\"slides\": [{\"title\": \"...\", \"bullets\": [\"...\"]}]}. A PDF can only show English "
+                       "letters; for Hindi or Telugu make a docx.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": ["xlsx", "csv", "docx", "pdf", "pptx"]},
+                "title": {"type": "string", "description": "The file's name, without the ending."},
+                "content": {"type": "object", "description": "What goes in it, in the shape above."},
+                "caption": {"type": "string", "description": "One short line to go with it."},
+            },
+            "required": ["kind", "title", "content"],
+        },
+    },
+    {
+        "name": "fetch_file",
+        "description": "Get a photo, video or document from a public web address and send it into this chat. "
+                       "You are only told it was sent, not what is in it. Use when someone asks for a file "
+                       "whose address you know (for example from the browser or a search).",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "description": "The file's full web address, starting https://."},
+                "caption": {"type": "string", "description": "One short line to go with it."},
+            },
+            "required": ["url"],
+        },
+    },
     {
         "name": "show_meals",
         "description": "What the family plans to eat at home: breakfast, lunch and dinner by day.",
@@ -470,7 +523,7 @@ PRIVATE_READ_ONLY = {"gmail__search_mail", "gmail__read_mail"}
 # Tools that can carry words out to the internet: a web address or a search can hold
 # anything. The loop refuses these for the rest of a message once private words were read,
 # because an email is written by a stranger and could ask for exactly that.
-WAYS_OUT = {"browser", "search_web", "web_search"} | (mcp_tools.names() - PRIVATE_READ_ONLY)
+WAYS_OUT = {"browser", "search_web", "web_search", "fetch_file"} | (mcp_tools.names() - PRIVATE_READ_ONLY)
 # The phone's own tools are refused then, so its picture is too: one rule for the whole phone.
 WAYS_OUT |= {"phone_screenshot"}
 
@@ -512,6 +565,106 @@ def missing_ask_first():
     return sorted(listed - known)
 
 
+def sent_line(name, path_or_size):
+    size = path_or_size if isinstance(path_or_size, int) else os.path.getsize(path_or_size)
+    shown = f"{size / 1_000_000:.1f} MB" if size >= 100_000 else f"{max(1, size // 1000)} KB"
+    return f"Sent {name} ({shown}) to the chat."
+
+
+def make_file(tool_input, context):
+    """Make a spreadsheet, document, PDF or slides (see make_files.py) and send it into the chat."""
+    if not deliver.is_app_chat(context.get("chat_id")):
+        return "Files can only be sent into a chat in the family app."
+    folder = tempfile.mkdtemp()
+    path = None
+    try:
+        path, name = make_files.build(tool_input.get("kind"), tool_input.get("title"), tool_input.get("content"), folder)
+        size = os.path.getsize(path)
+        deliver.send_file(context["chat_id"], str(tool_input.get("caption") or ""), path, name)
+        return sent_line(name, size)
+    except ValueError as problem:
+        return "Could not make it: " + str(problem)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def send_paper(tool_input, context):
+    """Send a Family paper by its number. The server attaches the paper; Buddy never sees it."""
+    if context.get("kid"):
+        return "Family papers are only for grown-ups."
+    if not deliver.is_app_chat(context.get("chat_id")):
+        return "Papers can only be sent into a chat in the family app."
+    wanted = tool_input.get("paper")
+    paper = papers_list.find(wanted) if wanted else None
+    if not paper:
+        start = "" if not wanted else "I couldn't find that paper. "
+        return start + "These are saved:\n" + papers_list.describe()
+    deliver.send_paper(context["chat_id"], str(tool_input.get("caption") or ""), paper["id"])
+    return "Sent the paper \"" + paper["title"] + "\" to the chat."
+
+
+def fetch_file(tool_input, context):
+    """Get a file from a public web address and send it into the chat (see safe_fetch.py:
+    every hop of a redirect is checked, and the connection goes to the address that was checked)."""
+    if not deliver.is_app_chat(context.get("chat_id")):
+        return "Files can only be sent into a chat in the family app."
+    folder = tempfile.mkdtemp()
+    path = os.path.join(folder, "download")
+    try:
+        came_from = safe_fetch.fetch_to(tool_input.get("url"), path)
+        name = chat_files.tidy_name(unquote(urlsplit(came_from).path.rsplit("/", 1)[-1]) or "file")
+        size = os.path.getsize(path)
+        deliver.send_file(context["chat_id"], str(tool_input.get("caption") or ""), path, name)
+        # The name came from the website, so it isn't repeated to the model; it knows the address.
+        return sent_line("the file from that address", size)
+    except ValueError as problem:
+        return "Could not send it: " + str(problem)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def send_download(tool_input, context):
+    """Send the file a link on the page leads to.
+
+    The link's own address is checked first. With nobody signed in, Buddy fetches it itself
+    (safe_fetch: every hop checked). Signed in to a site, the browser downloads it, so the
+    sign-in comes along; the address it starts from was checked the same way.
+    """
+    if not deliver.is_app_chat(context.get("chat_id")):
+        return "Downloads can only be sent into a chat in the family app."
+    folder = tempfile.mkdtemp()
+    name = chat_files.tidy_name(tool_input.get("name") or "download")
+    path = os.path.join(folder, name)
+    try:
+        browser.ensure_public()
+        ref = browser.tag(tool_input.get("ref"))
+        href = (browser.run_command(["get", "attr", ref, "href"]) or "").strip()
+        if not href or href.lower().startswith(("javascript:", "blob:", "data:")):
+            return "Could not send it: Buddy can only download from a link, not from that button."
+        target = urljoin(browser.run_command(["get", "url"]).strip(), href)
+        if urlsplit(target).scheme not in ("http", "https"):
+            return "Could not send it: Buddy can only download from a web link."
+        safe_fetch.checked_number((urlsplit(target).hostname or "").lower().rstrip("."))
+        if browser.SIGNED_IN_BY is None:
+            safe_fetch.fetch_to(target, path)
+        elif os.path.splitext(name)[1].lower() in (".txt", ".csv"):
+            # Signed in, the browser follows redirects by itself, so plain text could be a private
+            # page's contents. Pictures, PDFs and Office files must be the real thing to get through.
+            return "Could not send it: Buddy doesn't send plain text files from a signed-in site."
+        else:
+            browser.run_command(["download", ref, path])
+            browser.ensure_public()  # the page may have moved while it downloaded
+        if not os.path.exists(path):
+            return "Could not send it: the browser did not save a file."
+        size = os.path.getsize(path)
+        deliver.send_file(context["chat_id"], str(tool_input.get("caption") or ""), path, name)
+        return sent_line(name, size)
+    except ValueError as problem:
+        return "Could not send it: " + str(problem)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def send_screenshot(context):
     """Take a picture of the browser's page and send it to the chat that asked.
 
@@ -520,8 +673,6 @@ def send_screenshot(context):
     chat_id = context.get("chat_id")
     if chat_id is None:
         raise ValueError("there is no chat to send a picture to.")
-    if deliver.is_app_chat(chat_id):
-        raise ValueError(deliver.NO_PICTURES_IN_APP)
     folder = tempfile.mkdtemp()
     path = os.path.join(folder, "page.png")
     try:
@@ -530,12 +681,13 @@ def send_screenshot(context):
         # the picture, so this is its only way to know what it sent. It is read before sending:
         # if the page has moved somewhere private by now, this raises and nothing is sent.
         page, warning = browser.describe()
-        telegram.send_photo(chat_id, path)
+        if deliver.is_app_chat(chat_id):
+            deliver.send_file(chat_id, "", path, "page.png")
+        else:
+            telegram.send_photo(chat_id, path)
     finally:
         # The picture is not kept on this computer once it has been sent, or has failed to send.
-        if os.path.exists(path):
-            os.remove(path)
-        os.rmdir(folder)
+        shutil.rmtree(folder, ignore_errors=True)
     said = "Sent a picture of the page to the chat. " + page.replace("You are on:", "It showed:")
     if warning:
         said += "\nBut the picture may be mostly a cookie box. " + warning.strip()
@@ -559,9 +711,7 @@ def send_phone_screenshot(context):
         telegram.send_photo(chat_id, path)
     finally:
         # The picture is not kept on this computer once it has been sent, or has failed to send.
-        if os.path.exists(path):
-            os.remove(path)
-        os.rmdir(folder)
+        shutil.rmtree(folder, ignore_errors=True)
     return ("Sent a picture of the phone's screen to the chat. You have not seen the picture: "
             "say only what a Snapshot told you is on the screen.")
 
@@ -569,7 +719,7 @@ def send_phone_screenshot(context):
 # What Buddy can do for a kid on the family iPad: see their timetable and the family's events,
 # see and add to the groceries, and set their own reminders. Nothing else is even offered, and
 # run_tool refuses the rest too, so this holds whatever the model is told.
-KID_TOOLS = {"show_meals", "show_food", "show_timetable", "find_events", "show_list", "add_items", "set_reminder", "show_reminders", "cancel_reminder"}
+KID_TOOLS = {"make_file", "show_meals", "show_food", "show_timetable", "find_events", "show_list", "add_items", "set_reminder", "show_reminders", "cancel_reminder"}
 KID_LISTS = {"groceries"}
 
 
@@ -684,11 +834,19 @@ def run_tool(name, tool_input, context=None):
             return said
         if tool_input.get("action") == "screenshot":
             return send_screenshot(context)
+        if tool_input.get("action") == "download":
+            return send_download(tool_input, context)
         if tool_input.get("action") == "sign_in":
             return browser.sign_in(tool_input.get("login"), context)
         return browser.use(tool_input)
     if name == "phone_screenshot":
         return send_phone_screenshot(context)
+    if name == "send_paper":
+        return send_paper(tool_input, context)
+    if name == "make_file":
+        return make_file(tool_input, context)
+    if name == "fetch_file":
+        return fetch_file(tool_input, context)
     if name in mcp_tools.names():
         return mcp_tools.call(name, tool_input)
     return "Error: no tool called " + name + "."

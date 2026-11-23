@@ -10,3 +10,8 @@ google-auth-oauthlib
 composio
 pypdf
 pdfplumber
+# Files Buddy makes (make_files.py)
+openpyxl
+python-docx
+python-pptx
+fpdf2

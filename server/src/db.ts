@@ -91,6 +91,18 @@ export async function createTables(pool: pg.Pool) {
     ALTER TABLE messages ADD COLUMN IF NOT EXISTS ask_choices text;
     ALTER TABLE messages ADD COLUMN IF NOT EXISTS ask_state text;
     CREATE INDEX IF NOT EXISTS messages_by_thread ON messages (thread_id, id);
+    -- Files Buddy sent into a chat (see chatFiles.ts), kept with their message.
+    CREATE TABLE IF NOT EXISTS chat_files (
+      message_id  integer PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+      filename    text NOT NULL,
+      mime        text NOT NULL,
+      size        integer NOT NULL,
+      data        bytea NOT NULL
+    );
+    -- A Family paper Buddy sent: a link, not a copy, so a removed paper is gone from chats too.
+    ALTER TABLE messages ADD COLUMN IF NOT EXISTS paper_id integer;
+    -- A grown-up deleted this message's file (Me → Files); the message says so.
+    ALTER TABLE messages ADD COLUMN IF NOT EXISTS file_removed boolean NOT NULL DEFAULT false;
   `);
   await moveOldMessagesIntoThreads(pool);
 }
