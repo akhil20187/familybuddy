@@ -73,7 +73,7 @@ export default function Me() {
             <Text style={s.profileRole}>{admin ? "Grown-up · family admin" : "Grown-up"}</Text>
             <Text style={s.profileSub}>Signed in as @{me.username}</Text>
           </View>
-          <Text style={styles.chevron}>›</Text>
+          <View style={s.edit}><Text style={s.editText}>Edit</Text></View>
         </Pressable>
 
         <View style={{ gap: 4 }}>
@@ -165,6 +165,8 @@ const s = StyleSheet.create({
     flexDirection: "row", alignItems: "center", gap: 14, padding: 16,
     backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 16,
   },
+  edit: { backgroundColor: colors.fill, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8, alignSelf: "flex-start" },
+  editText: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
   profileName: { fontFamily: font.heavy, fontSize: 20, color: colors.ink },
   profileRole: { fontFamily: font.regular, fontSize: 14, color: colors.meta },
   profileSub: { fontFamily: font.regular, fontSize: 13, color: colors.meta },

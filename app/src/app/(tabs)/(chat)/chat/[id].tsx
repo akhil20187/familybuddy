@@ -1,11 +1,12 @@
 // One of your private chats with Buddy (design: F-Chat for the header and bubbles, F-Ask for the composer).
 // Buddy only sees this chat's own messages, so a new chat starts fresh.
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, ApiError, type Message } from "@/lib/api";
 import { BackLink } from "@/lib/BackLink";
+import { Composer } from "@/lib/Composer";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
 import { DoorwayIcon, Page } from "@/lib/ui";
@@ -34,7 +35,8 @@ function BuddyBubble({ children }: { children: React.ReactNode }) {
 
 export default function Chat() {
   const { me, refresh } = useSession();
-  const chat = Number(useLocalSearchParams<{ id: string }>().id);
+  const params = useLocalSearchParams<{ id: string; say?: string }>();
+  const chat = Number(params.id);
   const [title, setTitle] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -72,8 +74,19 @@ export default function Chat() {
     return () => clearInterval(timer);
   }, [load]);
 
-  async function send() {
-    const text = draft.trim();
+  // Opened from Today's "Add or ask…" box with something to say: send it straight away, once.
+  const said = useRef(false);
+  useEffect(() => {
+    if (params.say && !said.current) {
+      said.current = true;
+      send(params.say);
+      router.setParams({ say: undefined });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.say]);
+
+  async function send(given?: string) {
+    const text = (given ?? draft).trim();
     if (!text || sending.current) return;
     sending.current = true;
     loadNumber.current++;
@@ -106,7 +119,7 @@ export default function Chat() {
   return (
     <Page>
       <View style={s.header}>
-        <BackLink label="Chats" fallback="/" />
+        <BackLink label="Chats" fallback="/chats" />
         <DoorwayIcon size={38} />
         <View style={{ gap: 1, flex: 1 }}>
           <Text style={s.headerTitle} numberOfLines={1}>{title ?? "New chat"}</Text>
@@ -161,28 +174,7 @@ export default function Chat() {
         />
         {error ? <Text role="alert" style={s.error}>{error}</Text> : null}
         <View style={s.composerBar}>
-          <View style={s.composer}>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder="Message Buddy"
-              placeholderTextColor={colors.faint}
-              style={s.input}
-              multiline
-              numberOfLines={1}
-              aria-label="Message Buddy"
-              onKeyPress={(e: any) => {
-                // On a keyboard, Enter sends and Shift+Enter makes a new line.
-                if (Platform.OS === "web" && e.nativeEvent.key === "Enter" && !e.nativeEvent.shiftKey) {
-                  e.preventDefault?.();
-                  send();
-                }
-              }}
-            />
-            <Pressable accessibilityRole="button" aria-label="Send" onPress={send} style={[s.send, !ready && { opacity: 0.4 }]}>
-              <Ionicons name="arrow-up" size={20} color={colors.paper} />
-            </Pressable>
-          </View>
+          <Composer value={draft} onChange={setDraft} onSend={() => send()} placeholder="Message Buddy" busy={thinking} multiline />
         </View>
       </KeyboardAvoidingView>
     </Page>

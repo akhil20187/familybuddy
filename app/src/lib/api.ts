@@ -26,6 +26,8 @@ export type ListItem = {
   /** Groceries only: the shop section. */
   section?: string | null;
 };
+/** A family paper (passport, insurance…) kept on the family server; the file opens with paperUrl. */
+export type Paper = { id: number; title: string; person: string; expires: string | null; filename: string; kind: "pdf" | "photo"; addedBy: string; addedAt: string };
 export type Person = { id: string; name: string; username: string; role: "admin" | "member"; joinedAt: string };
 export type AiChoice = {
   provider: "claude" | "sarvam" | "local" | null;
@@ -175,6 +177,22 @@ export const api = {
   removePhoto: (key: string) => call("POST", `/api/photos/${encodeURIComponent(key)}/remove`, {}),
   changePerson: (id: string, changes: { class_name?: string }) =>
     call<{ person: FamilyPerson }>("POST", `/api/people/${encodeURIComponent(id)}/edit`, changes),
+  papers: () => call<Paper[]>("GET", "/api/papers"),
+  paperUrl: (id: number) => `${BASE}/api/papers/${id}/file`,
+  addPaper: async (form: FormData) => {
+    let res: Response;
+    try {
+      res = await fetch(BASE + "/api/papers", { method: "POST", credentials: "include", body: form });
+    } catch {
+      throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? "That paper couldn't be saved.", body);
+    return body as { id: number };
+  },
+  changePaper: (id: number, changes: { title?: string; person?: string; expires?: string | null }) =>
+    call("POST", `/api/papers/${id}/edit`, changes),
+  removePaper: (id: number) => call("POST", `/api/papers/${id}/remove`, {}),
   changePassword: (currentPassword: string, newPassword: string) =>
     call("POST", "/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: true }),
 };

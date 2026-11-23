@@ -37,6 +37,18 @@ export async function createTables(pool: pg.Pool) {
       data        bytea NOT NULL,
       updated_at  timestamptz NOT NULL DEFAULT now()
     );
+    -- Family papers: important files (passports, insurance…) kept for the grown-ups.
+    CREATE TABLE IF NOT EXISTS papers (
+      id          serial PRIMARY KEY,
+      title       text NOT NULL,
+      person      text NOT NULL DEFAULT '',
+      expires     date,
+      filename    text NOT NULL,
+      mime        text NOT NULL,
+      data        bytea NOT NULL,
+      added_by    text NOT NULL,
+      created_at  timestamptz NOT NULL DEFAULT now()
+    );
     CREATE TABLE IF NOT EXISTS threads (
       id          serial PRIMARY KEY,
       user_id     text NOT NULL,
@@ -65,5 +77,5 @@ export async function moveOldMessagesIntoThreads(pool: pg.Pool) {
 
 /** Empty every table. Only for the automatic checks. */
 export async function wipe(pool: pg.Pool) {
-  await pool.query(`TRUNCATE invites, messages, threads, photos, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
+  await pool.query(`TRUNCATE invites, messages, threads, photos, papers, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
 }

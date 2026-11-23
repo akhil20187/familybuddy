@@ -40,7 +40,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
   app.use("/api/*", cors({ origin: [config.appOrigin, config.publicUrl], credentials: true }));
   // Refuse oversized requests before reading them: uploads up to about 10 MB, everything else 100 KB.
   const tooBig = (c: Context) => c.json({ error: "That's too big to send." }, 413);
-  const UPLOADS = ["/api/calendar/read", "/api/timetable/read"];
+  const UPLOADS = ["/api/calendar/read", "/api/timetable/read", "/api/papers"];
   for (const path of UPLOADS) app.use(path, bodyLimit({ maxSize: 10_500_000, onError: tooBig }));
   // Profile photos are small: the app shrinks them before sending.
   const isPhotoUpload = (path: string) => /^\/api\/photos\/[^/]+$/.test(path);
@@ -451,6 +451,104 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     if (!mayChangePhoto(me, key)) return c.json({ error: "Only the admin can change someone else's photo." }, 403);
     await pool.query(`DELETE FROM photos WHERE key = $1`, [key]);
     return c.json({ ok: true });
+  });
+
+  // ---- Family papers ----
+  // Important files for the grown-ups (passports, insurance, car papers), kept on this server.
+  const isoDay = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v)) ? v : null);
+  const tidy = (v: unknown, most: number) => String(v ?? "").split(/\s+/).filter(Boolean).join(" ").slice(0, most);
+
+  app.get("/api/papers", async (c) => {
+    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    const { rows } = await pool.query(
+      `SELECT id, title, person, to_char(expires, 'YYYY-MM-DD') AS expires, filename, mime, added_by, created_at
+       FROM papers ORDER BY person, title`,
+    );
+    return c.json(
+      rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        person: r.person,
+        expires: r.expires,
+        filename: r.filename,
+        kind: r.mime === "application/pdf" ? "pdf" : "photo",
+        addedBy: r.added_by,
+        addedAt: r.created_at,
+      })),
+    );
+  });
+
+  app.post("/api/papers", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+    const title = tidy(form.title, 80);
+    if (!title) return c.json({ error: "Give the paper a name, like \"Aarav's passport\"." }, 422);
+    const file = form.file;
+    if (!(file instanceof File)) return c.json({ error: "Choose the file first." }, 400);
+    if (file.size > 10_000_000) return c.json({ error: "That file is too big. The most is 10 MB." }, 400);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const mime = String.fromCharCode(...bytes.slice(0, 5)) === "%PDF-" ? "application/pdf" : pictureType(bytes);
+    if (!mime) return c.json({ error: "Only PDFs and photos (JPG, PNG) can be saved." }, 422);
+    const expires = form.expires ? isoDay(form.expires) : null;
+    if (form.expires && !expires) return c.json({ error: "Pick the expiry date from the calendar." }, 422);
+    const { rows } = await pool.query(
+      `INSERT INTO papers (title, person, expires, filename, mime, data, added_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [title, tidy(form.person, 40), expires, tidy(file.name, 120) || "paper", mime, Buffer.from(bytes), me.name],
+    );
+    return c.json({ id: rows[0].id }, 201);
+  });
+
+  app.get("/api/papers/:id/file", async (c) => {
+    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id)) return c.json({ error: "No such paper." }, 404);
+    const { rows } = await pool.query(`SELECT filename, mime, data FROM papers WHERE id = $1`, [id]);
+    if (!rows.length) return c.json({ error: "No such paper." }, 404);
+    const safeName = String(rows[0].filename).replace(/[^\w.\- ]/g, "_");
+    return c.body(new Uint8Array(rows[0].data), 200, {
+      "content-type": rows[0].mime,
+      "content-disposition": `inline; filename="${safeName}"`,
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, no-store",
+    });
+  });
+
+  app.post("/api/papers/:id/edit", async (c) => {
+    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id)) return c.json({ error: "No such paper." }, 404);
+    const b = await c.req.json().catch(() => ({}));
+    const sets: string[] = [];
+    const values: unknown[] = [];
+    if ("title" in b) {
+      const title = tidy(b.title, 80);
+      if (!title) return c.json({ error: "Give the paper a name." }, 422);
+      values.push(title);
+      sets.push(`title = $${values.length}`);
+    }
+    if ("person" in b) {
+      values.push(tidy(b.person, 40));
+      sets.push(`person = $${values.length}`);
+    }
+    if ("expires" in b) {
+      const expires = b.expires ? isoDay(b.expires) : null;
+      if (b.expires && !expires) return c.json({ error: "Pick the expiry date from the calendar." }, 422);
+      values.push(expires);
+      sets.push(`expires = $${values.length}`);
+    }
+    if (!sets.length) return c.json({ ok: true });
+    values.push(id);
+    const { rowCount } = await pool.query(`UPDATE papers SET ${sets.join(", ")} WHERE id = $${values.length}`, values);
+    return rowCount ? c.json({ ok: true }) : c.json({ error: "No such paper." }, 404);
+  });
+
+  app.post("/api/papers/:id/remove", async (c) => {
+    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    const id = Number(c.req.param("id"));
+    if (!Number.isInteger(id)) return c.json({ error: "No such paper." }, 404);
+    const { rowCount } = await pool.query(`DELETE FROM papers WHERE id = $1`, [id]);
+    return rowCount ? c.json({ ok: true }) : c.json({ error: "No such paper." }, 404);
   });
 
   app.get("/api/calendar", async (c) => {

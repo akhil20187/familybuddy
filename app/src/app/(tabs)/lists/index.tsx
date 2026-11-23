@@ -17,12 +17,14 @@ function summary(list: ListSummary) {
 
 export default function Lists() {
   const [lists, setLists] = useState<ListSummary[] | null>(null);
+  const [papers, setPapers] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setLists(await api.lists());
+      api.papers().then((p) => setPapers(p.length), () => {});
       setError("");
     } catch (problem) {
       setError((problem as Error).message);
@@ -70,6 +72,14 @@ export default function Lists() {
           </View>
           ),
         )}
+        <View style={{ gap: 4 }}>
+          <SectionHeading>Grown-ups only · kids can't see these</SectionHeading>
+          <Pressable accessibilityRole="link" onPress={() => router.push("/lists/papers")} style={styles.row}>
+            <Text style={s.name}>Family papers</Text>
+            <Text style={[styles.rowMeta, { marginLeft: "auto" }]}>{papers === null ? "" : papers === 1 ? "1 paper" : `${papers} papers`}</Text>
+            <Text style={styles.chevron}>›</Text>
+          </Pressable>
+        </View>
         <Text style={s.tip}>
           {lists && lists.length === 0 ? "No lists yet. " : "Need a new list? "}
           Just ask Buddy: "make a packing list for Jaipur, 4 days, kids too".
