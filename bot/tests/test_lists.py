@@ -125,3 +125,25 @@ def test_note_is_not_advertised_as_a_label_to_reuse(tmp_list):
     assert lists.show_lists() == "Lists: contacts (1 item)."
     result = lists.add_items("contacts", [{"name": "suresh electrician", "fields": {"phone": "99000 11111"}}])
     assert "New field" not in result
+
+
+def test_items_sent_as_json_text_are_read_as_a_list(tmp_list):
+    """A small model sometimes sends the list as text. It must not become one item per letter."""
+    import tools
+    tools.run_tool("add_items", {"list": "repairs", "items": '[{"name": "cupboard", "fields": {"note": "door hinge"}}]'},
+                   {"chat_id": "app:u1", "sender": "Asha"})
+    assert lists.names("repairs") == ["cupboard"]
+    assert lists.items("repairs")[0]["fields"] == {"note": "door hinge"}
+
+
+def test_a_single_name_sent_as_text_is_one_item(tmp_list):
+    import tools
+    tools.run_tool("add_items", {"list": "groceries", "items": "bread"}, {"chat_id": "app:u1", "sender": "Asha"})
+    assert lists.names("groceries") == ["bread"]
+
+
+def test_removing_with_json_text_works_too(tmp_list):
+    import tools
+    lists.add_items("groceries", ["milk", "eggs"])
+    tools.run_tool("remove_items", {"list": "groceries", "items": '["milk"]'}, {})
+    assert lists.names("groceries") == ["eggs"]

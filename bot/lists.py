@@ -191,6 +191,27 @@ def show_list(list_name):
     return text
 
 
+def as_entries(given):
+    """The items a tool call sent, as a proper list.
+
+    A small model sometimes sends the list as text, like '[{"name": "cupboard"}]' or just
+    'bread'. Text must never be gone through letter by letter, which would add "[", "{", "n"...
+    """
+    if isinstance(given, list):
+        return given
+    if isinstance(given, dict):
+        return [given]
+    if isinstance(given, str):
+        text = given.strip()
+        if text.startswith(("[", "{")):
+            try:
+                return as_entries(json.loads(text))
+            except ValueError:
+                pass
+        return [text] if text else []
+    return []
+
+
 def summary():
     """Every list with how many things are on it, for the app's Lists screen."""
     return [{"name": name, "count": len(entries)} for name, entries in load_all().items()]
@@ -208,6 +229,7 @@ def full_items(list_name):
 def add_items(list_name, entries, by=None):
     """Add things to a list. by is the first name of whoever asked, kept with each new item."""
     list_name = tidy(list_name)
+    entries = as_entries(entries)
     all_lists = load_all()
     current = all_lists.setdefault(list_name, [])
     fields_before = fields_used(current)
@@ -250,6 +272,7 @@ def add_items(list_name, entries, by=None):
 
 def remove_items(list_name, item_names):
     list_name = tidy(list_name)
+    item_names = as_entries(item_names)
     all_lists = load_all()
     current = all_lists.get(list_name, [])
     removed, missing = [], []
