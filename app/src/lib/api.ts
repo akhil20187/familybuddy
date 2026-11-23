@@ -4,8 +4,20 @@ const BASE = process.env.EXPO_PUBLIC_SERVER_URL ?? "";
 
 export type Me = { id: string; name: string; username: string; role: "admin" | "member" };
 export type Message = { id: number; sender: "me" | "buddy"; text: string; createdAt: string };
-export type ListSummary = { name: string; count: number };
-export type ListItem = { name: string; due: string | null; added: string | null; by: string | null; fields?: Record<string, string> };
+export type ListSummary = { name: string; count: number; done: number; archived: boolean };
+export type ListItem = {
+  name: string;
+  due: string | null;
+  added: string | null;
+  by: string | null;
+  fields?: Record<string, string>;
+  /** Set when ticked off: who and when. */
+  done?: { by: string | null; at: string } | null;
+  /** Set when tidied away into the list's history. */
+  archived?: string | null;
+  /** Groceries only: the shop section. */
+  section?: string | null;
+};
 export type Person = { id: string; name: string; username: string; role: "admin" | "member"; joinedAt: string };
 export type AiChoice = {
   provider: "claude" | "sarvam" | "local" | null;
@@ -60,6 +72,11 @@ export const api = {
   list: (name: string) => call<{ name: string; items: ListItem[] }>("GET", `/api/lists/${encodeURIComponent(name)}`),
   addToList: (name: string, text: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/items`, { text }),
   tickOff: (name: string, item: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/done`, { item }),
+  untick: (name: string, item: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/undo`, { item }),
+  archiveBought: (name: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/archive-bought`, {}),
+  clearList: (name: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/clear`, {}),
+  archiveList: (name: string, archived: boolean) =>
+    call("POST", `/api/lists/${encodeURIComponent(name)}/archive`, { archived }),
   family: () => call<Person[]>("GET", "/api/family"),
   notes: () => call<{ notes: string[] }>("GET", "/api/notes"),
   ai: () => call<AiChoice>("GET", "/api/ai"),

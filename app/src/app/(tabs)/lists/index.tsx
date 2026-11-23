@@ -9,7 +9,8 @@ import { ErrorText, Page, SectionHeading, styles } from "@/lib/ui";
 
 /** "6 to buy", "3 to fix", "4 to do": what is left, in the list's own words. */
 function summary(list: ListSummary) {
-  if (list.count === 0) return "All done";
+  if (list.archived) return "Archived";
+  if (list.count === 0) return list.done ? "All done" : "Empty";
   const verb = list.name === "groceries" || list.name.includes("shopping") ? "buy" : list.name.includes("repair") ? "fix" : list.name.includes("call") ? "call" : list.name.includes("bill") ? "pay" : "do";
   return `${list.count} to ${verb}`;
 }
@@ -44,11 +45,15 @@ export default function Lists() {
         <Text style={styles.title}>Lists</Text>
         <ErrorText>{error}</ErrorText>
         {lists === null && !error ? <ActivityIndicator color={colors.red} /> : null}
-        {lists && lists.length > 0 && (
-          <View style={{ gap: 4 }}>
-            <SectionHeading>Everyday · whole family</SectionHeading>
+        {[
+          { title: "Everyday · whole family", rows: (lists ?? []).filter((l) => !l.archived) },
+          { title: "Archived · finished lists", rows: (lists ?? []).filter((l) => l.archived) },
+        ].map(({ title, rows }) =>
+          rows.length > 0 && (
+          <View key={title} style={{ gap: 4 }}>
+            <SectionHeading>{title}</SectionHeading>
             <View>
-              {lists.map((list) => (
+              {rows.map((list) => (
                 <Pressable
                   key={list.name}
                   accessibilityRole="link"
@@ -56,13 +61,14 @@ export default function Lists() {
                   onPress={() => router.push({ pathname: "/lists/[name]", params: { name: list.name } })}
                   style={styles.row}
                 >
-                  <Text style={s.name}>{pretty(list.name)}</Text>
+                  <Text style={[s.name, list.archived && { color: colors.meta, fontFamily: font.regular }]}>{pretty(list.name)}</Text>
                   <Text style={[styles.rowMeta, { marginLeft: "auto" }]}>{summary(list)}</Text>
                   <Text style={styles.chevron}>›</Text>
                 </Pressable>
               ))}
             </View>
           </View>
+          ),
         )}
         <Text style={s.tip}>
           {lists && lists.length === 0 ? "No lists yet. " : "Need a new list? "}

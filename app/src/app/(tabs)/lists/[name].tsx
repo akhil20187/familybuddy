@@ -1,6 +1,10 @@
-// One list (Groceries, Repairs, ...): add things, see who added them, tick them off (design: F-Groceries).
+// One list (Groceries, Repairs, ...). Design: F-Groceries.
+// - Groceries are grouped into shop sections.
+// - Ticking moves an item down to "Bought" (or "Done"), crossed out; tap again to undo.
+// - Bought items can be archived; the whole list can be cleared or archived. Nothing is lost:
+//   tidied items go to the list's history, where a tap adds them again.
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, type ListItem } from "@/lib/api";
@@ -8,7 +12,20 @@ import { BackLink } from "@/lib/BackLink";
 import { pretty } from "@/lib/pretty";
 import { useSession } from "@/lib/session";
 import { colors, font, personColour } from "@/lib/theme";
-import { ErrorText, Page, styles } from "@/lib/ui";
+import { Button, ErrorText, Page, SectionHeading, styles } from "@/lib/ui";
+
+const SECTION_ORDER = [
+  "Fruit and veg", "Dairy and eggs", "Staples", "Breakfast and bakery",
+  "Snacks and drinks", "Meat and fish", "Household", "Personal care", "Other",
+];
+
+/** What a ticked item is called on this list. */
+function doneWord(list: string) {
+  if (list === "groceries" || list.includes("shopping")) return "Bought";
+  if (list.includes("repair")) return "Fixed";
+  if (list.includes("bill")) return "Paid";
+  return "Done";
+}
 
 /** "Milk, 2 litres" (the amount sits inline, as in the design). */
 function label(item: ListItem) {
@@ -16,18 +33,34 @@ function label(item: ListItem) {
   return [pretty(item.name), ...extras].join(", ");
 }
 
+/** "4:10pm" today, "yesterday", or "Mon 17 Nov". */
+function when(iso: string | undefined | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((start(new Date()) - start(d)) / 86_400_000);
+  if (days === 0) return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }).toLowerCase().replace(" ", "");
+  if (days === 1) return "yesterday";
+  return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+}
+
 export default function OneList() {
   const { name } = useLocalSearchParams<{ name: string }>();
   const { me } = useSession();
   const [items, setItems] = useState<ListItem[] | null>(null);
+  const [archived, setArchived] = useState(false);
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [ticked, setTicked] = useState<string | null>(null);
+  const [showDone, setShowDone] = useState(true);
+  const [showHistory, setShowHistory] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setItems((await api.list(name)).items);
+      const [list, all] = await Promise.all([api.list(name), api.lists()]);
+      setItems(list.items);
+      setArchived(all.find((l) => l.name === name)?.archived ?? false);
     } catch (problem) {
       setError((problem as Error).message);
     }
@@ -37,33 +70,64 @@ export default function OneList() {
     load();
   }, [load]);
 
-  async function add() {
-    const text = draft.trim();
-    if (!text || busy) return;
-    setBusy(true);
+  /** Run one change, then reload the list. */
+  async function act(key: string, change: () => Promise<unknown>) {
+    setBusy(key);
     setError("");
     try {
-      await api.addToList(name, text);
-      setDraft("");
+      await change();
       await load();
     } catch (problem) {
       setError((problem as Error).message);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  async function tick(item: string) {
-    setTicked(item);
-    setError("");
-    try {
-      await api.tickOff(name, item);
-      setItems((now) => now?.filter((i) => i.name !== item) ?? null);
-    } catch (problem) {
-      setError((problem as Error).message);
-    } finally {
-      setTicked(null);
-    }
+  const add = (text = draft.trim()) => {
+    if (!text || busy) return;
+    act("add", async () => {
+      await api.addToList(name, text);
+      setDraft("");
+    });
+  };
+
+  const word = doneWord(name ?? "");
+  const open = (items ?? []).filter((i) => !i.done && !i.archived);
+  const done = (items ?? []).filter((i) => i.done && !i.archived);
+  const history = (items ?? []).filter((i) => i.archived);
+  const grouped = name === "groceries";
+  const sections = grouped
+    ? SECTION_ORDER.map((sec) => ({ sec, rows: open.filter((i) => (i.section ?? "Other") === sec) })).filter((g) => g.rows.length)
+    : [{ sec: "", rows: open }];
+
+  const who = (by: string | null | undefined) => (by && me && by === me.name ? "You" : by);
+
+  function Row({ item }: { item: ListItem }) {
+    const ticked = Boolean(item.done);
+    return (
+      <View style={[styles.row, { paddingVertical: 8 }]}>
+        <Pressable
+          accessibilityRole="checkbox"
+          aria-checked={ticked}
+          aria-label={ticked ? `Put ${item.name} back on the list` : `Tick off ${item.name}`}
+          onPress={() => act(item.name, () => (ticked ? api.untick(name, item.name) : api.tickOff(name, item.name)))}
+          style={[s.tick, ticked && s.tickOn]}
+          hitSlop={12}
+        >
+          {ticked ? <Ionicons name="checkmark" size={14} color={colors.paper} /> : null}
+        </Pressable>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[styles.rowText, ticked && s.crossed]}>{label(item)}</Text>
+          {item.due && !ticked ? <Text style={s.due}>Due {item.due}</Text> : null}
+        </View>
+        {ticked ? (
+          <Text style={s.meta}>{[who(item.done?.by), when(item.done?.at)].filter(Boolean).join(" · ")}</Text>
+        ) : item.by ? (
+          <Text style={[s.by, { color: who(item.by) === "You" ? colors.meta : personColour(item.by) }]}>{who(item.by)}</Text>
+        ) : null}
+      </View>
+    );
   }
 
   return (
@@ -71,11 +135,11 @@ export default function OneList() {
       <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 28, gap: 16 }} keyboardShouldPersistTaps="handled">
         <View style={s.topRow}>
           <BackLink label="Lists" fallback="/lists" />
-          <Text style={s.shared}>Shared with the whole family</Text>
+          <Text style={s.shared}>{archived ? "Archived" : "Shared with the whole family"}</Text>
         </View>
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10 }}>
           <Text style={styles.title}>{pretty(name ?? "")}</Text>
-          {items ? <Text style={s.count}>{items.length}</Text> : null}
+          {items ? <Text style={s.count}>{open.length}</Text> : null}
         </View>
 
         <View style={s.addBox}>
@@ -86,46 +150,97 @@ export default function OneList() {
             placeholderTextColor={colors.faint}
             style={s.addInput}
             aria-label={`Add to ${name}`}
-            onSubmitEditing={add}
+            onSubmitEditing={() => add()}
             returnKeyType="done"
           />
-          <Pressable accessibilityRole="button" aria-label="Add" onPress={add} style={[s.addButton, !draft.trim() && { opacity: 0.5 }]}>
-            {busy ? <ActivityIndicator color={colors.soft} /> : <Ionicons name="add" size={22} color={colors.ink} />}
+          <Pressable accessibilityRole="button" aria-label="Add" onPress={() => add()} style={[s.addButton, !draft.trim() && { opacity: 0.5 }]}>
+            {busy === "add" ? <ActivityIndicator color={colors.soft} /> : <Ionicons name="add" size={22} color={colors.ink} />}
           </Pressable>
         </View>
         <ErrorText>{error}</ErrorText>
 
         {items === null && !error ? <ActivityIndicator color={colors.red} /> : null}
-        {items && items.length === 0 ? <Text style={styles.body}>Nothing on this list. Add something above, or ask Buddy.</Text> : null}
-        {items && items.length > 0 && (
+        {items && open.length === 0 ? (
+          <Text style={styles.body}>
+            {done.length ? `Everything's ${word.toLowerCase()}. ` : "Nothing on this list. "}Add something above, or ask Buddy.
+          </Text>
+        ) : null}
+
+        {sections.map(({ sec, rows }) =>
+          rows.length ? (
+            <View key={sec || "items"}>
+              {sec ? <SectionHeading>{sec}</SectionHeading> : null}
+              {rows.map((item) => <Row key={item.name} item={item} />)}
+            </View>
+          ) : null,
+        )}
+
+        {done.length > 0 && (
           <View>
-            {items.map((item) => {
-              const mine = item.by && me && item.by === me.name;
-              return (
-                <View key={item.name} style={[styles.row, { paddingVertical: 8 }]}>
-                  <Pressable
-                    accessibilityRole="checkbox"
-                    aria-checked={ticked === item.name}
-                    aria-label={`Tick off ${item.name}`}
-                    onPress={() => tick(item.name)}
-                    style={[s.tick, ticked === item.name && s.tickOn]}
-                    hitSlop={12}
-                  >
-                    {ticked === item.name ? <Ionicons name="checkmark" size={14} color={colors.paper} /> : null}
-                  </Pressable>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={styles.rowText}>{label(item)}</Text>
-                    {item.due ? <Text style={s.due}>Due {item.due}</Text> : null}
-                  </View>
-                  {item.by ? (
-                    <Text style={[s.by, { color: mine ? colors.meta : personColour(item.by) }]}>{mine ? "You" : item.by}</Text>
-                  ) : null}
-                </View>
-              );
-            })}
+            <Pressable accessibilityRole="button" aria-expanded={showDone} onPress={() => setShowDone(!showDone)} style={s.fold}>
+              <Text style={s.foldText}>{word} · {done.length} {showDone ? "⌄" : "›"}</Text>
+            </Pressable>
+            {showDone ? (
+              <>
+                {done.map((item) => <Row key={item.name} item={item} />)}
+                <Pressable accessibilityRole="button" onPress={() => act("archive-bought", () => api.archiveBought(name))} style={{ paddingTop: 10 }}>
+                  <Text style={s.link}>{busy === "archive-bought" ? "Archiving…" : `Archive ${word.toLowerCase()} items`}</Text>
+                </Pressable>
+              </>
+            ) : null}
           </View>
         )}
-        <Text style={s.tip}>Tick something to take it off the list.</Text>
+
+        {history.length > 0 && (
+          <View>
+            <Pressable accessibilityRole="button" aria-expanded={showHistory} onPress={() => setShowHistory(!showHistory)} style={s.fold}>
+              <Text style={s.foldText}>History · {history.length} {showHistory ? "⌄" : "›"}</Text>
+            </Pressable>
+            {showHistory ? (
+              <>
+                <Text style={s.tip}>Tap something to add it again.</Text>
+                {history.slice(-40).reverse().map((item) => (
+                  <Pressable key={item.name} accessibilityRole="button" aria-label={`Add ${item.name} again`} onPress={() => add(item.name)} style={[styles.row, { paddingVertical: 8 }]}>
+                    <Ionicons name="add-circle-outline" size={20} color={colors.faint} />
+                    <Text style={[styles.rowText, { flex: 1, color: colors.meta }]}>{label(item)}</Text>
+                    <Text style={s.meta}>{when(item.archived)}</Text>
+                  </Pressable>
+                ))}
+              </>
+            ) : null}
+          </View>
+        )}
+
+        {items && items.length > 0 ? (
+          <View style={{ gap: 10, paddingTop: 12 }}>
+            {confirmClear ? (
+              <View style={s.confirm}>
+                <Text style={styles.rowText}>Clear everything on {pretty(name ?? "")}? It all goes to History, so nothing is lost.</Text>
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Button title="Yes, clear it" busy={busy === "clear"} onPress={() => act("clear", async () => { await api.clearList(name); setConfirmClear(false); })} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Button title="Cancel" kind="outline" onPress={() => setConfirmClear(false)} />
+                  </View>
+                </View>
+              </View>
+            ) : (
+              <Button title="Clear list and start fresh" kind="outline" onPress={() => setConfirmClear(true)} />
+            )}
+            <Button
+              title={archived ? "Bring this list back" : "Archive this list"}
+              kind="outline"
+              busy={busy === "archive"}
+              onPress={() =>
+                act("archive", async () => {
+                  await api.archiveList(name, !archived);
+                  if (!archived) router.replace("/lists");
+                })
+              }
+            />
+          </View>
+        ) : null}
       </ScrollView>
     </Page>
   );
@@ -143,7 +258,13 @@ const s = StyleSheet.create({
   addButton: { width: 38, height: 38, borderRadius: 9, backgroundColor: colors.fill, alignItems: "center", justifyContent: "center" },
   tick: { width: 20, height: 20, borderRadius: 5, borderWidth: 2, borderColor: colors.faint, alignItems: "center", justifyContent: "center" },
   tickOn: { backgroundColor: colors.red, borderColor: colors.red },
+  crossed: { color: colors.meta, textDecorationLine: "line-through" },
   due: { fontFamily: font.regular, fontSize: 13, color: colors.redText },
   by: { fontFamily: font.semibold, fontSize: 12 },
-  tip: { fontFamily: font.regular, fontSize: 14, color: colors.meta },
+  meta: { fontFamily: font.regular, fontSize: 12, color: colors.meta },
+  fold: { paddingVertical: 8 },
+  foldText: { fontFamily: font.semibold, fontSize: 14, color: colors.soft },
+  link: { fontFamily: font.semibold, fontSize: 15, color: colors.redText },
+  tip: { fontFamily: font.regular, fontSize: 14, color: colors.meta, paddingBottom: 4 },
+  confirm: { gap: 12, padding: 14, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 12 },
 });
