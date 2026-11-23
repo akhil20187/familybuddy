@@ -1,0 +1,128 @@
+// Admin only: which AI model Buddy uses, and its key. Keys are never shown again after saving.
+import { Redirect } from "expo-router";
+import { useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { api, type AiChoice } from "@/lib/api";
+import { BackLink } from "@/lib/BackLink";
+import { useSession } from "@/lib/session";
+import { colors, font } from "@/lib/theme";
+import { Button, ErrorText, Field, Page, styles } from "@/lib/ui";
+
+type Provider = "claude" | "sarvam" | "local";
+
+const CHOICES: { id: Provider; title: string; about: string; modelHint: string }[] = [
+  { id: "claude", title: "Claude (Anthropic)", about: "Fast and smart. Messages go to Anthropic to be answered.", modelHint: "claude-opus-5-5" },
+  { id: "sarvam", title: "Sarvam", about: "Made in India, good with Indian languages. Messages go to Sarvam.", modelHint: "sarvam-m" },
+  { id: "local", title: "Local model", about: "Runs on your own computer, so messages stay home. Slower.", modelHint: "qwen3.5:4b" },
+];
+
+export default function Ai() {
+  const { me } = useSession();
+  const [current, setCurrent] = useState<AiChoice | null>(null);
+  const [provider, setProvider] = useState<Provider>("claude");
+  const [model, setModel] = useState("");
+  const [key, setKey] = useState("");
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api
+      .ai()
+      .then((ai) => {
+        setCurrent(ai);
+        if (ai.provider) setProvider(ai.provider);
+        setModel(ai.model);
+      })
+      .catch((p) => setError((p as Error).message));
+  }, []);
+
+  if (me && me.role !== "admin") return <Redirect href="/me" />;
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    setSaved(false);
+    try {
+      setCurrent(await api.saveAi(provider, model, key));
+      setKey("");
+      setSaved(true);
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const choice = CHOICES.find((c) => c.id === provider)!;
+  const savedKey = provider === "local" ? null : current?.keys[provider];
+
+  return (
+    <Page>
+      <ScrollView contentContainerStyle={{ paddingVertical: 20, gap: 20 }} keyboardShouldPersistTaps="handled">
+        <BackLink label="Me" fallback="/me" />
+        <View style={{ gap: 6 }}>
+          <Text style={styles.title}>AI model</Text>
+          <Text style={styles.body}>
+            {current?.provider
+              ? `Buddy is using ${CHOICES.find((c) => c.id === current.provider)?.title}${current.model ? ` (${current.model})` : ""}.`
+              : "Not picked here yet, so Buddy uses what its own settings file says."}
+          </Text>
+        </View>
+        {current && !current.ready ? (
+          <ErrorText>The server's DATA_KEY setting is missing, so keys can't be saved safely yet.</ErrorText>
+        ) : null}
+
+        <View style={s.card} accessibilityRole="radiogroup">
+          {CHOICES.map((c, i) => (
+            <Pressable
+              key={c.id}
+              accessibilityRole="radio"
+              aria-checked={provider === c.id}
+              onPress={() => {
+                setProvider(c.id);
+                setModel(c.id === current?.provider ? current.model : "");
+                setKey("");
+              }}
+              style={[s.choice, i > 0 && s.divider]}
+            >
+              <View style={[s.radio, provider === c.id && s.radioOn]}>{provider === c.id ? <View style={s.dot} /> : null}</View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={s.choiceTitle}>{c.title}</Text>
+                <Text style={s.choiceAbout}>{c.about}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+
+        <View style={{ gap: 16 }}>
+          {provider !== "local" ? (
+            <Field
+              label={savedKey ? `Key (saved, ending ${savedKey.replace("…", "")}). Paste a new one to replace it` : "Key"}
+              value={key}
+              onChangeText={setKey}
+              secureTextEntry
+              placeholder={savedKey ? "Leave empty to keep the saved key" : "Paste the key here"}
+            />
+          ) : null}
+          <Field label="Model name (optional)" value={model} onChangeText={setModel} placeholder={choice.modelHint} />
+          <ErrorText>{error}</ErrorText>
+          {saved ? <Text style={s.saved}>Saved ✓ Buddy will use this from the next message.</Text> : null}
+          <Button title="Save" onPress={save} busy={busy} />
+        </View>
+      </ScrollView>
+    </Page>
+  );
+}
+
+const s = StyleSheet.create({
+  card: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 16 },
+  choice: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 14 },
+  divider: { borderTopWidth: 1, borderTopColor: colors.line },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.line, alignItems: "center", justifyContent: "center" },
+  radioOn: { borderColor: colors.red },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.red },
+  choiceTitle: { fontFamily: font.semibold, fontSize: 16, color: colors.ink },
+  choiceAbout: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: colors.soft },
+  saved: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
+});

@@ -1,9 +1,10 @@
 // Admin only: make invite codes and see which have been used.
 import * as Clipboard from "expo-clipboard";
-import { Link, Redirect } from "expo-router";
+import { Redirect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { api, type Invite } from "@/lib/api";
+import { BackLink } from "@/lib/BackLink";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
 import { Button, ErrorText, Page, styles } from "@/lib/ui";
@@ -48,7 +49,7 @@ export default function Invites() {
   return (
     <Page>
       <ScrollView contentContainerStyle={{ paddingVertical: 20, gap: 22 }}>
-        <Link href="/" style={styles.quietText}>‹ Back to chat</Link>
+        <BackLink label="Me" fallback="/me" />
         <View style={{ gap: 6 }}>
           <Text style={styles.title}>Invites</Text>
           <Text style={styles.body}>Each code works once and lasts 7 days. Send the link to one family member.</Text>

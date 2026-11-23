@@ -4,6 +4,15 @@ const BASE = process.env.EXPO_PUBLIC_SERVER_URL ?? "";
 
 export type Me = { id: string; name: string; username: string; role: "admin" | "member" };
 export type Message = { id: number; sender: "me" | "buddy"; text: string; createdAt: string };
+export type ListSummary = { name: string; count: number };
+export type ListItem = { name: string; due: string | null; added: string | null; by: string | null; fields?: Record<string, string> };
+export type Person = { id: string; name: string; username: string; role: "admin" | "member"; joinedAt: string };
+export type AiChoice = {
+  provider: "claude" | "sarvam" | "local" | null;
+  model: string;
+  keys: { claude: string | null; sarvam: string | null };
+  ready: boolean;
+};
 export type Invite = { code: string; status: "open" | "used" | "expired"; expiresAt: string; usedBy: string | null };
 
 export class ApiError extends Error {
@@ -25,7 +34,12 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
   }
   const text = await res.text();
-  const json = text ? JSON.parse(text) : null;
+  let json: any = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    // Not JSON (for example a crash page): keep going with no details.
+  }
   if (!res.ok) throw new ApiError(res.status, json?.error ?? json?.message ?? "Something went wrong.", json);
   return json as T;
 }
@@ -42,4 +56,14 @@ export const api = {
   send: (text: string) => call<{ mine: Message; reply: Message | null }>("POST", "/api/messages", { text }),
   makeInvite: () => call<{ code: string; link: string; expiresAt: string }>("POST", "/api/invites"),
   invites: () => call<Invite[]>("GET", "/api/invites"),
+  lists: () => call<ListSummary[]>("GET", "/api/lists"),
+  list: (name: string) => call<{ name: string; items: ListItem[] }>("GET", `/api/lists/${encodeURIComponent(name)}`),
+  addToList: (name: string, text: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/items`, { text }),
+  tickOff: (name: string, item: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/done`, { item }),
+  family: () => call<Person[]>("GET", "/api/family"),
+  notes: () => call<{ notes: string[] }>("GET", "/api/notes"),
+  ai: () => call<AiChoice>("GET", "/api/ai"),
+  saveAi: (provider: string, model: string, key: string) => call<AiChoice>("PUT", "/api/ai", { provider, model, key }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    call("POST", "/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: false }),
 };

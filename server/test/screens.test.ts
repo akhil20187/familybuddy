@@ -178,3 +178,14 @@ test("tries sent all at once are all counted", async () => {
   const statuses = (await Promise.all(tries)).map((r) => r.status);
   expect(statuses.filter((s) => s === 401).length).toBeLessThanOrEqual(30);
 });
+
+test("an odd username can't use up someone else's tries from an address", async () => {
+  // The admin's own phone address.
+  const home = "10.7.7.7";
+  for (let i = 0; i < 12; i++) {
+    await client(server).call("POST", "/api/auth/sign-in/username", { username: `admin|a:${home}`, password: "x" + i }, { "x-forwarded-for": "10.8.0." + i });
+  }
+  const admin = client(server);
+  const r = await admin.call("POST", "/api/auth/sign-in/username", { username: "admin", password: "admin-password-1" }, { "x-forwarded-for": home });
+  expect(r.status).toBe(200);
+});

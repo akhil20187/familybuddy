@@ -1,7 +1,7 @@
 // Joining the family with an invite code: used by /join (type the code) and /join/CODE (from the link).
 import { router } from "expo-router";
-import { useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { api } from "./api";
 import { useSession } from "./session";
 import { Button, ErrorText, Field, Page, styles, Wordmark } from "./ui";
@@ -14,6 +14,13 @@ export function JoinForm({ code: fromLink = "" }: { code?: string }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Opened from a link: check the code first, so nobody fills in the form for a dead invite.
+  const [linkOk, setLinkOk] = useState<boolean | null>(fromLink ? null : true);
+
+  useEffect(() => {
+    if (!fromLink) return;
+    api.checkInvite(fromLink).then((r) => setLinkOk(r.valid)).catch(() => setLinkOk(true));
+  }, [fromLink]);
 
   async function submit() {
     setError("");
@@ -40,6 +47,11 @@ export function JoinForm({ code: fromLink = "" }: { code?: string }) {
           <Text style={styles.title}>Join the family</Text>
           <Text style={styles.body}>Pick a username and a password. You'll stay signed in on this device.</Text>
         </View>
+        {linkOk === null ? <ActivityIndicator color="#C8392B" /> : null}
+        {linkOk === false ? (
+          <ErrorText>This invite has been used or has expired. Ask for a new one.</ErrorText>
+        ) : null}
+        {linkOk ? (
         <View style={{ gap: 16 }}>
           {!fromLink && <Field label="Invite code" value={code} onChangeText={setCode} autoCapitalize="characters" placeholder="ABCD-EFGH" />}
           <Field label="Your name" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" placeholder="Asha" />
@@ -48,6 +60,7 @@ export function JoinForm({ code: fromLink = "" }: { code?: string }) {
           <ErrorText>{error}</ErrorText>
           <Button title="Join" onPress={submit} busy={busy} />
         </View>
+        ) : null}
       </ScrollView>
     </Page>
   );

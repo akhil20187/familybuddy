@@ -1,5 +1,4 @@
 // Your private chat with Buddy.
-import { Link } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, ApiError, type Message } from "@/lib/api";
@@ -62,11 +61,6 @@ export default function Chat() {
     <Page>
       <View style={s.header}>
         <Wordmark size={22} />
-        {me?.role === "admin" && (
-          <Link href="/invites" style={s.headerLink}>
-            Invites
-          </Link>
-        )}
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <FlatList
@@ -128,7 +122,6 @@ const s = StyleSheet.create({
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
     paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line,
   },
-  headerLink: { fontFamily: font.semibold, fontSize: 16, color: colors.red },
   emptyTitle: { fontFamily: font.bold, fontSize: 24, color: colors.ink },
   emptyBody: { fontFamily: font.regular, fontSize: 16, color: colors.soft, lineHeight: 23 },
   bubble: { maxWidth: "85%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },

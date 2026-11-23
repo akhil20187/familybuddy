@@ -61,8 +61,8 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     const who = String(body?.username ?? "").trim().toLowerCase();
     const address = (c.req.header("x-forwarded-for") ?? "").split(",")[0].trim();
     const now = Date.now();
-    const overall = recent(`u:${who}`, now);
-    const fromHere = recent(`u:${who}|a:${address}`, now);
+    const overall = recent(JSON.stringify([who]), now);
+    const fromHere = recent(JSON.stringify([who, address]), now);
     if (overall.length >= MAX_OVERALL || fromHere.length >= MAX_FROM_ONE_ADDRESS) {
       return c.json({ error: "Too many wrong tries. Wait 15 minutes and try again." }, 429);
     }
@@ -71,8 +71,8 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     fromHere.push(now);
     const res = await auth.handler(c.req.raw);
     if (res.ok) {
-      tries.delete(`u:${who}|a:${address}`);
-      const left = recent(`u:${who}`, now);
+      tries.delete(JSON.stringify([who, address]));
+      const left = recent(JSON.stringify([who]), now);
       left.splice(left.indexOf(now), 1);
     }
     return res;
