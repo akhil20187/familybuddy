@@ -12,6 +12,8 @@ type Stored = {
   version: string;
   provider: Provider;
   model: string;
+  /** Who reads uploaded files: the chat model ("same") or Claude. */
+  fileProvider?: "same" | "claude";
   /** Scrambled keys, one per service. */
   keys: Partial<Record<Provider, string>>;
 };
@@ -41,10 +43,20 @@ export async function aiForScreen(pool: pg.Pool, config: Config) {
       }
     }
   }
-  return { provider: stored?.provider ?? null, model: stored?.model ?? "", keys, ready: Boolean(config.dataKey) };
+  return {
+    provider: stored?.provider ?? null,
+    model: stored?.model ?? "",
+    fileProvider: stored?.fileProvider ?? "same",
+    keys,
+    ready: Boolean(config.dataKey),
+  };
 }
 
-export async function saveAi(pool: pg.Pool, config: Config, input: { provider?: unknown; model?: unknown; key?: unknown }) {
+export async function saveAi(
+  pool: pg.Pool,
+  config: Config,
+  input: { provider?: unknown; model?: unknown; key?: unknown; file_provider?: unknown; file_key?: unknown },
+) {
   if (!config.dataKey) {
     throw new AiSettingsError(503, "DATA_KEY is missing from the server's .env, so keys can't be stored safely.");
   }
@@ -57,7 +69,13 @@ export async function saveAi(pool: pg.Pool, config: Config, input: { provider?: 
   if (NEEDS_KEY[provider] && !stored.keys[provider]) {
     throw new AiSettingsError(400, "Paste the key for this service first.");
   }
-  const next: Stored = { version: randomUUID(), provider, model, keys: stored.keys };
+  const fileProvider = input.file_provider === "claude" ? "claude" : "same";
+  const fileKey = String(input.file_key ?? "").trim();
+  if (fileKey) stored.keys.claude = scramble(fileKey, config.dataKey);
+  if (fileProvider === "claude" && !stored.keys.claude) {
+    throw new AiSettingsError(400, "Paste your Claude key to have Claude read uploaded files.");
+  }
+  const next: Stored = { version: randomUUID(), provider, model, fileProvider, keys: stored.keys };
   await pool.query(
     `INSERT INTO settings (key, value) VALUES ('ai', $1) ON CONFLICT (key) DO UPDATE SET value = $1`,
     [JSON.stringify(next)],
@@ -80,6 +98,9 @@ async function pushToBot(pool: pg.Pool, config: Config) {
       provider: stored.provider,
       model: stored.model,
       key: scrambled ? unscramble(scrambled, config.dataKey) : "",
+      // Claude's key goes along only when Claude reads uploaded files.
+      file_provider: stored.fileProvider ?? "same",
+      file_key: stored.fileProvider === "claude" && stored.keys.claude ? unscramble(stored.keys.claude, config.dataKey) : "",
     }),
     signal: AbortSignal.timeout(10_000),
   });

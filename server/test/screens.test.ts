@@ -227,3 +227,17 @@ test("an item can be edited and deleted from the app", async () => {
   expect((await admin.call("GET", "/api/lists/groceries")).body.items.map((i: any) => i.name)).toEqual(["apple"]);
   expect((await client(server).call("POST", "/api/lists/groceries/edit", { item: "apple", text: "x" })).status).toBe(401);
 });
+
+test("uploaded files can be read by Claude while chat stays local", async () => {
+  const admin = await signInAdmin(server);
+  const noKey = await admin.call("PUT", "/api/ai", { provider: "local", file_provider: "claude" });
+  expect(noKey.status).toBe(400);
+  expect(noKey.body.error).toBe("Paste your Claude key to have Claude read uploaded files.");
+  const r = await admin.call("PUT", "/api/ai", { provider: "local", model: "qwen3.5:4b", file_provider: "claude", file_key: "sk-ant-files-4321" });
+  expect(r.status).toBe(200);
+  expect(r.body).toMatchObject({ provider: "local", fileProvider: "claude", keys: { claude: "…4321" } });
+  expect(bot.ai.at(-1)).toMatchObject({ provider: "local", file_provider: "claude", file_key: "sk-ant-files-4321" });
+  // Switching back to "same as chat" stops sending the key for files.
+  await admin.call("PUT", "/api/ai", { provider: "local", file_provider: "same" });
+  expect(bot.ai.at(-1)).toMatchObject({ file_provider: "same", file_key: "" });
+});
