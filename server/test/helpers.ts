@@ -10,14 +10,27 @@ export type FakeBot = {
   received: { chat_id: string; name: string; user_id: string; text: string }[];
   /** How long the pretend Buddy takes to answer. */
   options: { delayMs: number };
+  /** The pretend Buddy's lists: list name -> items. */
+  lists: Record<string, { name: string; by: string | null; added: string }[]>;
+  notes: string[];
+  /** Every AI setting the server sent, newest last. */
+  ai: any[];
   close: () => Promise<void>;
 };
 
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
-  const bot: Omit<FakeBot, "url" | "close"> = { outbox: [], received: [], options: { delayMs: 0 } };
+  const bot: Omit<FakeBot, "url" | "close"> = {
+    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, notes: [], ai: [],
+  };
   let nextId = 1000;
+  const send = (res: http.ServerResponse, status: number, body: unknown) => {
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(JSON.stringify(body));
+  };
   const server = http.createServer((req, res) => {
+    const path = new URL(req.url ?? "/", "http://x").pathname;
+    if (path === "/health") return send(res, 200, { ok: true, ai_version: bot.ai.at(-1)?.version ?? null });
     if (req.headers["x-worker-secret"] !== secret) {
       res.writeHead(401).end("{}");
       return;
@@ -29,9 +42,30 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       res.end(JSON.stringify({ items: bot.outbox.filter((i) => i.id > after) }));
       return;
     }
+    if (req.method === "GET" && url.pathname === "/lists") {
+      return send(res, 200, { lists: Object.entries(bot.lists).map(([name, items]) => ({ name, count: items.length })) });
+    }
+    if (req.method === "GET" && url.pathname.startsWith("/lists/")) {
+      const name = decodeURIComponent(url.pathname.slice(7)).toLowerCase();
+      return send(res, 200, { name, items: bot.lists[name] ?? [] });
+    }
+    if (req.method === "GET" && url.pathname === "/notes") return send(res, 200, { notes: bot.notes });
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
+      const change = /^\/lists\/([^/]+)\/(add|remove)$/.exec(url.pathname);
+      if (req.method === "POST" && change) {
+        const name = decodeURIComponent(change[1]).toLowerCase();
+        const { items, by } = JSON.parse(body);
+        const list = (bot.lists[name] ??= []);
+        if (change[2] === "add") for (const i of items) list.push({ name: i.toLowerCase(), by: by ?? null, added: "2026-11-23" });
+        else bot.lists[name] = list.filter((x) => !items.map((i: string) => i.toLowerCase()).includes(x.name));
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === "PUT" && url.pathname === "/ai") {
+        bot.ai.push(JSON.parse(body));
+        return send(res, 200, { ok: true });
+      }
       const msg = JSON.parse(body);
       bot.received.push(msg);
       // Like the real door, the reply also waits in the outbox.
@@ -67,6 +101,7 @@ export function testConfig(botUrl: string): Config {
     port: 3000,
     botTimeoutMs: 2000,
     appDist: undefined,
+    dataKey: "a".repeat(64),
   };
 }
 
@@ -77,15 +112,22 @@ export async function freshServer(bot: FakeBot, overrides: Partial<Config> = {})
 }
 
 /** A tiny client that keeps the session cookie, like a browser would. */
+let nextAddress = 1;
+
 export function client(server: Server) {
   let cookie = "";
-  const call = async (method: string, path: string, body?: unknown) => {
+  // Each pretend person has their own internet address, like a real phone, so the
+  // sign-in guess limit counts them separately.
+  const address = `10.1.${Math.floor(nextAddress / 250)}.${(nextAddress++ % 250) + 1}`;
+  const call = async (method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}) => {
     const res = await server.app.request(path, {
       method,
       headers: {
         "content-type": "application/json",
         origin: "http://localhost:8081",
         ...(cookie ? { cookie } : {}),
+        "x-forwarded-for": address,
+        ...extraHeaders,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });

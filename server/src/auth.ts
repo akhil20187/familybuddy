@@ -23,6 +23,15 @@ export function makeAuth(pool: pg.Pool, config: Config) {
       },
     },
     plugins: [username({ minUsernameLength: 3, maxUsernameLength: 20 })],
+    // Slow down password guessing: at most 5 sign-in tries a minute from one address.
+    rateLimit: {
+      enabled: true,
+      window: 60,
+      max: 100,
+      storage: "memory",
+      customRules: { "/sign-in/username": { window: 60, max: 5 }, "/change-password": { window: 60, max: 5 } },
+    },
+    advanced: { ipAddress: { ipAddressHeaders: ["x-forwarded-for"] } },
   });
 }
 

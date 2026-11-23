@@ -20,6 +20,10 @@ export async function createTables(pool: pg.Pool) {
       outbox_id   integer UNIQUE
     );
     CREATE INDEX IF NOT EXISTS messages_by_user ON messages (user_id, id);
+    CREATE TABLE IF NOT EXISTS settings (
+      key    text PRIMARY KEY,
+      value  jsonb NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS outbox_cursor (
       id       integer PRIMARY KEY CHECK (id = 1),
       last_id  integer NOT NULL
@@ -29,5 +33,5 @@ export async function createTables(pool: pg.Pool) {
 
 /** Empty every table. Only for the automatic checks. */
 export async function wipe(pool: pg.Pool) {
-  await pool.query(`TRUNCATE invites, messages, outbox_cursor, session, account, verification, "user" CASCADE`);
+  await pool.query(`TRUNCATE invites, messages, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
 }

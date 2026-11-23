@@ -1,0 +1,146 @@
+// Checks for what the Lists and Me screens need: lists, family, notes, AI choice, password, safety.
+import { afterEach, beforeEach, expect, test } from "vitest";
+import type { Server } from "../src/app.js";
+import { client, freshServer, joinAs, signInAdmin, startFakeBot, type FakeBot } from "./helpers.js";
+
+let bot: FakeBot;
+let server: Server;
+beforeEach(async () => {
+  bot = await startFakeBot();
+  server = await freshServer(bot);
+});
+afterEach(async () => {
+  await server.close();
+  await bot.close().catch(() => {});
+});
+
+// ---- Lists ----
+test("the Lists screen shows every list with its count", async () => {
+  const admin = await signInAdmin(server);
+  bot.lists = Object.assign(bot.lists, { groceries: [{ name: "milk", by: "Asha", added: "2026-11-23" }] });
+  const r = await admin.call("GET", "/api/lists");
+  expect(r.status).toBe(200);
+  expect(r.body).toEqual([{ name: "groceries", count: 1 }]);
+});
+
+test("adding from the app records who added it", async () => {
+  const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha", "Asha");
+  expect((await asha.call("POST", "/api/lists/groceries/items", { text: "Bread" })).status).toBe(201);
+  const r = await asha.call("GET", "/api/lists/groceries");
+  expect(r.body.items).toEqual([{ name: "bread", by: "Asha", added: "2026-11-23" }]);
+});
+
+test("ticking an item takes it off the list", async () => {
+  const admin = await signInAdmin(server);
+  bot.lists.groceries = [{ name: "milk", by: null, added: "x" }, { name: "eggs", by: null, added: "x" }];
+  expect((await admin.call("POST", "/api/lists/groceries/done", { item: "milk" })).status).toBe(200);
+  expect((await admin.call("GET", "/api/lists/groceries")).body.items.map((i: any) => i.name)).toEqual(["eggs"]);
+});
+
+test("an empty item is refused", async () => {
+  const admin = await signInAdmin(server);
+  expect((await admin.call("POST", "/api/lists/groceries/items", { text: "  " })).status).toBe(400);
+});
+
+test("lists need sign-in", async () => {
+  expect((await client(server).call("GET", "/api/lists")).status).toBe(401);
+  expect((await client(server).call("POST", "/api/lists/groceries/items", { text: "x" })).status).toBe(401);
+});
+
+test("when Buddy is not running, the lists screen gets a plain message", async () => {
+  const admin = await signInAdmin(server);
+  await bot.close();
+  const r = await admin.call("GET", "/api/lists");
+  expect(r.status).toBe(502);
+  expect(r.body.error).toBe("Buddy isn't answering right now. Try again in a minute.");
+});
+
+// ---- Me ----
+test("everyone can see who is in the family", async () => {
+  const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha", "Asha");
+  const r = await asha.call("GET", "/api/family");
+  expect(r.status).toBe(200);
+  expect(r.body.map((p: any) => [p.username, p.role])).toEqual([["admin", "admin"], ["asha", "member"]]);
+  expect(Object.keys(r.body[0]).sort()).toEqual(["id", "joinedAt", "name", "role", "username"]);
+});
+
+test("everyone can read what Buddy remembers", async () => {
+  const admin = await signInAdmin(server);
+  bot.notes.push("Dadi avoids sugar");
+  expect((await admin.call("GET", "/api/notes")).body).toEqual({ notes: ["Dadi avoids sugar"] });
+});
+
+test("a member can change their own password", async () => {
+  const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha");
+  const r = await asha.call("POST", "/api/auth/change-password", { currentPassword: "member-pass-1", newPassword: "brand-new-pass-2" });
+  expect(r.status).toBe(200);
+  const again = client(server);
+  expect((await again.call("POST", "/api/auth/sign-in/username", { username: "asha", password: "brand-new-pass-2" })).status).toBe(200);
+});
+
+// ---- AI choice ----
+test("the admin picks the AI model; the key is kept scrambled and never shown again", async () => {
+  const admin = await signInAdmin(server);
+  const r = await admin.call("PUT", "/api/ai", { provider: "claude", model: "", key: "sk-ant-secret-9876" });
+  expect(r.status).toBe(200);
+  expect(r.body).toMatchObject({ provider: "claude", keys: { claude: "…9876", sarvam: null } });
+  expect(JSON.stringify(r.body)).not.toContain("sk-ant-secret");
+  const stored = await server.pool.query(`SELECT value::text FROM settings WHERE key = 'ai'`);
+  expect(stored.rows[0].value).not.toContain("sk-ant-secret");
+  // Buddy was told, with the real key.
+  expect(bot.ai.at(-1)).toMatchObject({ provider: "claude", key: "sk-ant-secret-9876" });
+});
+
+test("a member cannot see or change the AI model", async () => {
+  const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha");
+  expect((await asha.call("GET", "/api/ai")).status).toBe(403);
+  expect((await asha.call("PUT", "/api/ai", { provider: "local" })).status).toBe(403);
+});
+
+test("a cloud model needs a key the first time", async () => {
+  const admin = await signInAdmin(server);
+  const r = await admin.call("PUT", "/api/ai", { provider: "sarvam" });
+  expect(r.status).toBe(400);
+  expect(r.body.error).toBe("Paste the key for this service first.");
+  expect((await admin.call("PUT", "/api/ai", { provider: "mystery" })).status).toBe(400);
+});
+
+test("switching back keeps the earlier key", async () => {
+  const admin = await signInAdmin(server);
+  await admin.call("PUT", "/api/ai", { provider: "claude", key: "sk-ant-1111" });
+  await admin.call("PUT", "/api/ai", { provider: "local", model: "qwen3.5:4b" });
+  const back = await admin.call("PUT", "/api/ai", { provider: "claude" });
+  expect(back.status).toBe(200);
+  expect(bot.ai.at(-1)).toMatchObject({ provider: "claude", key: "sk-ant-1111" });
+});
+
+test("if Buddy restarts, it gets the AI choice again", async () => {
+  const admin = await signInAdmin(server);
+  await admin.call("PUT", "/api/ai", { provider: "claude", key: "sk-ant-2222" });
+  bot.ai.length = 0; // Buddy restarted and forgot
+  await server.pollOutbox();
+  expect(bot.ai.at(-1)).toMatchObject({ provider: "claude", key: "sk-ant-2222" });
+});
+
+test("without DATA_KEY the AI screen says what's missing", async () => {
+  await server.close();
+  server = await freshServer(bot, { dataKey: undefined });
+  const admin = await signInAdmin(server);
+  const r = await admin.call("PUT", "/api/ai", { provider: "claude", key: "sk-ant-3333" });
+  expect(r.status).toBe(503);
+  expect(r.body.error).toContain("DATA_KEY");
+});
+
+// ---- Safety ----
+test("too many wrong passwords in a minute are slowed down", async () => {
+  const c = client(server);
+  let last = 0;
+  for (let i = 0; i < 7; i++) {
+    last = (await c.call("POST", "/api/auth/sign-in/username", { username: "admin", password: "wrong-" + i }, { "x-forwarded-for": "10.0.0.9" })).status;
+  }
+  expect(last).toBe(429);
+});

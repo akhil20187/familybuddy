@@ -22,6 +22,28 @@ export async function askBot(config: Config, msg: { chatId: string; name: string
   return { reply: body.reply ?? "", outboxId: body.outbox_id ?? null };
 }
 
+/** Ask Buddy's door for something (lists, notes). */
+export async function botGet<T = unknown>(config: Config, path: string): Promise<T> {
+  const res = await fetch(`${config.botUrl}${path}`, {
+    headers: { "x-worker-secret": config.workerSecret },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new BotUnreachable(`bot answered ${res.status}`);
+  return (await res.json()) as T;
+}
+
+/** Tell Buddy's door to change something (a list). */
+export async function botPost(config: Config, path: string, body: unknown) {
+  const res = await fetch(`${config.botUrl}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-worker-secret": config.workerSecret },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new BotUnreachable(`bot answered ${res.status}`);
+  return res.json();
+}
+
 /**
  * Collect reminders and routines the bot left for app chats, and add each to that
  * person's chat. Picks up from where it last stopped, and never adds one twice.

@@ -15,6 +15,8 @@ export type Config = {
   botTimeoutMs: number;
   /** Folder with the built web app, served at / when set. */
   appDist: string | undefined;
+  /** 64 hex characters, used to scramble AI keys in the database. */
+  dataKey: string | undefined;
 };
 
 function need(env: NodeJS.ProcessEnv, key: string): string {
@@ -38,5 +40,6 @@ export function readConfig(env = process.env): Config {
     port,
     botTimeoutMs: 120_000,
     appDist: env.APP_DIST ?? "../app/dist",
+    dataKey: env.DATA_KEY?.trim() || undefined,
   };
 }

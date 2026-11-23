@@ -6,7 +6,8 @@ import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import pg from "pg";
 import { ensureAdmin, hiddenEmail, makeAuth, migrateAuth, type Auth } from "./auth.js";
-import { askBot, BotUnreachable, pollOutbox } from "./bot.js";
+import { aiForScreen, AiSettingsError, saveAi, syncAi } from "./ai.js";
+import { askBot, BotUnreachable, botGet, botPost, pollOutbox } from "./bot.js";
 import type { Config } from "./config.js";
 import { createTables, wipe } from "./db.js";
 import { claim, INVITE_GONE, isOpen, listInvites, makeInvite, tidyCode } from "./invites.js";
@@ -156,6 +157,90 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     return c.json({ mine, reply: asMessage(row) }, 201);
   });
 
+  // ---- Lists (kept by Buddy; the server passes them through) ----
+  const LISTS_DOWN = "Buddy isn't answering right now. Try again in a minute.";
+  const listName = (c: Context) => c.req.param("name")!.trim().toLowerCase().slice(0, 60);
+
+  app.get("/api/lists", async (c) => {
+    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    try {
+      const { lists } = await botGet<{ lists: { name: string; count: number }[] }>(config, "/lists");
+      return c.json(lists);
+    } catch {
+      return c.json({ error: LISTS_DOWN }, 502);
+    }
+  });
+
+  app.get("/api/lists/:name", async (c) => {
+    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    try {
+      return c.json(await botGet(config, `/lists/${encodeURIComponent(listName(c))}`));
+    } catch {
+      return c.json({ error: LISTS_DOWN }, 502);
+    }
+  });
+
+  app.post("/api/lists/:name/items", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const text = String((await c.req.json().catch(() => ({}))).text ?? "").trim();
+    if (!text || text.length > 200) return c.json({ error: "Type what to add (up to 200 characters)." }, 400);
+    try {
+      await botPost(config, `/lists/${encodeURIComponent(listName(c))}/add`, { items: [text], by: me.name });
+      return c.json({ ok: true }, 201);
+    } catch {
+      return c.json({ error: LISTS_DOWN }, 502);
+    }
+  });
+
+  app.post("/api/lists/:name/done", async (c) => {
+    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    const item = String((await c.req.json().catch(() => ({}))).item ?? "").trim();
+    if (!item) return c.json({ error: "Which item?" }, 400);
+    try {
+      await botPost(config, `/lists/${encodeURIComponent(listName(c))}/remove`, { items: [item] });
+      return c.json({ ok: true });
+    } catch {
+      return c.json({ error: LISTS_DOWN }, 502);
+    }
+  });
+
+  // ---- Me ----
+  app.get("/api/family", async (c) => {
+    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    const { rows } = await pool.query(`SELECT id, name, username, role, "createdAt" FROM "user" ORDER BY "createdAt"`);
+    return c.json(rows.map((r) => ({ id: r.id, name: r.name, username: r.username, role: r.role, joinedAt: r.createdAt })));
+  });
+
+  app.get("/api/notes", async (c) => {
+    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    try {
+      return c.json(await botGet(config, "/notes"));
+    } catch {
+      return c.json({ error: LISTS_DOWN }, 502);
+    }
+  });
+
+  app.get("/api/ai", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    if (me.role !== "admin") return c.json({ error: "Only the admin can see this." }, 403);
+    return c.json(await aiForScreen(pool, config));
+  });
+
+  app.put("/api/ai", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    if (me.role !== "admin") return c.json({ error: "Only the admin can change this." }, 403);
+    try {
+      await saveAi(pool, config, await c.req.json().catch(() => ({})));
+    } catch (problem) {
+      if (problem instanceof AiSettingsError) return c.json({ error: problem.message }, problem.status);
+      throw problem;
+    }
+    return c.json(await aiForScreen(pool, config));
+  });
+
   // ---- The web app's screens ----
   const dist = config.appDist ? path.resolve(config.appDist) : undefined;
   if (dist && existsSync(path.join(dist, "index.html"))) {
@@ -170,7 +255,11 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     app,
     pool,
     auth,
-    pollOutbox: () => pollOutbox(pool, config),
+    // Every few seconds: collect Buddy's outbox, and make sure Buddy knows the AI choice.
+    pollOutbox: async () => {
+      await syncAi(pool, config).catch(() => {});
+      await pollOutbox(pool, config);
+    },
     close: () => pool.end(),
   };
 }
