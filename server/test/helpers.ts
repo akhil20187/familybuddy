@@ -104,6 +104,8 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         const key = String(req.headers["api-subscription-key"] ?? "");
         bot.heard.push({ key, form: body });
         if (key !== "sarvam-test-key") return send(res, 403, { error: { message: "Invalid API key" } });
+        // Like the real Sarvam: a file type with extra details ("audio/webm;codecs=opus") is refused.
+        if (/Content-Type: [^\r\n]*;/.test(body)) return send(res, 400, { error: { message: "Invalid file type" } });
         return send(res, 200, { request_id: "r1", transcript: "add milk to groceries", language_code: "en-IN" });
       }
       const change = /^\/lists\/([^/]+)\/(add|remove|tick|untick|archive-done|clear|archive|unarchive)$/.exec(url.pathname);

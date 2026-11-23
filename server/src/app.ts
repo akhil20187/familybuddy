@@ -770,7 +770,9 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     }
     if (audio.size > 5_000_000) return c.json({ error: "That's too long. Keep it under 30 seconds." }, 400);
     const toSarvam = new FormData();
-    toSarvam.append("file", audio, audio.name || "speech.webm");
+    // Sarvam refuses a type with details on it, like Chrome's "audio/webm;codecs=opus": send plain "audio/webm".
+    const plainType = audio.type.split(";")[0].trim();
+    toSarvam.append("file", new Blob([await audio.arrayBuffer()], { type: plainType }), audio.name || "speech.webm");
     toSarvam.append("model", "saaras:v4");
     // "translit": what's said comes back in English letters, so Telugu "రేపు డాన్స్ క్లాస్ ఎప్పుడు"
     // reads "repu dance class eppudu". English stays English.
@@ -784,10 +786,14 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
         body: toSarvam,
         signal: AbortSignal.timeout(30_000),
       });
-    } catch {
+    } catch (problem) {
+      console.log("Speak: couldn't reach Sarvam:", String(problem).slice(0, 200));
       return c.json({ error: "Couldn't reach Sarvam. Try again, or type instead." }, 502);
     }
     if (!res.ok) {
+      // Sarvam's reason, for the server log (never the key or the recording).
+      const reason = await res.text().catch(() => "");
+      console.log(`Speak: Sarvam answered ${res.status} for ${audio.type}, ${audio.size} bytes:`, reason.slice(0, 300));
       const plain = res.status === 401 || res.status === 403 ? "Sarvam didn't accept the key. Check it in Me → AI model." : "Sarvam couldn't turn that into text. Try again, or type instead.";
       return c.json({ error: plain }, 502);
     }

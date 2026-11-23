@@ -72,3 +72,11 @@ test("only family can use it, and only for audio", async () => {
   const res = await server.app.request("/api/transcribe", { method: "POST", body: form, headers: { cookie: admin.cookie } });
   expect(res.status).toBe(400);
 });
+
+test("Chrome's recordings (audio/webm;codecs=opus) are sent to Sarvam as plain audio/webm", async () => {
+  const admin = await signInAdmin(server);
+  await chooseSarvam(admin);
+  const res = await speak(admin, undefined, "audio/webm;codecs=opus");
+  expect(res.status).toBe(200);
+  expect(bot.heard[0].form).toMatch(/Content-Type: audio\/webm\r\n/);
+});
