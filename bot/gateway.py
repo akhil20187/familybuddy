@@ -8,6 +8,7 @@ Run it with:  .venv/bin/python gateway.py     (stop with Ctrl+C)
 
 import os
 import re
+import threading
 import time
 
 from dotenv import load_dotenv
@@ -29,6 +30,8 @@ from telegram import TelegramError, allowed_ids, download, get_me, get_updates, 
 # After a restart this is empty, and each chat is refilled from the chat log
 # the first time that chat speaks again.
 conversations = {}
+# Held while one message, or one round of scheduled jobs, is being handled.
+TURN_LOCK = threading.RLock()
 
 
 def addressed_to_bot(message, bot_username, text):
@@ -134,9 +137,22 @@ def handle_message(message, ask=ask_model, bot_username=None):
         except attachments.Unreadable as problem:
             return str(problem)
 
+    return answer_text(chat["id"], name, sender["id"], text, ask=ask, piece=piece, note=note)
+
+
+def answer_text(chat_id, name, sender_id, text, ask=ask_model, piece=None, note=""):
+    """Run one message through the agent and write the exchange down. Used by Telegram and the app door.
+
+    Only one message is handled at a time, so two people writing at once never mix up the lists or chats.
+    """
+    with TURN_LOCK:
+        return _answer_text(chat_id, name, sender_id, text, ask, piece, note)
+
+
+def _answer_text(chat_id, name, sender_id, text, ask, piece, note):
     # Add the message to this chat's conversation, with the speaker's name,
     # then run the agent loop exactly as the terminal chat does.
-    messages = conversation_for(chat["id"])
+    messages = conversation_for(chat_id)
     # The chat record keeps the words and a short note, never the file itself.
     said = (name + ": " + text + " " + note).strip()
     if piece:
@@ -146,13 +162,13 @@ def handle_message(message, ask=ask_model, bot_username=None):
     stats = {}
     started = time.time()
     answer = reply(messages, ask=ask, stats=stats,
-                   context={"chat_id": chat["id"], "sender": name, "sender_id": sender["id"]})
+                   context={"chat_id": chat_id, "sender": name, "sender_id": sender_id})
     print("Replied in {:.1f}s: {} round trip(s) to the model, {:,} tokens sent on the last one, {:,} of them from the cache.".format(
         time.time() - started, stats["rounds"], stats["sent"], stats["from_cache"]))
     # Write the exchange down, so it is still there after a restart.
     if answer:
-        chatlog.record(chat["id"], said, answer)
-        tidy_up(chat["id"], messages, stats["sent"], ask)
+        chatlog.record(chat_id, said, answer)
+        tidy_up(chat_id, messages, stats["sent"], ask)
     return answer
 
 
@@ -249,6 +265,35 @@ def tidy_up(chat_id, messages, sent, ask):
     messages[:] = chatlog.history(chat_id)
 
 
+def run_scheduled_jobs():
+    """The jobs the bot does by itself: morning summary, reminders, check-in and routines."""
+    with TURN_LOCK:
+        _run_scheduled_jobs()
+
+
+def _run_scheduled_jobs():
+    # Is it time for the morning summary?
+    if send_summary_if_due():
+        print("Sent the morning summary.")
+    # Any timed reminders whose moment has arrived?
+    sent = send_due_reminders()
+    if sent:
+        print("Sent", sent, "reminder(s).")
+    # Is it time for the agent to look things over by itself?
+    if check_in_if_due():
+        print("The agent checked in and had something to say.")
+    # Any routines whose time has come? The model is woken for each one.
+    for told in run_due():
+        print("A routine ran and had something to say.")
+        # Written down like any exchange, so a follow-up question makes sense.
+        chatlog.record(told["chat_id"], told["said"], told["answer"])
+        if told["chat_id"] in conversations:
+            conversations[told["chat_id"]] += [
+                {"role": "user", "content": told["said"]},
+                {"role": "assistant", "content": told["answer"]},
+            ]
+
+
 def main():
     load_dotenv()
     print("Gateway running. Message your bot in Telegram. Press Ctrl+C to stop.")
@@ -256,6 +301,11 @@ def main():
         print("Nobody is on the allowed list yet, so the bot will stay silent.")
     for name in tools.missing_ask_first():
         print("WARNING: '" + name + "' is on an ask-first list in tools.py but no such tool is offered. Was it renamed?")
+
+    # The family app's server talks to the bot through a private door, opened here when it has a secret.
+    if os.environ.get("WORKER_SECRET"):
+        import web_door
+        web_door.start_in_background()
 
     # Ask Telegram what our bot is called, so we can spot mentions in groups.
     bot_username = get_me()["username"]
@@ -265,28 +315,8 @@ def main():
     try:
         while True:
             try:
-                # Is it time for the morning summary? Checked every time round,
-                # which is at least every 30 seconds.
-                if send_summary_if_due():
-                    print("Sent the morning summary.")
-                # Any timed reminders whose moment has arrived?
-                sent = send_due_reminders()
-                if sent:
-                    print("Sent", sent, "reminder(s).")
-                # Is it time for the agent to look things over by itself?
-                if check_in_if_due():
-                    print("The agent checked in and had something to say.")
-
-                # Any routines whose time has come? The model is woken for each one.
-                for told in run_due():
-                    print("A routine ran and had something to say.")
-                    # Written down like any exchange, so a follow-up question makes sense.
-                    chatlog.record(told["chat_id"], told["said"], told["answer"])
-                    if told["chat_id"] in conversations:
-                        conversations[told["chat_id"]] += [
-                            {"role": "user", "content": told["said"]},
-                            {"role": "assistant", "content": told["answer"]},
-                        ]
+                # Checked every time round, which is at least every 30 seconds.
+                run_scheduled_jobs()
 
                 updates = get_updates(next_update)
             except TelegramError as problem:
