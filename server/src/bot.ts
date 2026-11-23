@@ -8,7 +8,11 @@ export class BotUnreachable extends Error {}
 
 export async function askBot(
   config: Config,
-  msg: { chatId: string; name: string; userId: string; text: string; thread?: string | null; kid?: boolean },
+  msg: {
+    chatId: string; name: string; userId: string; text: string; thread?: string | null; kid?: boolean;
+    /** A file the person uploaded: its bytes only when Buddy can read it (see app.ts). */
+    file?: { name: string; mime: string; data?: string };
+  },
 ) {
   let res: Response;
   try {
@@ -21,6 +25,7 @@ export async function askBot(
         ...(msg.thread ? { thread: msg.thread } : {}),
         // A kid on the family iPad: Buddy keeps it simple and keeps grown-up things to itself.
         ...(msg.kid ? { kid: true } : {}),
+        ...(msg.file ? { file: msg.file } : {}),
       }),
       signal: AbortSignal.timeout(config.botTimeoutMs),
     });

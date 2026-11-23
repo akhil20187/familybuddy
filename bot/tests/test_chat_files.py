@@ -103,3 +103,75 @@ def test_the_door_needs_the_secret(tmp_list, tmp_path, door):  # noqa: F811
     number = deliver.send_file("app:u1", "", a_file(tmp_path, "page.png", PNG), "page.png")
     assert raw(door.base, "GET", f"/outbox/{number}/file", secret=None)[0] == 401
     assert raw(door.base, "POST", f"/outbox/{number}/file/done", secret=None)[0] == 401
+
+
+# --- Uploads: a file the person sends in an app chat reaches Buddy to read ---
+
+@pytest.fixture
+def heard(tmp_list):
+    """A door whose pretend model keeps every message list it was shown."""
+    import base64  # noqa: F401
+    import threading
+
+    import gateway
+    import web_door
+    from tests.test_agent import text
+
+    gateway.conversations.clear()
+    shown = []
+
+    def ask(messages, tools=None):
+        shown.append(messages)
+        return text("Got it.")
+
+    server = web_door.make_server(0, SECRET, ask=ask)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:" + str(server.server_address[1])
+
+    def send(body):
+        import json
+        request = urllib.request.Request(base + "/message", data=json.dumps(body).encode(), method="POST")
+        request.add_header("X-Worker-Secret", SECRET)
+        request.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(request, timeout=10) as answer:
+                return answer.status, shown
+        except urllib.error.HTTPError as problem:
+            return problem.code, shown
+
+    yield send
+    server.shutdown()
+    server.server_close()
+
+
+def their_message(shown):
+    """The person's newest message in what the model was shown (the list grows as Buddy answers)."""
+    return [m for m in shown[0] if isinstance(m, dict) and m.get("role") == "user"][-1]["content"]
+
+
+def upload(data, mime, name, text=""):
+    import base64
+    return {"chat_id": "app:u1", "name": "Asha", "user_id": "u1", "text": text,
+            "file": {"data": base64.b64encode(data).decode(), "mime": mime, "name": name}}
+
+
+def test_the_door_hands_an_uploaded_photo_to_buddy_as_a_picture(heard):
+    status, shown = heard(upload(PNG, "image/png", "fridge.png", "what's in here?"))
+    assert status == 200
+    content = their_message(shown)
+    assert any(isinstance(part, dict) and part.get("type") == "image" for part in content)
+    assert "what's in here?" in str(content)
+
+
+def test_an_uploaded_pdf_is_read_like_one_sent_on_telegram(heard, monkeypatch):
+    import attachments
+    monkeypatch.setattr(attachments, "pdf_words", lambda data: ("Sports day is on Friday.", 1, 1))
+    status, shown = heard(upload(b"%PDF-1.7 x", "application/pdf", "notice.pdf"))
+    assert status == 200 and "Sports day is on Friday." in str(their_message(shown))
+
+
+def test_a_file_buddy_cant_read_is_named_not_hidden(heard):
+    status, shown = heard({**upload(b"", "application/vnd.ms-excel", "fees.xls"), "file": {"mime": "application/vnd.ms-excel", "name": "fees.xls"}})
+    assert status == 200
+    said = str(their_message(shown))
+    assert "fees.xls" in said and "can't read" in said

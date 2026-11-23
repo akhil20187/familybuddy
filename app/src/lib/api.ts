@@ -148,6 +148,21 @@ export const api = {
   ai: () => call<AiChoice>("GET", "/api/ai"),
   saveAi: (provider: string, model: string, key: string, fileProvider: "same" | "claude", fileKey: string, voice: "browser" | "sarvam", voiceKey: string) =>
     call<AiChoice>("PUT", "/api/ai", { provider, model, key, file_provider: fileProvider, file_key: fileKey, voice, voice_key: voiceKey }),
+  /** Upload a file into one of my chats, with what I typed (if anything); Buddy is sent it too. */
+  sendFile: async (chat: number, file: Blob, name: string, text: string) => {
+    const form = new FormData();
+    form.append("file", file, name);
+    if (text) form.append("text", text);
+    let res: Response;
+    try {
+      res = await fetch(BASE + `/api/chats/${chat}/files`, { method: "POST", credentials: "include", body: form });
+    } catch {
+      throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? "Couldn't send that file.", body);
+    return body as { mine: Message; reply: Message | null };
+  },
   /** Whether the Speak button uses Sarvam (true) or the browser's own speech-to-text. */
   voiceMode: () => call<{ sarvam: boolean }>("GET", "/api/transcribe"),
   /** Send a recording; Sarvam sends back what was said. */

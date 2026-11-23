@@ -59,6 +59,34 @@ MAX_BODY = 64_000
 MAX_UPLOAD_BODY = 14_000_000
 
 
+def uploaded_piece(file, text):
+    """A file someone uploaded in an app chat, ready for Buddy: (piece for the model, note, text).
+
+    Photos are shown as pictures and PDFs are read, exactly as when sent on Telegram. Anything
+    else (or a file too big to hand over) is named, so it is never silently ignored. The file's
+    name was chosen by whoever made it, so it goes with the file, never beside the person's words.
+    """
+    name = attachments.tidy_name(file.get("name"))
+    mime = str(file.get("mime") or "")
+    text = text or "(sent a file)"
+    data = None
+    if file.get("data"):
+        try:
+            data = base64.b64decode(str(file["data"]), validate=True)
+        except ValueError:
+            data = None
+    try:
+        if data and mime in ("image/jpeg", "image/png", "image/webp", "image/gif"):
+            return attachments.photo_piece(data, mime), "(sent a photo)", text
+        if data and mime == "application/pdf":
+            words, pages_read, pages_in_all = attachments.pdf_words(data)
+            return (attachments.file_piece(name, words, pages_read, pages_in_all),
+                    "(sent a PDF, " + str(pages_in_all) + " page(s))", text)
+    except attachments.Unreadable as problem:
+        return None, "", text + "\n\n(" + str(problem) + ")"
+    return None, "", text + "\n\n(They also sent a file called \"" + name + "\". Buddy can't read that kind of file yet, but it is saved in the chat.)"
+
+
 def read_with_model(data, kind, filename, who, today, ask):
     """Kept separate so the checks can stand in for the model."""
     return calendar_reader.read_events(data, kind, filename, who, today, ask)
@@ -259,10 +287,11 @@ def make_server(port, secret, ask=None):
                 return self.change_list(lists.tidy(unquote(match.group(1))), match.group(2))
             if address != "/message":
                 return self.send_json(404, {"error": "no such page"})
-            body = self.read_body()
+            # A message can carry a file the person uploaded (see uploaded_piece), so it may be big.
+            body = self.read_body(most=MAX_UPLOAD_BODY)
             try:
                 chat_id, name = str(body["chat_id"]), str(body["name"]).strip() or "Someone"
-                user_id, text = str(body["user_id"]), str(body["text"]).strip()
+                user_id, text = str(body["user_id"]), str(body.get("text") or "").strip()
                 thread = body.get("thread")
                 thread = None if thread is None else str(thread)
             except (KeyError, TypeError):
@@ -271,13 +300,17 @@ def make_server(port, secret, ask=None):
                 return self.send_json(400, {"error": "thread must be 1 to 40 letters, numbers, - or _"})
             if not deliver.is_app_chat(chat_id) or chatlog.THREAD_MARK in chat_id:
                 return self.send_json(400, {"error": "chat_id must start with app: and name no thread"})
+            piece, file_note = None, ""
+            if isinstance(body.get("file"), dict):
+                piece, file_note, text = uploaded_piece(body["file"], text)
             if not text or len(text) > MAX_TEXT:
                 return self.send_json(400, {"error": "text must be 1 to " + str(MAX_TEXT) + " characters"})
             try:
                 # A kid on the family iPad: Buddy is told, so it answers simply and keeps grown-up things back.
                 kid = body.get("kid") is True
+                note = " ".join(x for x in (KID_NOTE if kid else "", file_note) if x)
                 answer = gateway.answer_text(chat_id, name, user_id, text, ask=ask or ask_model, thread=thread,
-                                             note=KID_NOTE if kid else "", kid=kid)
+                                             piece=piece, note=note, kid=kid)
             except Exception as problem:
                 print("The door could not answer:", type(problem).__name__)
                 return self.send_json(500, {"error": "Something went wrong on my side. Please try again."})

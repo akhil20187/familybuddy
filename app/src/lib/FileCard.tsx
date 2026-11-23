@@ -37,6 +37,15 @@ export function FileCard({ file, onDark }: { file: ChatFile; onDark?: boolean })
       </View>
     );
   }
+  if (!file.url) {
+    // Still on its way to the server.
+    return (
+      <View style={[s.card, onDark && s.cardOnDark]}>
+        <Ionicons name={iconFor(file.mime)} size={24} color={onDark ? colors.paper : colors.ink} />
+        <Text style={[s.name, { flex: 1 }, onDark && { color: colors.paper }]} numberOfLines={2}>{file.name} · Sending…</Text>
+      </View>
+    );
+  }
   if (file.mime.startsWith("image/") && !broken) {
     return (
       <Pressable accessibilityRole="imagebutton" aria-label={`Open ${file.name}`} onPress={() => open(url)}>

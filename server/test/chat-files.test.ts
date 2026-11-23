@@ -177,3 +177,63 @@ test("if Buddy restarted and forgot the list, the next poll hands it over again"
   await server.pollOutbox(); // already up to date: not sent again
   expect(bot.papers.length).toBe(handed);
 });
+
+// --- Uploading a file into a chat ---
+
+function uploadTo(who: { cookie: string }, chat: number, bytes: Uint8Array, name: string, type: string, text = "") {
+  const form = new FormData();
+  form.append("file", new Blob([new Uint8Array(bytes)], { type }), name);
+  if (text) form.append("text", text);
+  return server.app.request(`/api/chats/${chat}/files`, {
+    method: "POST",
+    body: form,
+    headers: { cookie: who.cookie, origin: "http://localhost:8081", "x-forwarded-for": "10.8.8.10" },
+  });
+}
+
+test("a grown-up uploads a PDF: it's kept in the chat and Buddy is sent it to read", async () => {
+  const admin = await signInAdmin(server);
+  const { chat } = await meAndChat(admin);
+  const res = await uploadTo(admin, chat, PDF, "notice.pdf", "application/pdf", "what does this say?");
+  expect(res.status).toBe(201);
+  const sent: any = bot.received.at(-1);
+  expect(sent.text).toBe("what does this say?");
+  expect(sent.file).toMatchObject({ name: "notice.pdf", mime: "application/pdf" });
+  expect(Buffer.from(sent.file.data, "base64")).toEqual(Buffer.from(PDF));
+  const mine = (await admin.call("GET", `/api/chats/${chat}/messages`)).body.find((m: any) => m.sender === "me");
+  expect(mine).toMatchObject({ text: "what does this say?", file: { name: "notice.pdf", mime: "application/pdf" } });
+  expect((await download(admin, mine.file.url)).status).toBe(200);
+});
+
+test("a kid can upload too", async () => {
+  bot.people.push({ id: "p1", name: "Aarav", kind: "kid", class_name: "3B", colour: "#2F6DB5" });
+  const ipad = await signInAdmin(server);
+  await ipad.call("POST", "/api/device");
+  await ipad.call("POST", "/api/device/kid", { id: "p1" });
+  const chat = (await ipad.call("POST", "/api/chats")).body.id;
+  expect((await uploadTo(ipad, chat, PNG, "drawing.png", "image/png")).status).toBe(201);
+  expect((bot.received.at(-1) as any).kid).toBe(true);
+});
+
+test("an upload into someone else's chat is refused", async () => {
+  const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha", "Asha");
+  const { chat } = await meAndChat(admin);
+  expect((await uploadTo(asha, chat, PDF, "x.pdf", "application/pdf")).status).toBe(404);
+});
+
+test("an unknown kind of file is refused", async () => {
+  const admin = await signInAdmin(server);
+  const { chat } = await meAndChat(admin);
+  const res = await uploadTo(admin, chat, new TextEncoder().encode("MZ pretend program"), "game.exe", "application/octet-stream");
+  expect(res.status).toBe(422);
+});
+
+test("a big file is kept but only named to Buddy, not handed over", async () => {
+  const admin = await signInAdmin(server);
+  const { chat } = await meAndChat(admin);
+  const big = Buffer.concat([Buffer.from(PDF), Buffer.alloc(11_000_000)]);
+  expect((await uploadTo(admin, chat, big, "scan.pdf", "application/pdf")).status).toBe(201);
+  const sent: any = bot.received.at(-1);
+  expect(sent.file).toEqual({ name: "scan.pdf", mime: "application/pdf" });
+});

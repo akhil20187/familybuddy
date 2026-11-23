@@ -177,18 +177,21 @@ export function ChatView({ chat, kid }: {
     }
   }
 
-  async function send(given?: string) {
+  async function send(given?: string, file?: File) {
     const text = (given ?? draft).trim();
-    if (!text || sending.current) return;
+    if ((!text && !file) || sending.current) return;
     sending.current = true;
     loadNumber.current++;
     setDraft("");
     setError("");
-    const pending: Message = { id: -Date.now(), sender: "me", text, createdAt: new Date().toISOString() };
+    const pending: Message = {
+      id: -Date.now(), sender: "me", text, createdAt: new Date().toISOString(),
+      ...(file ? { file: { name: file.name, mime: file.type, size: file.size, url: "" } } : {}),
+    };
     setMessages((m) => [...m, pending]);
     setThinking(true);
     try {
-      const { mine, reply } = await api.send(chat, text);
+      const { mine, reply } = file ? await api.sendFile(chat, file, file.name, text) : await api.send(chat, text);
       setMessages((m) => [...m.filter((x) => x.id !== pending.id), mine, ...(reply ? [reply] : [])]);
       // A new chat is named after its first message.
       if (!title) loadTitle();
@@ -199,6 +202,7 @@ export function ChatView({ chat, kid }: {
       else {
         setMessages((m) => m.filter((x) => x.id !== pending.id));
         setDraft(text);
+        // (A file that didn't send isn't kept here; the message above says why. Pick it again to retry.)
       }
     } finally {
       sending.current = false;
@@ -270,7 +274,7 @@ export function ChatView({ chat, kid }: {
         />
         {error ? <Text role="alert" style={s.error}>{error}</Text> : null}
         <View style={s.composerBar}>
-          <Composer value={draft} onChange={setDraft} onSend={() => send()} placeholder={kid ? "Ask Buddy…" : "Message Buddy"} busy={thinking} multiline attach={!kid} />
+          <Composer value={draft} onChange={setDraft} onSend={() => send()} placeholder={kid ? "Ask Buddy…" : "Message Buddy"} busy={thinking} multiline attach={!kid} onFile={(file) => send(draft, file)} />
         </View>
       </KeyboardAvoidingView>
     </View>
