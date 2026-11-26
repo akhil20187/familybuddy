@@ -1,46 +1,300 @@
 # Family Buddy
 
-A family helper you run yourself. Each person chats privately with Buddy, which keeps the family's shared lists, notes and reminders. Your family's data stays on your own computer or server.
+A family helper you run yourself. Each person in the family chats privately with **Buddy**, which keeps the family's shared lists, notes, reminders, calendar, meals and school papers. Everything stays on a computer or server you control.
 
-The project has three parts, each in its own folder:
+- [How it fits together](#how-it-fits-together)
+- [Option 1: Docker on any computer or server (easiest)](#option-1-docker-on-any-computer-or-server-easiest)
+- [Option 2: Railway](#option-2-railway)
+- [Option 3: Run it from the code on your laptop (for development)](#option-3-run-it-from-the-code-on-your-laptop-for-development)
+- [First sign-in](#first-sign-in)
+- [Updates: getting new features automatically](#updates-getting-new-features-automatically)
+- [Settings reference](#settings-reference)
+- [Backups](#backups)
+- [Checks](#checks)
+
+---
+
+## How it fits together
 
 | Folder    | What it is | Written in |
 |-----------|------------|------------|
-| `bot/`    | Buddy itself: its thinking, tools, lists and reminders. Also talks to Telegram. | Python |
-| `server/` | Sign-in, invite codes and saved chats. It passes each message to the bot. | TypeScript |
-| `app/`    | The screens people use. For now it's a web app you add to your iPhone or iPad home screen. | Expo (React Native) |
+| `bot/`    | Buddy itself: its thinking, tools, lists and reminders. | Python |
+| `server/` | Sign-in, invite codes, saved chats. Passes each message to the bot and serves the app's screens. | TypeScript (Node) |
+| `app/`    | The screens people use. A web app you add to your phone's home screen. | Expo (React Native) |
 
-A message goes app → server → bot → server → app. The bot listens only on this computer, behind a secret (`WORKER_SECRET`), so only the server can reach it.
+```
+ phone / browser ──► server :3000 ──► bot :8787 (private) 
+                        │                 │
+                     Postgres        /data volume
+                (accounts, chats)  (lists, notes, reminders)
+```
 
-## Running it on your laptop
+Only the server is reachable from outside. The bot listens privately and only answers requests carrying the shared `WORKER_SECRET`.
 
-You need Postgres running, plus a database: `createdb familybuddy`.
+Two Docker images are published for every change:
 
-1. **Bot.** In `bot/.env`, add `WORKER_SECRET=` with a long random value (`openssl rand -hex 32`). Then:
-   ```bash
-   cd bot && .venv/bin/python web_door.py
-   ```
-   Or run `gateway.py` instead to have Telegram and the app at the same time.
-2. **Server.** Copy `server/.env.example` to `server/.env` and fill it in. Use the same `WORKER_SECRET` as the bot. Then:
-   ```bash
-   cd server && npm install && npm start
-   ```
-3. **App.** Build the screens once; the server then serves them at http://localhost:3000.
-   ```bash
-   cd app && npm install && npm run build:web
-   ```
-   While you're changing screens, use `npx expo start --web` instead. Set `APP_ORIGIN=http://localhost:8081` in `server/.env` for that.
+| Image | Contents |
+|-------|----------|
+| `ghcr.io/akhil20187/familybuddy-server` | The server plus the built web app |
+| `ghcr.io/akhil20187/familybuddy-bot` | Buddy, with a headless Chrome for browsing |
 
-Sign in with `ADMIN_USERNAME` / `ADMIN_PASSWORD` from `server/.env`, open **Invites**, and send each family member their link.
+---
+
+## Option 1: Docker on any computer or server (easiest)
+
+Works on a home server, a NAS, a VPS (Hetzner, DigitalOcean, AWS…), or your own laptop. You need [Docker](https://docs.docker.com/get-docker/) with Compose.
+
+**1. Get the two setup files.** Either clone the repo:
+
+```bash
+git clone https://github.com/akhil20187/familybuddy.git
+```
+
+```bash
+cd familybuddy
+```
+
+…or just download `docker-compose.yml` and `.env.example` into an empty folder.
+
+**2. Fill in your settings.**
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and fill in `ADMIN_PASSWORD`, then put a different random value in each of `POSTGRES_PASSWORD`, `AUTH_SECRET`, `WORKER_SECRET` and `DATA_KEY`. Make each one with:
+
+```bash
+openssl rand -hex 32
+```
+
+If people will reach it from the internet, set `PUBLIC_URL` to the real address, e.g. `https://buddy.example.com`.
+
+**3. Start it.**
+
+```bash
+docker compose up -d
+```
+
+Open http://localhost:3000 (or your `PUBLIC_URL`) and go to [First sign-in](#first-sign-in).
+
+Useful commands:
+
+```bash
+docker compose logs -f server bot
+```
+
+```bash
+docker compose down
+```
+
+```bash
+docker compose up -d --build
+```
+
+The last one builds the images from your local code instead of downloading them.
+
+**Putting it on the internet.** Phones need **https** to add the app to the home screen properly. The simplest ways:
+- [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) or [Tailscale Funnel](https://tailscale.com/kb/1223/funnel): no open ports, free https.
+- A reverse proxy such as [Caddy](https://caddyserver.com/) in front of port 3000 (`buddy.example.com { reverse_proxy localhost:3000 }`).
+
+**Apple Silicon / ARM:** the server image runs natively; the bot image is amd64-only (Chrome for Linux is only built for amd64), so Docker runs it under emulation. It works, just a little slower.
+
+---
+
+## Option 2: Railway
+
+The repo already contains Railway's settings in `.railway/railway.ts`: two services (`server`, `bot`), a Postgres database and a volume for the bot's data.
+
+### 2a. Deploy from GitHub (recommended, updates itself)
+
+1. [Fork](https://github.com/akhil20187/familybuddy/fork) this repo (or use your own copy).
+2. In [Railway](https://railway.com), create a **New Project → Deploy from GitHub repo** and pick your fork. Create two services from the same repo:
+   - **server**: Settings → Build → Dockerfile path `server/Dockerfile`, watch paths `/server/**` and `/app/**`. Health check path `/`.
+   - **bot**: Dockerfile path `bot/Dockerfile`, watch paths `/bot/**`. Health check path `/health`. Add a **Volume** mounted at `/data`.
+3. Add a **Postgres** database to the project (**+ New → Database → PostgreSQL**).
+4. Set the variables:
+
+   **server**
+
+   | Variable | Value |
+   |----------|-------|
+   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
+   | `BOT_URL` | `http://bot.railway.internal:8787` |
+   | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | your admin sign-in |
+   | `AUTH_SECRET`, `DATA_KEY` | long random values |
+   | `WORKER_SECRET` | long random value, **same as the bot** |
+   | `PUBLIC_URL` | the server's public address, e.g. `https://familybuddy-production.up.railway.app` |
+
+   **bot**
+
+   | Variable | Value |
+   |----------|-------|
+   | `WORKER_SECRET` | the same value as the server |
+   | `PORT` | `8787` (so Railway's health check reaches Buddy) |
+   | `FIRECRAWL_API_KEY` | optional, for web search |
+
+5. On the server service, **Settings → Networking → Generate Domain**. Use that address as `PUBLIC_URL`.
+
+If you fork, change `github("akhil20187/familybuddy", …)` in `.railway/railway.ts` to your own repo name.
+
+From now on, every push to `main` redeploys only the parts that changed (see [Updates](#updates-getting-new-features-automatically)).
+
+### 2b. Deploy the ready-made images
+
+Instead of building on Railway, create each service with **+ New → Docker Image** and enter `ghcr.io/akhil20187/familybuddy-server:latest` or `ghcr.io/akhil20187/familybuddy-bot:latest`. Set the same variables as above. Builds are then done once on GitHub, and Railway just pulls the image. To update, redeploy the service (Railway pulls the newest `:latest`).
+
+---
+
+## Option 3: Run it from the code on your laptop (for development)
+
+You need Python 3.13, Node 22 and Postgres.
+
+```bash
+createdb familybuddy
+```
+
+**1. Bot**
+
+```bash
+cd bot
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+Create `bot/.env` with `WORKER_SECRET=` and a long random value (`openssl rand -hex 32`). Then:
+
+```bash
+.venv/bin/python web_door.py
+```
+
+Or run `gateway.py` instead to have Telegram as well (needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ALLOWED_IDS` in `bot/.env`). Gmail via Composio is also laptop-only: see `bot/composio_connect.py`.
+
+**2. Server**
+
+```bash
+cd server
+cp .env.example .env
+```
+
+Fill in `server/.env`, using the same `WORKER_SECRET` as the bot. Then:
+
+```bash
+npm install && npm start
+```
+
+**3. App.** Build the screens once; the server then serves them at http://localhost:3000.
+
+```bash
+cd app && npm install && npm run build:web
+```
+
+While you're changing screens, use `npx expo start --web` instead, and set `APP_ORIGIN=http://localhost:8081` in `server/.env`.
+
+---
+
+## First sign-in
+
+1. Open the app and sign in with `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
+2. Choose the AI model and paste its key in the app (Claude, Sarvam, or a local model). The key is stored scrambled with `DATA_KEY` and handed to the bot privately.
+3. Open **Invites** and send each family member their link.
+4. On a phone, open the link in Safari/Chrome and choose **Add to Home Screen**.
+
+---
+
+## Updates: getting new features automatically
+
+The pipeline is:
+
+```
+ you push to main ──► GitHub Actions builds both images ──► GHCR (:latest)
+                                                              │
+                         Railway (2a) rebuilds from GitHub ◄──┼──► Watchtower pulls :latest
+                                                              │     on your Docker server
+```
+
+**1. Images are built for you.** `.github/workflows/publish-images.yml` runs on every push to `main` and publishes:
+- `:latest`: always the newest `main`
+- `:sha-abc1234`: that exact commit, for rolling back
+- `:1.2.0` and `:1.2`: when you push a version tag (`git tag v1.2.0 && git push --tags`)
+
+You can also run it by hand from the **Actions** tab.
+
+> **One-time step:** after the first run, open your GitHub profile → **Packages** → `familybuddy-server` and `familybuddy-bot` → **Package settings → Change visibility → Public**, so others can pull them without logging in. (Or keep them private and run `docker login ghcr.io` on each server.)
+
+**2. Each install updates itself.**
+- **Docker Compose (Option 1):** the `watchtower` service checks GHCR every hour (`UPDATE_EVERY_SECONDS`) and restarts the server and bot on the new image. It never touches the database. Your data lives in volumes and is kept. To update right now:
+  ```bash
+  docker compose pull && docker compose up -d
+  ```
+- **Railway from GitHub (2a):** Railway rebuilds and redeploys on every push to `main`, only the services whose folders changed. It switches over only once the health check passes, so a broken build doesn't take the app down.
+- **Railway from images (2b):** redeploy the service, or add a deploy step to the workflow using the [Railway CLI](https://docs.railway.com/guides/cli) with a `RAILWAY_TOKEN` secret.
+
+**Want control over when updates land?** Set `IMAGE_TAG=1.2` in `.env` to stay on a version line, or a full version (`1.2.0`) to freeze it. Then only tagged releases reach those installs, while `:latest` keeps following `main`.
+
+**Rolling back:** set `IMAGE_TAG=sha-abc1234` (any earlier commit) and run `docker compose up -d`. On Railway, pick an earlier deployment and choose **Redeploy**.
+
+Database changes are applied automatically: the server creates or updates its tables when it starts.
+
+---
+
+## Settings reference
+
+**Server**
+
+| Variable | Needed | What it does |
+|----------|--------|--------------|
+| `DATABASE_URL` | yes | Postgres connection string |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | yes | The admin sign-in. Change the password and restart to change it. |
+| `AUTH_SECRET` | yes | Signs sign-in sessions |
+| `WORKER_SECRET` | yes | Shared with the bot; only the server can talk to the bot |
+| `DATA_KEY` | recommended | 64 hex characters; scrambles AI keys in the database. Losing it means re-entering keys. |
+| `PUBLIC_URL` | yes on a server | Where people open the app; used in invite links |
+| `APP_ORIGIN` | no | Defaults to `PUBLIC_URL`. Set to `http://localhost:8081` while developing with Expo. |
+| `BOT_URL` | no | Default `http://127.0.0.1:8787` |
+| `PORT` | no | Default `3000` |
+
+**Bot**
+
+| Variable | Needed | What it does |
+|----------|--------|--------------|
+| `WORKER_SECRET` | yes | Same as the server |
+| `BUDDY_DATA_DIR` | set in the image | Where Buddy keeps its files (`/data`) |
+| `FIRECRAWL_API_KEY` | no | Web search |
+| `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `SARVAM_API_KEY` | no | Only used until a model is chosen in the app |
+
+---
+
+## Backups
+
+Two things hold the family's data:
+- **Postgres**: accounts, chats, photos, papers.
+  ```bash
+  docker compose exec db pg_dump -U familybuddy familybuddy > backup.sql
+  ```
+- **The bot's `/data` volume**: lists, notes, reminders.
+  ```bash
+  docker compose cp bot:/data ./bot-data-backup
+  ```
+
+Also keep a copy of your `.env` (especially `DATA_KEY`) somewhere safe. On Railway, turn on volume and database backups in each service's settings.
+
+---
 
 ## Checks
 
 ```bash
 cd bot && .venv/bin/python -m pytest -q
+```
+
+```bash
 cd server && npm test
+```
+
+```bash
 cd app && npm run typecheck
 ```
 
 ## Licence
 
-AGPL-3.0.
+AGPL-3.0. If you run a changed version for other people, you must share your changes.

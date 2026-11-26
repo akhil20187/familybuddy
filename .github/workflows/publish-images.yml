@@ -1,0 +1,70 @@
+# Builds the two Docker images and publishes them to GitHub's container registry (GHCR):
+#   ghcr.io/<owner>/familybuddy-server   the app server + the web app it serves
+#   ghcr.io/<owner>/familybuddy-bot      Buddy itself
+#
+# Runs on every push to main (tagged :latest and :sha-xxxxxxx), on version tags like v1.2.0
+# (tagged :1.2.0 and :1.2), and by hand from the Actions tab.
+# Anyone running the images with auto-update (see docker-compose.yml) gets the new version on its own.
+name: Publish images
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: server
+            dockerfile: server/Dockerfile
+            platforms: linux/amd64,linux/arm64
+          - name: bot
+            dockerfile: bot/Dockerfile
+            # Chrome for Linux (Buddy's browser) is only made for amd64.
+            platforms: linux/amd64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/familybuddy-${{ matrix.name }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: ${{ matrix.platforms }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

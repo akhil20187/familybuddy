@@ -1,0 +1,82 @@
+# Family Buddy on any computer or server with Docker.
+#
+#   cp .env.example .env      # then fill it in
+#   docker compose up -d      # open http://localhost:3000
+#
+# By default this pulls the ready-made images from GHCR. To build from this folder instead:
+#   docker compose up -d --build
+#
+# Auto-update: the "watchtower" service checks GHCR every hour and restarts the server and
+# bot on the newest :latest image. Leave it out with:  docker compose up -d db bot server
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: familybuddy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: familybuddy
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U familybuddy"]
+      interval: 5s
+      retries: 20
+
+  bot:
+    image: ${IMAGE_PREFIX:-ghcr.io/akhil20187}/familybuddy-bot:${IMAGE_TAG:-latest}
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: bot/Dockerfile
+    restart: unless-stopped
+    environment:
+      WORKER_SECRET: ${WORKER_SECRET:?set WORKER_SECRET in .env}
+      # Optional: web search. The AI model and its key are chosen in the app (admin > AI).
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
+    volumes:
+      - bot-data:/data # lists, notes, reminders, chats: keep this
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+
+  server:
+    image: ${IMAGE_PREFIX:-ghcr.io/akhil20187}/familybuddy-server:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      bot:
+        condition: service_started
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://familybuddy:${POSTGRES_PASSWORD}@db:5432/familybuddy
+      BOT_URL: http://bot:8787
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
+      WORKER_SECRET: ${WORKER_SECRET}
+      DATA_KEY: ${DATA_KEY:?set DATA_KEY in .env}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      APP_ORIGIN: ${PUBLIC_URL:-http://localhost:3000}
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+
+  watchtower:
+    image: nickfedor/watchtower:latest
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      WATCHTOWER_LABEL_ENABLE: "true" # only touch the bot and server, never the database
+      WATCHTOWER_POLL_INTERVAL: ${UPDATE_EVERY_SECONDS:-3600}
+      WATCHTOWER_CLEANUP: "true" # delete old images after updating
+
+volumes:
+  db-data:
+  bot-data:
