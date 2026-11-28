@@ -231,8 +231,10 @@ def names(list_name):
     return [item["name"] for item in items(list_name)]
 
 
-def show_lists():
-    all_lists = load_all()
+def show_lists(only=None, note=None):
+    """Every list with how much is on it. `only` limits it to these names (the ones this person
+    may see); `note(name)` adds a few words to each, like who sees it."""
+    all_lists = {n: e for n, e in load_all().items() if only is None or n in only}
     if not all_lists:
         return "There are no lists yet."
     parts = []
@@ -242,16 +244,18 @@ def show_lists():
         used = fields_used(entries)
         if used:
             summary += "; fields: " + ", ".join(used)
+        if note:
+            summary += "; " + note(name)
         parts.append(name + " (" + summary + ")")
     return "Lists: " + ", ".join(parts) + "."
 
 
-def show_list(list_name):
+def show_list(list_name, only=None):
     list_name = tidy(list_name)
     entries = items(list_name)
-    everything = load_all().get(list_name)
+    everything = load_all().get(list_name) if only is None or list_name in only else None
     if not everything:
-        return "There is no list called " + list_name + ". " + show_lists()
+        return "There is no list called " + list_name + ". " + show_lists(only)
     bought = [i["name"] for i in everything if i.get("done") and not i.get("archived")]
     text = list_name + ": " + (", ".join(label(item) for item in entries) if entries else "nothing left on it") + "."
     if bought:
@@ -283,8 +287,9 @@ def as_entries(given):
     return []
 
 
-def summary():
-    """Every list with how much is left and how much was ticked off, for the app's Lists screen."""
+def summary(only=None):
+    """Every list with how much is left and how much was ticked off, for the app's Lists screen.
+    `only` limits it to these names (the ones this person may see)."""
     archived = set(load_meta().get("archived", []))
     return [
         {
@@ -294,6 +299,7 @@ def summary():
             "archived": name in archived,
         }
         for name, entries in load_all().items()
+        if only is None or name in only
     ]
 
 

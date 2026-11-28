@@ -20,7 +20,9 @@ import family_calendar
 import food
 import meals
 import timetables
+import list_alerts
 import lists
+import sharing
 import mcp_tools
 import memory
 import papers_list
@@ -207,10 +209,28 @@ TOOLS = [
         "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
     },
     {
+        "name": "share_list",
+        "description": (
+            "Change who can see a list: just the person asking, the whole family, or the person and "
+            "some others ('share my anniversary list with Priya'). Only whoever made a list can change "
+            "it. The groceries always stay with the whole family."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "list": LIST_NAME,
+                "who": {"type": "string", "enum": ["just me", "family", "people"]},
+                "people": {"type": "array", "items": {"type": "string"},
+                           "description": "With who 'people': first names of the others who should see it."},
+            },
+            "required": ["list", "who"],
+        },
+    },
+    {
         "name": "show_lists",
         "description": (
-            "Return the names of all the family's lists, how many items each has, and the "
-            "field labels each one uses. "
+            "Return the names of the lists this person can see, how many items each has, the "
+            "field labels each one uses, and who each is for. "
             "Use when unsure which lists exist, or when asked what is being tracked."
         ),
         "input_schema": {"type": "object", "properties": {}},
@@ -232,7 +252,8 @@ TOOLS = [
         "name": "add_items",
         "description": (
             "Add one or more items to a list, or change an item's fields or due date. "
-            "The list is created if it does not exist yet. Use for anything the family "
+            "The list is created if it does not exist yet, for the whole family unless 'private' is set. "
+            "Use for anything the family "
             "wants remembered: shopping, jobs to do, bills to pay, people to call. "
             "If the item is already on the list, new fields are added to it and a changed "
             "field or due date replaces the old value."
@@ -241,6 +262,13 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "list": LIST_NAME,
+                "private": {
+                    "type": "boolean",
+                    "description": (
+                        "Only when starting a new list that the person says is just for them "
+                        "('my own to-do list', 'a private list'). Lists are for the whole family otherwise."
+                    ),
+                },
                 "items": {
                     "type": "array",
                     "items": {
@@ -748,12 +776,43 @@ def run_tool(name, tool_input, context=None):
             return "That's for grown-ups. On the kids' iPad, Buddy can't do that; ask a grown-up."
         if name in ("show_list", "add_items") and " ".join(str(list_name).lower().split()) not in KID_LISTS:
             return "On the kids' iPad, Buddy can only use the Groceries list."
-    if name == "show_lists":
-        return lists.show_lists()
-    if name == "show_list":
-        return lists.show_list(list_name)
+    # Someone's private list is invisible to everyone else, Buddy included, whatever they ask.
+    viewer = sharing.viewer_of(context.get("chat_id"))
+    if name in ("show_lists", "show_list", "add_items", "tick_items", "remove_items", "share_list"):
+        seen = sharing.visible(lists.load_all(), viewer)
+        if name == "show_lists":
+            return lists.show_lists(seen, note=lambda n: "for " + sharing.describe(n, viewer))
+        if name == "show_list":
+            return lists.show_list(list_name, seen)
+        if sharing.is_hidden_from(list_name, viewer, lists.load_all()):
+            if name == "add_items":
+                return ("Error: there is already a list called " + lists.tidy(list_name) + " that this person "
+                        "can't see (someone else's private list). Use another name, like '"
+                        + (str(context.get("sender") or "my").split(" ")[0].lower() + " " + lists.tidy(list_name)) + "'.")
+            return "There is no list called " + lists.tidy(list_name) + ". " + lists.show_lists(seen)
+        if name == "share_list":
+            who = tool_input.get("who")
+            if who == "people":
+                ids, missing = sharing.ids_for(tool_input.get("people") or [])
+                if missing:
+                    return ("Error: no one called " + ", ".join(missing) + " has the family app, so a list can't be shared "
+                            "with them. The others in the app: " + (", ".join(a["name"] for a in sharing.accounts()) or "none yet") + ".")
+                people = [viewer] + ids
+            else:
+                people = [viewer] if who == "just me" else None
+            try:
+                return sharing.set_people(list_name, viewer, people)
+            except ValueError as problem:
+                return "Error: " + str(problem) + "."
     if name == "add_items":
-        return lists.add_items(list_name, tool_input.get("items", []), by=context.get("sender"))
+        is_new = lists.tidy(list_name) not in lists.load_all()
+        said = lists.add_items(list_name, tool_input.get("items", []), by=context.get("sender"))
+        if is_new:
+            sharing.note_new_list(list_name, viewer, private=tool_input.get("private") is True)
+            said += " It is for " + sharing.describe(list_name, viewer) + "."
+        list_alerts.note_added(list_name, context.get("sender"), viewer,
+                               [lists.as_item(e, list_name)["name"] for e in lists.as_entries(tool_input.get("items", []))])
+        return said
     if name == "show_meals":
         start, end = str(tool_input.get("from") or ""), str(tool_input.get("to") or "")
         if not (food.is_day(start) and food.is_day(end)):

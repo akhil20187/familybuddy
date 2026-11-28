@@ -7,7 +7,8 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { api, type ListItem } from "@/lib/api";
+import { api, type ListItem, type ListSharing } from "@/lib/api";
+import { ListSharingBox } from "@/lib/ListSharing";
 import { BackLink } from "@/lib/BackLink";
 import { pretty } from "@/lib/pretty";
 import { justSwiped, SwipeRow } from "@/lib/SwipeRow";
@@ -50,6 +51,7 @@ export default function OneList() {
   const { me } = useSession();
   const [items, setItems] = useState<ListItem[] | null>(null);
   const [archived, setArchived] = useState(false);
+  const [sharing, setSharing] = useState<ListSharing | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -63,6 +65,7 @@ export default function OneList() {
     try {
       const [list, all] = await Promise.all([api.list(name), api.lists()]);
       setItems(list.items);
+      setSharing({ shared: list.shared ?? "family", people: list.people ?? [], owner: list.owner ?? null, canChange: Boolean(list.canChange) });
       setArchived(all.find((l) => l.name === name)?.archived ?? false);
     } catch (problem) {
       setError((problem as Error).message);
@@ -192,12 +195,14 @@ export default function OneList() {
       <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 28, gap: 16 }} keyboardShouldPersistTaps="handled">
         <View style={s.topRow}>
           <BackLink label="Lists" fallback="/lists" />
-          <Text style={s.shared}>{archived ? "Archived" : "Shared with the whole family"}</Text>
+          {archived ? <Text style={s.shared}>Archived</Text> : null}
         </View>
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10 }}>
           <Text style={styles.title}>{pretty(name ?? "")}</Text>
           {items ? <Text style={s.count}>{open.length}</Text> : null}
         </View>
+
+        {sharing && me ? <ListSharingBox name={name} info={sharing} meId={me.id} onChanged={load} /> : null}
 
         <View style={s.addBox}>
           <TextInput

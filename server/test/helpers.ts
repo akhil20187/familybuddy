@@ -6,7 +6,7 @@ import type { Config } from "../src/config.js";
 
 export type FakeBot = {
   url: string;
-  outbox: { id: number; chat_id: string; text: string; at: string; ask?: string; choices?: string[]; file?: { name: string; mime: string; size: number }; paper?: number; kind?: string }[];
+  outbox: { id: number; chat_id: string; text: string; at: string; ask?: string; choices?: string[]; file?: { name: string; mime: string; size: number }; paper?: number; kind?: string; screen?: string }[];
   /** Files waiting in the pretend outbox (by outbox number), and the numbers the server said it has. */
   files: Record<number, { mime: string; data: Buffer }>;
   filesDone: number[];
@@ -22,6 +22,11 @@ export type FakeBot = {
   options: { delayMs: number };
   /** The pretend Buddy's lists: list name -> items. */
   lists: Record<string, { name: string; by: string | null; added: string; done?: { by: string | null; at: string } | null; archived?: string | null }[]>;
+  /** Private lists: name -> the account ids who see it (others get 404, or 409 when adding). */
+  privateLists: Record<string, string[]>;
+  /** Every "who can see this" change the server passed on, and every list of accounts handed over. */
+  shares: any[];
+  accounts: any[];
   /** Names of archived lists. */
   archivedLists: string[];
   people: any[];
@@ -44,7 +49,7 @@ export type FakeBot = {
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
-    outbox: [], received: [], options: { delayMs: 0 }, lists: {}, facts: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [], logins: [], always: {}, files: {}, filesDone: [], papers: [],
+    outbox: [], received: [], privateLists: {}, shares: [], accounts: [], options: { delayMs: 0 }, lists: {}, facts: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [], logins: [], always: {}, files: {}, filesDone: [], papers: [],
   };
   let nextId = 1000;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -81,18 +86,22 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       res.end(JSON.stringify({ items: bot.outbox.filter((i) => i.id > after) }));
       return;
     }
+    const sees = (name: string, who: string | null) => !bot.privateLists[name] || bot.privateLists[name].includes(who ?? "");
     if (req.method === "GET" && url.pathname === "/lists") {
+      const who = url.searchParams.get("user_id");
       return send(res, 200, {
-        lists: Object.entries(bot.lists).map(([name, items]) => ({
+        lists: Object.entries(bot.lists).filter(([name]) => sees(name, who)).map(([name, items]) => ({
           name,
           count: items.filter((i) => !i.done && !i.archived).length,
           done: items.filter((i) => i.done && !i.archived).length,
           archived: bot.archivedLists.includes(name),
+          shared: bot.privateLists[name] ? "me" : "family",
         })),
       });
     }
     if (req.method === "GET" && url.pathname.startsWith("/lists/")) {
       const name = decodeURIComponent(url.pathname.slice(7)).toLowerCase();
+      if (!sees(name, url.searchParams.get("user_id"))) return send(res, 404, { error: "no such list" });
       return send(res, 200, { name, items: bot.lists[name] ?? [] });
     }
     if (req.method === "GET" && url.pathname === "/notes") return send(res, 200, { facts: bot.facts });
@@ -136,10 +145,25 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         if (/Content-Type: [^\r\n]*;/.test(body)) return send(res, 400, { error: { message: "Invalid file type" } });
         return send(res, 200, { request_id: "r1", transcript: "add milk to groceries", language_code: "en-IN" });
       }
+      const share = /^\/lists\/([^/]+)\/share$/.exec(url.pathname);
+      if (req.method === "POST" && share) {
+        const b = JSON.parse(body || "{}");
+        bot.shares.push({ list: decodeURIComponent(share[1]), ...b });
+        return send(res, 200, { ok: true, shared: b.people ? "people" : "family", people: b.people ?? [] });
+      }
+      if (req.method === "PUT" && url.pathname === "/accounts") {
+        bot.accounts.push(JSON.parse(body));
+        return send(res, 200, { saved: 1 });
+      }
       const change = /^\/lists\/([^/]+)\/(add|remove|tick|untick|archive-done|clear|archive|unarchive)$/.exec(url.pathname);
       if (req.method === "POST" && change) {
         const name = decodeURIComponent(change[1]).toLowerCase();
-        const { items = [], by } = JSON.parse(body || "{}");
+        const { items = [], by, user_id } = JSON.parse(body || "{}");
+        if (!sees(name, user_id ?? null)) {
+          return change[2] === "add"
+            ? send(res, 409, { error: "someone else already has a private list called " + name + ". Pick another name" })
+            : send(res, 404, { error: "no such list" });
+        }
         const names = items.map((i: string) => i.toLowerCase());
         const list = (bot.lists[name] ??= []);
         const how = change[2];
@@ -155,7 +179,8 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       const edit = /^\/lists\/([^/]+)\/edit$/.exec(url.pathname);
       if (req.method === "POST" && edit) {
         const name = decodeURIComponent(edit[1]).toLowerCase();
-        const { item, text } = JSON.parse(body || "{}");
+        const { item, text, user_id } = JSON.parse(body || "{}");
+        if (!sees(name, user_id ?? null)) return send(res, 404, { error: "no such list" });
         const list = bot.lists[name] ?? [];
         const newName = String(text).split(",")[0].trim().toLowerCase();
         if (list.some((x) => x.name === newName && x.name !== item)) return send(res, 409, { error: newName + " is already on the list" });

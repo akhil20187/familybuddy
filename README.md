@@ -210,6 +210,7 @@ Buddy can buzz your phone or computer: when it answers after you've left, when i
 - Works in Chrome, Edge, Firefox and Safari, even with Buddy closed.
 - **iPhone and iPad:** add Buddy to the home screen first (iOS 16.4 or newer), open it from there, then turn notifications on in Me.
 - The address must start with `https://` (Railway's does). Nothing else to set up: the server makes its own keys the first time.
+- Lists can be for the whole family, just you, or you and people you pick ("Who can see this" at the top of a list, or ask Buddy). Nobody else sees a private list, Buddy included. The groceries always stay with the family.
 - Quiet hours and reminder times follow the server's clock. If your family isn't on UTC, set `TZ` (for example `TZ=Asia/Kolkata`) on both the server and the bot.
 
 ---

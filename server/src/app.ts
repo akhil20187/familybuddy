@@ -1,5 +1,5 @@
 // The app server: sign-in, invites, and each person's private chats with Buddy.
-import { papersChanged, syncPapers } from "./papers.js";
+import { papersChanged, syncPapers, warnAboutPapers } from "./papers.js";
 import { FILE_COLUMNS, FILE_JOINS, fileHeaders, fileKind, fileOfMessage, MAX_FILE_BYTES, safeFileName } from "./chatFiles.js";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -13,7 +13,7 @@ import pg from "pg";
 import { ensureAdmin, hiddenEmail, makeAuth, migrateAuth, type Auth } from "./auth.js";
 import { aiForScreen, AiSettingsError, saveAi, syncAi, voiceKey } from "./ai.js";
 import { addLogin, changeLogin, LoginError, loginsForScreen, pushLogins, removeLogin, syncLogins } from "./logins.js";
-import { askBot, BotUnreachable, botGet, botPost, pollOutbox } from "./bot.js";
+import { askBot, BotUnreachable, botGet, botPost, pollOutbox, syncAccounts } from "./bot.js";
 import type { Config } from "./config.js";
 import { createTables, wipe } from "./db.js";
 import { makeNotifier, prefsOf, pushKeys, savePrefs, shorten, type Notifier, type PushSender } from "./push.js";
@@ -46,6 +46,8 @@ export async function createServer(
   if (opts.wipe) await wipe(pool);
   await ensureAdmin(auth, pool, config);
   const notifier = makeNotifier(pool, config, opts.sendPush, opts.now);
+  // The family's names last handed to Buddy (see syncAccounts).
+  const accountsSent = { sent: "" };
 
   const app = new Hono();
   app.use("/api/*", cors({ origin: [config.appOrigin, config.publicUrl], credentials: true }));
@@ -606,10 +608,15 @@ export async function createServer(
   const LISTS_DOWN = "Buddy isn't answering right now. Try again in a minute.";
   const listName = (c: Context) => c.req.param("name")!.trim().toLowerCase().slice(0, 60);
 
+  // Each list is for the whole family, just one person, or chosen people (see bot/sharing.py).
+  // Buddy decides who sees what, always told who is asking; someone else's private list is "not found".
+  const listPath = (c: Context, rest = "") => `/lists/${encodeURIComponent(listName(c))}${rest}`;
+
   app.get("/api/lists", async (c) => {
-    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
     try {
-      const { lists } = await botGet<{ lists: { name: string; count: number }[] }>(config, "/lists");
+      const { lists } = await botGet<{ lists: { name: string; count: number }[] }>(config, `/lists?user_id=${encodeURIComponent(me.id)}`);
       return c.json(lists);
     } catch {
       return c.json({ error: LISTS_DOWN }, 502);
@@ -628,24 +635,17 @@ export async function createServer(
   app.get("/api/lists/:name", async (c) => {
     const me = await listUser(c);
     if (me instanceof Response) return me;
-    try {
-      return c.json(await botGet(config, `/lists/${encodeURIComponent(listName(c))}`));
-    } catch {
-      return c.json({ error: LISTS_DOWN }, 502);
-    }
+    return viaBot(c, "GET", listPath(c) + `?user_id=${encodeURIComponent(me.id)}`);
   });
 
   app.post("/api/lists/:name/items", async (c) => {
     const me = await listUser(c);
     if (me instanceof Response) return me;
-    const text = String((await c.req.json().catch(() => ({}))).text ?? "").trim();
+    const given = await c.req.json().catch(() => ({}));
+    const text = String(given.text ?? "").trim();
     if (!text || text.length > 200) return c.json({ error: "Type what to add (up to 200 characters)." }, 400);
-    try {
-      await botPost(config, `/lists/${encodeURIComponent(listName(c))}/add`, { items: [text], by: me.name });
-      return c.json({ ok: true }, 201);
-    } catch {
-      return c.json({ error: LISTS_DOWN }, 502);
-    }
+    // "private" only matters when this starts a new list: then it's just for whoever made it.
+    return viaBot(c, "POST", listPath(c, "/add"), { items: [text], by: me.name, user_id: me.id, private: given.private === true }, 201);
   });
 
   // Ticking keeps the item, marked bought (or done) by whoever ticked it; undo puts it back.
@@ -655,12 +655,7 @@ export async function createServer(
     const given = await c.req.json().catch(() => ({}));
     const item = String(given?.item ?? "").trim();
     if (needsItem && !item) return c.json({ error: "Which item?" }, 400);
-    try {
-      await botPost(config, `/lists/${encodeURIComponent(listName(c))}/${path}`, { ...(body(me) as object), items: item ? [item] : [] });
-      return c.json({ ok: true });
-    } catch {
-      return c.json({ error: LISTS_DOWN }, 502);
-    }
+    return viaBot(c, "POST", listPath(c, `/${path}`), { ...(body(me) as object), items: item ? [item] : [], user_id: me.id });
   }
 
   app.post("/api/lists/:name/done", (c) => listAction(c, "tick", (me) => ({ by: me.name }), true));
@@ -668,28 +663,13 @@ export async function createServer(
   app.post("/api/lists/:name/delete", (c) => listAction(c, "remove", () => ({}), true));
 
   app.post("/api/lists/:name/edit", async (c) => {
-    if (!(await whoIs(c))) return c.json({ error: "Please sign in." }, 401);
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
     const given = await c.req.json().catch(() => ({}));
     const item = String(given?.item ?? "").trim();
     const text = String(given?.text ?? "").trim();
     if (!item || !text || text.length > 200) return c.json({ error: "Type what the item should say." }, 400);
-    let res: Response;
-    try {
-      res = await fetch(`${config.botUrl}/lists/${encodeURIComponent(listName(c))}/edit`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-worker-secret": config.workerSecret },
-        body: JSON.stringify({ item, text }),
-        signal: AbortSignal.timeout(10_000),
-      });
-    } catch {
-      return c.json({ error: LISTS_DOWN }, 502);
-    }
-    if (res.status === 409) {
-      const why = String(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "That can't be changed.");
-      return c.json({ error: why.charAt(0).toUpperCase() + why.slice(1) }, 409);
-    }
-    if (!res.ok) return c.json({ error: LISTS_DOWN }, 502);
-    return c.json({ ok: true });
+    return viaBot(c, "POST", listPath(c, "/edit"), { item, text, user_id: me.id });
   });
 
   app.post("/api/lists/:name/archive-bought", (c) => listAction(c, "archive-done", () => ({}), false));
@@ -697,6 +677,19 @@ export async function createServer(
   app.post("/api/lists/:name/archive", async (c) => {
     const given = await c.req.raw.clone().json().catch(() => ({}));
     return listAction(c, given?.archived === false ? "unarchive" : "archive", () => ({}), false);
+  });
+
+  // Who can see a list: null for the whole family, or the account ids of the people (you're always one).
+  app.post("/api/lists/:name/share", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const given = await c.req.json().catch(() => ({}));
+    let people: string[] | null = null;
+    if (Array.isArray(given?.people)) {
+      const { rows } = await pool.query(`SELECT id FROM "user" WHERE id = ANY($1)`, [given.people.map(String).slice(0, 50)]);
+      people = [me.id, ...rows.map((r) => r.id).filter((id: string) => id !== me.id)];
+    }
+    return viaBot(c, "POST", listPath(c, "/share"), { user_id: me.id, people });
   });
 
   // ---- Family people (kids without accounts) and the calendar, kept by Buddy ----
@@ -1324,8 +1317,14 @@ export async function createServer(
       await syncAi(pool, config).catch(() => {});
       await syncLogins(pool, config).catch(() => {});
       await syncPapers(pool, config).catch(() => {});
-      // Before the outbox, so notes held back for quiet hours still go out while Buddy is down.
+      await syncAccounts(pool, config, accountsSent).catch(() => {});
+      // Before the outbox, so these still happen while Buddy is down.
       await notifier.sendWaiting().catch(() => {});
+      await warnAboutPapers(
+        pool,
+        (userId, text, key) => notifier.notify(userId, { kind: "papers", title: "Family papers", body: text, url: "/lists/papers", tag: key }),
+        (opts.now ?? (() => new Date()))(),
+      ).catch(() => {});
       await pollOutbox(pool, config, notifier);
     },
     notifier,

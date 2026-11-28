@@ -122,6 +122,26 @@ test("an event for a named grown-up reaches them; one for a kid reaches everyone
   expect(sent.map((s) => s.endpoint).sort()).toEqual([device("admin").endpoint, device("asha").endpoint]);
 });
 
+test("a list note goes to the others who see the list, only as a notification, and opens the list", async () => {
+  const { admin, asha, ashaId } = await family();
+  for (const [who, name] of [[asha, "asha"], [admin, "admin"]] as const) {
+    await who.call("POST", "/api/notifications/devices", device(name));
+    await who.call("PUT", "/api/notifications/prefs", { lists: true });
+  }
+  bot.outbox.push({ id: 64, chat_id: `app:*family!${ashaId}`, text: "Asha added milk to Groceries.", at: "x", kind: "list", screen: "/lists/groceries" });
+  await server.pollOutbox();
+  expect(sent).toEqual([{ endpoint: device("admin").endpoint, note: { title: "Lists", body: "Asha added milk to Groceries.", url: "/lists/groceries", tag: "buddy-64" } }]);
+  expect((await admin.call("GET", "/api/messages")).body).toEqual([]);
+});
+
+test("a notification never opens another website", async () => {
+  const { asha, ashaId } = await family();
+  await asha.call("POST", "/api/notifications/devices", device("asha"));
+  bot.outbox.push({ id: 65, chat_id: `app:${ashaId}`, text: "hi", at: "x", kind: "reminder", screen: "//evil.example.com" });
+  await server.pollOutbox();
+  expect(sent[0].note.url).toMatch(/^\/chat\/\d+$/);
+});
+
 test("someone who turned a kind off isn't told, but the message still lands in the chat", async () => {
   const { asha, ashaId } = await family();
   await asha.call("POST", "/api/notifications/devices", device("asha"));
@@ -148,6 +168,28 @@ test("during quiet hours an alert waits for the morning, but a reminder at a cho
   clock = new Date(2026, 10, 29, 7, 0);
   await server.pollOutbox();
   expect(sent.map((s) => s.note.body)).toEqual(["Reminder for Asha: take the cake out", "Ravi's birthday is on Monday"]);
+});
+
+test("a family paper running out is mentioned 30 and 7 days before, once each, to every grown-up", async () => {
+  const { admin, asha } = await family();
+  await asha.call("POST", "/api/notifications/devices", device("asha"));
+  await server.pool.query(
+    `INSERT INTO papers (title, person, expires, filename, mime, data, added_by) VALUES ('passport', 'Asha', '2026-12-28', 'p.pdf', 'application/pdf', '\\x00', 'x')`,
+  );
+  clock = new Date(2026, 10, 28, 7, 0); // 30 days before, but before 8am
+  await server.pollOutbox();
+  expect(sent).toEqual([]);
+  clock = new Date(2026, 10, 28, 9, 0);
+  await server.pollOutbox();
+  await server.pollOutbox();
+  expect(sent.map((s) => s.note)).toEqual([
+    { title: "Family papers", body: "📄 Asha's passport runs out in 30 days, on Monday 28 December 2026. Time to renew it.", url: "/lists/papers", tag: expect.stringMatching(/^paper-\d+-30$/) },
+  ]);
+  expect((await admin.call("GET", "/api/messages")).body.at(-1).text).toContain("passport runs out in 30 days");
+  clock = new Date(2026, 11, 21, 8, 0);
+  await server.pollOutbox();
+  expect(sent.at(-1)!.note.body).toContain("in 7 days");
+  expect(sent).toHaveLength(2);
 });
 
 test("a device the browser says is gone is forgotten", async () => {

@@ -11,6 +11,7 @@ This is the same loop as always. The only new thing is who starts it.
 from datetime import datetime
 
 import lists
+import sharing
 import reminders
 from agent import reply
 from model import ask_model
@@ -49,7 +50,8 @@ def briefing(now):
     """Everything the model needs to see to make its decision, as text."""
     lines = [INSTRUCTIONS, "", "It is now " + reminders.friendly(now) + ".", "", "The lists:"]
 
-    all_lists = lists.load_all()
+    # Only family lists: the check-in goes to everyone, and private lists stay private.
+    all_lists = {n: e for n, e in lists.load_all().items() if sharing.people_of(n) is None}
     if not all_lists:
         lines.append("(no lists yet)")
     for list_name, entries in all_lists.items():

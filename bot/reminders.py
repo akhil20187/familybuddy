@@ -13,6 +13,7 @@ import json
 from datetime import date, datetime, timedelta
 
 import lists
+import sharing
 import store
 import deliver
 from deliver import sender
@@ -35,11 +36,14 @@ def read_date(text):
         return None
 
 
-def due_summary(today):
-    """Build the summary message for `today`. None if nothing is due soon."""
+def due_summary(today, only=None):
+    """Build the summary message for `today`. None if nothing is due soon.
+    `only` limits it to these lists."""
     groups = {"Overdue": [], "Due today": [], "Due tomorrow": [], "Coming up": []}
 
     for list_name, entries in lists.load_all().items():
+        if only is not None and list_name not in only:
+            continue
         for item in entries:
             due = read_date(item["due"]) if item["due"] else None
             if not due:
@@ -97,14 +101,21 @@ def send_summary_if_due(now=None, send=sender("summary")):
     # rebuild the summary every 30 seconds all day.
     remember_handled(today)
 
-    text = due_summary(today)
-    if not text:
-        return 0
-    # Everyone on Telegram, and every grown-up in the family app.
-    people = allowed_ids() + [deliver.FAMILY]
-    for person in people:
-        send(person, text)
-    return len(people)
+    # Family lists go to everyone on Telegram and every grown-up in the app. A list only some
+    # people see goes to just them, in a summary of its own.
+    by_audience = {}
+    for name in lists.load_all():
+        by_audience.setdefault(sharing.audience(name), set()).add(name)
+    count = 0
+    for address, names in by_audience.items():
+        text = due_summary(today, only=names)
+        if not text:
+            continue
+        people = allowed_ids() + [address] if address == deliver.FAMILY else [address]
+        for person in people:
+            send(person, text)
+        count += len(people)
+    return count
 
 
 # ---------------------------------------------------------------------------

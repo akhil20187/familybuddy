@@ -58,6 +58,9 @@ def open_outbox():
     # What the message is (reply, reminder, birthday…), so the server notifies the right way.
     if "kind" not in columns:
         db.execute("ALTER TABLE outbox ADD COLUMN kind TEXT")
+    # The app screen a notification opens, like "/lists/groceries" (otherwise the chat).
+    if "screen" not in columns:
+        db.execute("ALTER TABLE outbox ADD COLUMN screen TEXT")
     # A file waiting in chat_files.FOLDER, or a Family paper's number (see chat_files.py).
     for column, kind in (("file_name", "TEXT"), ("file_mime", "TEXT"), ("file_size", "INTEGER"), ("paper_id", "INTEGER")):
         if column not in columns:
@@ -65,7 +68,7 @@ def open_outbox():
     return db
 
 
-def send_message(chat_id, text, ask=None, choices=None, kind=None):
+def send_message(chat_id, text, ask=None, choices=None, kind=None, screen=None):
     """Send the bot's own message: into the outbox for an app chat, otherwise by Telegram.
 
     `ask` and `choices` make it a question with buttons in the app (see approvals.py).
@@ -78,9 +81,9 @@ def send_message(chat_id, text, ask=None, choices=None, kind=None):
         return None
     db = open_outbox()
     with db:
-        number = db.execute("INSERT INTO outbox (chat, text, at, ask, choices, kind) VALUES (?, ?, ?, ?, ?, ?)",
+        number = db.execute("INSERT INTO outbox (chat, text, at, ask, choices, kind, screen) VALUES (?, ?, ?, ?, ?, ?, ?)",
                             (str(chat_id), text, datetime.now().isoformat(timespec="seconds"),
-                             ask, ",".join(choices) if choices else None, kind)).lastrowid
+                             ask, ",".join(choices) if choices else None, kind, screen)).lastrowid
     db.close()
     return number
 
@@ -131,11 +134,12 @@ def send_paper(chat_id, caption, paper_id):
 def outbox_since(after_id):
     """Every outbox message with a number above after_id, oldest first."""
     db = open_outbox()
-    rows = db.execute("SELECT id, chat, text, at, ask, choices, file_name, file_mime, file_size, paper_id, kind "
+    rows = db.execute("SELECT id, chat, text, at, ask, choices, file_name, file_mime, file_size, paper_id, kind, screen "
                       "FROM outbox WHERE id > ? ORDER BY id", (int(after_id),)).fetchall()
     db.close()
     return [{"id": row[0], "chat_id": row[1], "text": row[2], "at": row[3],
              **({"ask": row[4], "choices": (row[5] or "yes,no").split(",")} if row[4] else {}),
              **({"file": {"name": row[6], "mime": row[7], "size": row[8]}} if row[6] else {}),
              **({"paper": row[9]} if row[9] is not None else {}),
-             **({"kind": row[10]} if row[10] else {})} for row in rows]
+             **({"kind": row[10]} if row[10] else {}),
+             **({"screen": row[11]} if row[11] else {})} for row in rows]

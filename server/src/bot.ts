@@ -86,8 +86,11 @@ export async function pollOutbox(pool: pg.Pool, config: Config, notifier?: Notif
     // For several people at once (the whole family, or the people who share a list): one copy each.
     const group = groupOf(item.chat_id);
     if (group) {
+      // A list note is only a notification: it doesn't go into anyone's chat.
+      const chatToo = item.kind !== "list";
       for (const userId of await grownUps(pool, group)) {
-        const thread = (await latestThread(pool, userId))!;
+        if (userId === group.leaveOut) continue;
+        const thread = chatToo ? (await latestThread(pool, userId))! : null;
         const db = await pool.connect();
         let saved = false;
         try {
@@ -97,7 +100,7 @@ export async function pollOutbox(pool: pg.Pool, config: Config, notifier?: Notif
             [item.id, userId],
           );
           if (first.rows[0]) {
-            await db.query(`INSERT INTO messages (user_id, thread_id, sender, text) VALUES ($1, $2, 'buddy', $3)`, [userId, thread.id, item.text]);
+            if (thread) await db.query(`INSERT INTO messages (user_id, thread_id, sender, text) VALUES ($1, $2, 'buddy', $3)`, [userId, thread.id, item.text]);
             saved = true;
           }
           await db.query("COMMIT");
@@ -107,7 +110,7 @@ export async function pollOutbox(pool: pg.Pool, config: Config, notifier?: Notif
         } finally {
           db.release();
         }
-        if (saved && notifier) await notifier.notify(userId, noteFor(item, thread.id, false)).catch(() => {});
+        if (saved && notifier) await notifier.notify(userId, noteFor(item, thread?.id ?? null, false)).catch(() => {});
       }
       continue;
     }
@@ -180,6 +183,8 @@ type OutboxItem = {
   id: number; chat_id: string; text: string; ask?: string; choices?: string[]; file?: { name: string }; paper?: number;
   /** What it is, so the right people are told the right way (see noteFor). Older Buddies leave it out. */
   kind?: string;
+  /** The app screen its notification opens, like "/lists/groceries" (otherwise the chat). */
+  screen?: string;
 };
 
 type Group = { family: true } | { ids: string[] } | { names: string[] };
@@ -189,7 +194,14 @@ type Group = { family: true } | { ids: string[] } | { names: string[] };
  * shared with); "app:*names:<name>,<name>" is family members by first name (a calendar event's
  * "who"). Anything else is one person's chat.
  */
-function groupOf(chatId: string): Group | null {
+function groupOf(address: string): (Group & { leaveOut?: string }) | null {
+  // "…!<id>" leaves that person out (whoever added to a list doesn't need telling).
+  const [chatId, leaveOut] = address.split("!");
+  const group = groupOnly(chatId);
+  return group && leaveOut ? { ...group, leaveOut } : group;
+}
+
+function groupOnly(chatId: string): Group | null {
   if (chatId === "app:*family") return { family: true };
   const after = (prefix: string) => chatId.slice(prefix.length).split(",").map((v) => v.trim()).filter(Boolean);
   if (chatId.startsWith("app:*to:")) return { ids: after("app:*to:") };
@@ -227,17 +239,35 @@ const TITLE_OF: Record<string, string> = {
   summary: "Today's list", event: "Coming up", birthday: "Coming up", paper: "Family papers", list: "Lists",
 };
 
-export function noteFor(item: OutboxItem, threadId: number, isReply: boolean): Note {
+export function noteFor(item: OutboxItem, threadId: number | null, isReply: boolean): Note {
   const kind = item.kind && KIND_OF[item.kind] ? item.kind : item.ask ? "question" : isReply ? "reply" : "reminder";
   const body = item.text ? shorten(item.text) : item.file ? `📎 ${item.file.name}` : item.paper != null ? "📎 A family paper" : "Sent you something.";
   return {
     kind: KIND_OF[kind],
     title: TITLE_OF[kind],
     body,
-    url: `/chat/${threadId}`,
+    // Only the app's own screens: a path like /lists/repairs, never another website.
+    url: item.screen && /^\/[a-z0-9/%_\- ]*$/i.test(item.screen) && !item.screen.startsWith("//") ? item.screen : threadId ? `/chat/${threadId}` : "/",
     // Replies in one chat replace each other; reminders and alerts each stay.
     tag: kind === "reply" || kind === "question" ? `chat-${threadId}` : `buddy-${item.id}`,
     // Replies to what someone just asked, and reminders at a time they chose, come even in quiet hours.
     urgent: kind === "reply" || kind === "question" || kind === "reminder",
   };
+}
+
+/**
+ * Hand Buddy the family's grown-ups (id and name), so it can share a list "with Priya".
+ * Sent again only when someone joins or a name changes.
+ */
+export async function syncAccounts(pool: pg.Pool, config: Config, last: { sent: string }) {
+  const { rows } = await pool.query(`SELECT id, name FROM "user" ORDER BY "createdAt"`);
+  const body = JSON.stringify({ accounts: rows.map((r) => ({ id: r.id, name: r.name })) });
+  if (body === last.sent) return;
+  const res = await fetch(`${config.botUrl}/accounts`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", "x-worker-secret": config.workerSecret },
+    body,
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (res.ok) last.sent = body;
 }

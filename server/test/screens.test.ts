@@ -20,7 +20,7 @@ test("the Lists screen shows every list with its count", async () => {
   bot.lists = Object.assign(bot.lists, { groceries: [{ name: "milk", by: "Asha", added: "2026-11-23" }] });
   const r = await admin.call("GET", "/api/lists");
   expect(r.status).toBe(200);
-  expect(r.body).toEqual([{ name: "groceries", count: 1, done: 0, archived: false }]);
+  expect(r.body).toEqual([{ name: "groceries", count: 1, done: 0, archived: false, shared: "family" }]);
 });
 
 test("adding from the app records who added it", async () => {

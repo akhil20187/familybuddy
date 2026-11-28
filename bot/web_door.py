@@ -42,7 +42,9 @@ import people
 import timetables
 import deliver
 import gateway
+import list_alerts
 import lists
+import sharing
 import memory
 from model import ask_for_files, ask_model
 
@@ -167,10 +169,17 @@ def make_server(port, secret, ask=None):
                     return self.send_json(400, {"error": "after must be a number"})
                 return self.send_json(200, {"items": deliver.outbox_since(after)})
             if address.path == "/lists":
-                return self.send_json(200, {"lists": lists.summary()})
+                # Only the lists this person may see, each saying who it's for.
+                viewer = (parse_qs(address.query).get("user_id") or [None])[0]
+                seen = sharing.visible(lists.load_all(), viewer)
+                return self.send_json(200, {"lists": [{**entry, **list_sharing(entry["name"], viewer)}
+                                                      for entry in lists.summary(seen)]})
             if address.path.startswith("/lists/"):
                 name = lists.tidy(unquote(address.path[len("/lists/"):]))
-                return self.send_json(200, {"name": name, "items": lists.full_items(name)})
+                viewer = (parse_qs(address.query).get("user_id") or [None])[0]
+                if not sharing.can_see(name, viewer):
+                    return self.send_json(404, {"error": "no such list"})
+                return self.send_json(200, {"name": name, "items": lists.full_items(name), **list_sharing(name, viewer)})
             if address.path == "/notes":
                 return self.send_json(200, {"facts": memory.facts()})
             if address.path == "/people":
@@ -216,6 +225,12 @@ def make_server(port, secret, ask=None):
                 except (ValueError, AttributeError) as problem:
                     return self.send_json(400, {"error": str(problem)})
                 return self.send_json(200, {"ok": True})
+            if urlparse(self.path).path == "/accounts":
+                # The family app's grown-ups (id and name), so lists can be shared by name.
+                body = self.read_body() or {}
+                if not isinstance(body.get("accounts"), list):
+                    return self.send_json(400, {"error": "accounts must be a list"})
+                return self.send_json(200, {"saved": sharing.save_accounts(body["accounts"])})
             if urlparse(self.path).path == "/logins":
                 # The family's saved website logins, kept in memory only (see vault.py).
                 try:
@@ -286,7 +301,7 @@ def make_server(port, secret, ask=None):
                 return self.family_and_calendar(address)
             if address == "/notes" or address.startswith("/notes/"):
                 return self.change_facts(address)
-            match = re.fullmatch(r"/lists/([^/]+)/(add|remove|tick|untick|archive-done|clear|archive|unarchive|edit)", address)
+            match = re.fullmatch(r"/lists/([^/]+)/(add|remove|tick|untick|archive-done|clear|archive|unarchive|edit|share)", address)
             if match:
                 return self.change_list(lists.tidy(unquote(match.group(1))), match.group(2))
             if address != "/message":
@@ -405,8 +420,26 @@ def make_server(port, secret, ask=None):
             return self.send_json(200, {"events": found})
 
         def change_list(self, list_name, how):
-            """Change a list from the app's list screens."""
+            """Change a list from the app's list screens, as the person the server says is asking."""
             body = self.read_body()
+            viewer = str((body or {}).get("user_id") or "") or None
+            # Someone else's private list doesn't exist as far as this person is concerned...
+            if sharing.is_hidden_from(list_name, viewer, lists.load_all()):
+                if how == "add":
+                    # ...but its name is taken, so a new list can't have it.
+                    return self.send_json(409, {"error": "someone else already has a private list called "
+                                                         + list_name + ". Pick another name"})
+                return self.send_json(404, {"error": "no such list"})
+            if how == "share":
+                people = (body or {}).get("people")
+                if people is not None and not (isinstance(people, list) and all(isinstance(p, str) for p in people)):
+                    return self.send_json(400, {"error": "people must be a list of account ids"})
+                with gateway.TURN_LOCK:
+                    try:
+                        said = sharing.set_people(list_name, viewer, people)
+                    except ValueError as problem:
+                        return self.send_json(409, {"error": str(problem)})
+                return self.send_json(200, {"ok": True, "said": said, **list_sharing(list_name, viewer)})
             whole_list = {
                 "archive-done": lambda: lists.archive_done(list_name),
                 "clear": lambda: lists.clear_list(list_name),
@@ -437,7 +470,11 @@ def make_server(port, secret, ask=None):
             with gateway.TURN_LOCK:
                 who = str(body.get("by") or "").strip() or None
                 if how == "add":
+                    is_new = list_name not in lists.load_all()
                     said = lists.add_items(list_name, things, by=who)
+                    if is_new:
+                        sharing.note_new_list(list_name, viewer, private=body.get("private") is True)
+                    list_alerts.note_added(list_name, who, viewer, [lists.as_item(t, list_name)["name"] for t in things])
                 elif how == "tick":
                     said = lists.tick_items(list_name, things, by=who)
                 elif how == "untick":
@@ -453,6 +490,19 @@ def make_server(port, secret, ask=None):
             address_family = socket.AF_INET6
         return Server6((host, port), Door)
     return ThreadingHTTPServer((host, port), Door)
+
+
+def list_sharing(list_name, viewer):
+    """Who a list is for, as the app shows it."""
+    people = sharing.people_of(list_name)
+    owner = sharing.owner_of(list_name)
+    return {
+        "shared": "family" if people is None else "me" if people == [viewer] else "people",
+        "people": people or [],
+        "owner": owner,
+        # The owner can change it; so can anyone with an account, for a list nobody owns yet.
+        "canChange": sharing.is_account(viewer) and (owner is None or owner == viewer) and list_name not in sharing.FAMILY_ONLY,
+    }
 
 
 def listen_host():
