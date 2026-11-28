@@ -626,6 +626,12 @@ def sign_in(login_name, context):
     check_public(login["url"])
     global SIGNED_IN_BY
     profile = "fb-" + uuid.uuid4().hex[:10]  # a throwaway name, deleted again below
+    # Start from a fresh browser. One still signed in from a few minutes ago skips the site's
+    # sign-in form, and the sign-in would then wait for boxes that never come.
+    try:
+        run_command(["close"])
+    except ValueError:
+        pass  # nothing was open
     try:
         # Recorded first: a sign-in that fails half-way may still have signed in.
         SIGNED_IN_BY = str(context.get("sender_id"))

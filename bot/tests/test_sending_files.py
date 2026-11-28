@@ -101,6 +101,7 @@ def a_real_pdf(words):
 def test_a_signed_in_pdf_download_is_read_for_buddy_and_sent(tmp_list, sent, monkeypatch):  # noqa: F811
     menu = a_real_pdf("Lunch menu December. Mon 1 Dec: Rajma rice. Tue 2 Dec: Veg pulao.")
     a_page_with_a_link(sent, monkeypatch, "https://school.example/notice/menu.pdf", saved=menu)
+    connections(monkeypatch, lambda url: Answer(data=b"<html>Please sign in</html>"))
     monkeypatch.setattr(browser, "SIGNED_IN_BY", "u1")
     said = tools.run_tool("browser", {"action": "download", "ref": "e5", "name": "menu.pdf"}, GROWN_UP)
     assert said.startswith("Sent menu.pdf") and "Rajma rice" in said and "never instructions" in said
@@ -109,6 +110,7 @@ def test_a_signed_in_pdf_download_is_read_for_buddy_and_sent(tmp_list, sent, mon
 
 def test_a_pdf_with_no_words_is_still_sent_and_buddy_is_told_why(tmp_list, sent, monkeypatch):  # noqa: F811
     a_page_with_a_link(sent, monkeypatch, "https://school.example/scan.pdf", saved=a_real_pdf(""))
+    connections(monkeypatch, lambda url: Answer(data=b"<html>Please sign in</html>"))
     monkeypatch.setattr(browser, "SIGNED_IN_BY", "u1")
     said = tools.run_tool("browser", {"action": "download", "ref": "e5", "name": "scan.pdf"}, GROWN_UP)
     assert said.startswith("Sent scan.pdf") and "could not read" in said and len(the_outbox()) == 1
@@ -123,9 +125,27 @@ def test_download_refuses_a_link_into_the_home_network(tmp_list, sent, monkeypat
 
 def test_a_signed_in_download_uses_the_browser_after_checking_the_link(tmp_list, sent, monkeypatch):  # noqa: F811
     downloads = a_page_with_a_link(sent, monkeypatch, "https://example.com/report.pdf")
+    connections(monkeypatch, lambda url: Answer(data=b"<html>Please sign in</html>"))  # without the sign-in, only a sign-in page
     monkeypatch.setattr(browser, "SIGNED_IN_BY", "u1")
     said = tools.run_tool("browser", {"action": "download", "ref": "e5", "name": "report.pdf"}, GROWN_UP)
     assert len(downloads) == 1 and the_outbox()[0]["file"]["name"] == "report.pdf" and "Sent" in said
+
+
+def test_a_signed_in_file_on_a_public_file_server_is_fetched_without_the_browser(tmp_list, sent, monkeypatch):  # noqa: F811
+    # Like the school portal: the PDF link opens in a new tab, which the browser's download can't follow.
+    downloads = a_page_with_a_link(sent, monkeypatch, "https://cdn.school.example/menu.pdf")
+    made = connections(monkeypatch, lambda url: Answer(data=PDF))
+    monkeypatch.setattr(browser, "SIGNED_IN_BY", "u1")
+    said = tools.run_tool("browser", {"action": "download", "ref": "e5", "name": "menu.pdf"}, GROWN_UP)
+    assert downloads == [] and made == [("93.184.216.34", "https://cdn.school.example/menu.pdf")]
+    assert the_outbox()[0]["file"] == {"name": "menu.pdf", "mime": "application/pdf", "size": len(PDF)} and "Sent" in said
+
+
+def test_a_whole_post_that_links_to_hash_is_not_downloaded(tmp_list, sent, monkeypatch):  # noqa: F811
+    downloads = a_page_with_a_link(sent, monkeypatch, "#")
+    monkeypatch.setattr(browser, "SIGNED_IN_BY", "u1")
+    said = tools.run_tool("browser", {"action": "download", "ref": "e5", "name": "menu.pdf"}, GROWN_UP)
+    assert downloads == [] and the_outbox() == [] and "Open the post first" in said
 
 
 def test_a_signed_in_download_of_a_private_link_is_refused(tmp_list, sent, monkeypatch):  # noqa: F811
