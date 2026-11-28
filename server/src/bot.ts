@@ -182,21 +182,36 @@ type OutboxItem = {
   kind?: string;
 };
 
+type Group = { family: true } | { ids: string[] } | { names: string[] };
+
 /**
  * "app:*family" is every grown-up; "app:*to:<id>,<id>" is just those people (the ones a list is
- * shared with). Anything else is one person's chat.
+ * shared with); "app:*names:<name>,<name>" is family members by first name (a calendar event's
+ * "who"). Anything else is one person's chat.
  */
-function groupOf(chatId: string): "family" | string[] | null {
-  if (chatId === "app:*family") return "family";
-  if (chatId.startsWith("app:*to:")) return chatId.slice("app:*to:".length).split(",").filter(Boolean);
+function groupOf(chatId: string): Group | null {
+  if (chatId === "app:*family") return { family: true };
+  const after = (prefix: string) => chatId.slice(prefix.length).split(",").map((v) => v.trim()).filter(Boolean);
+  if (chatId.startsWith("app:*to:")) return { ids: after("app:*to:") };
+  if (chatId.startsWith("app:*names:")) return { names: after("app:*names:") };
   return null;
 }
 
-/** The grown-ups in a group who have accounts (kids never get these). */
-async function grownUps(pool: pg.Pool, group: "family" | string[]): Promise<string[]> {
-  const { rows } = group === "family"
-    ? await pool.query(`SELECT id FROM "user" ORDER BY "createdAt"`)
-    : await pool.query(`SELECT id FROM "user" WHERE id = ANY($1) ORDER BY "createdAt"`, [group]);
+/**
+ * The grown-ups in a group who have accounts (kids never get these). Names are matched to
+ * grown-ups by first or full name; if any name isn't a grown-up (a kid's event, say), the
+ * whole family is told.
+ */
+async function grownUps(pool: pg.Pool, group: Group): Promise<string[]> {
+  const { rows } = await pool.query(`SELECT id, name FROM "user" ORDER BY "createdAt"`);
+  if ("ids" in group) return rows.filter((r) => group.ids.includes(r.id)).map((r) => r.id);
+  if ("names" in group) {
+    const norm = (v: string) => v.trim().toLowerCase();
+    const matches = (name: string) =>
+      rows.filter((r) => norm(r.name) === norm(name) || norm(String(r.name).split(/\s+/)[0]) === norm(name));
+    const found = group.names.map(matches);
+    if (found.length && found.every((m) => m.length)) return [...new Set(found.flat().map((r) => r.id))];
+  }
   return rows.map((r) => r.id);
 }
 

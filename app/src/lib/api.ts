@@ -79,7 +79,9 @@ export type CalEvent = {
   time?: string;
   end_time?: string;
   who: string[];
-  repeat?: "" | "weekly";
+  repeat?: "" | "weekly" | "yearly";
+  /** A birthday or anniversary: repeats every year, and the whole family is reminded. */
+  kind?: "" | "birthday" | "anniversary";
   place?: string;
   link?: string;
   note?: string;

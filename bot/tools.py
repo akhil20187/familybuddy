@@ -46,7 +46,8 @@ EVENT_PROPS = {
                 "time": {"type": "string", "description": "Start time HH:MM, 24-hour. Leave out for all-day things."},
                 "end_time": {"type": "string", "description": "End time HH:MM, 24-hour, if known."},
                 "who": {"type": "array", "items": {"type": "string"}, "description": "First names of who it is for. Empty means the whole family."},
-                "repeat": {"type": "string", "enum": ["", "weekly"], "description": "'weekly' for a class every week."},
+                "repeat": {"type": "string", "enum": ["", "weekly", "yearly"], "description": "'weekly' for a class every week, 'yearly' for something on the same day every year."},
+                "kind": {"type": "string", "enum": ["", "birthday", "anniversary"], "description": "'birthday' or 'anniversary' (wedding or any other); these repeat every year by themselves and the whole family is reminded. Leave out for other events. For a birthday, the date can be the birth date if the year is known, otherwise its next date."},
                 "place": {"type": "string", "description": "Where, if said."},
                 "link": {"type": "string", "description": "Online class or meeting link, if given."},
                 "note": {"type": "string", "description": "Anything else worth remembering, such as what to bring."},
@@ -176,7 +177,9 @@ TOOLS = [
         "name": "add_event",
         "description": (
             "Put something on the family calendar: a school event, holiday, exam, class, appointment, "
-            "birthday or visit. For a class that happens every week, set repeat to weekly. "
+            "birthday, anniversary or visit. For a class that happens every week, set repeat to weekly. "
+            "For a birthday or anniversary set kind, and give the title like 'Priya's birthday' or "
+            "'Mum and Dad's anniversary'. "
             "Use this rather than a list for anything that happens on a date."
         ),
         "input_schema": {"type": "object", "properties": EVENT_PROPS, "required": ["title", "date"]},

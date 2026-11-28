@@ -96,7 +96,10 @@ export default function Day() {
           <Pressable key={e.id} accessibilityRole="button" onPress={() => router.push({ pathname: "/calendar/event", params: { id: e.id } })} style={s.row}>
             <View style={[s.bar, { backgroundColor: colourFor(e.who, members) }]} />
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={s.title}>{e.who.length ? `${e.who.join(", ")} · ${e.title}` : e.title}</Text>
+              <Text style={s.title}>
+                {e.kind === "birthday" ? "🎂 " : e.kind === "anniversary" ? "💍 " : ""}
+                {e.who.length ? `${e.who.join(", ")} · ${e.title}` : e.title}
+              </Text>
               <Text style={s.meta}>{[e.end_date ? `All day, until ${dayHeading(e.end_date)}` : "All day", e.note].filter(Boolean).join(" · ")}</Text>
             </View>
           </Pressable>

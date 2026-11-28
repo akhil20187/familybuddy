@@ -4,7 +4,8 @@ Saved in calendar.json. Each event has:
     id, title, date (YYYY-MM-DD), and optionally end_date for things that span days
     time and end_time (HH:MM, 24-hour); no time means all day
     who: a list of first names; empty means the whole family
-    repeat: "" or "weekly"
+    repeat: "", "weekly" or "yearly"
+    kind: "" for an ordinary event, "birthday" or "anniversary" (these always repeat yearly)
     place, link (for online classes), note
     added_by, source ("app", "chat" or "upload")
 Like lists.py, this file knows nothing about AI.
@@ -19,7 +20,9 @@ from datetime import date, timedelta
 
 CALENDAR_FILE = paths.data("calendar.json")
 
-FIELDS = ("title", "date", "end_date", "time", "end_time", "who", "repeat", "place", "link", "note", "school", "private")
+FIELDS = ("title", "date", "end_date", "time", "end_time", "who", "repeat", "kind", "place", "link", "note", "school", "private")
+REPEATS = ("weekly", "yearly")
+KINDS = ("birthday", "anniversary")
 
 # School event tags, as in the design (F-Timetable's School events tab).
 TAGS = [
@@ -81,7 +84,14 @@ def clean(given, base=None):
     if isinstance(who, str):
         who = [part for part in re.split(r"[,&]| and ", who) if part.strip()]
     event["who"] = [" ".join(str(name).split())[:40] for name in who if str(name).strip()][:12]
-    event["repeat"] = "weekly" if str(event.get("repeat") or "").lower() == "weekly" else ""
+    kind = str(event.get("kind") or "").strip().lower()
+    event["kind"] = kind if kind in KINDS else ""
+    repeat = str(event.get("repeat") or "").strip().lower()
+    event["repeat"] = repeat if repeat in REPEATS else ""
+    if event["kind"]:
+        # A birthday or anniversary comes round every year, on one day.
+        event["repeat"] = "yearly"
+        event["end_date"] = ""
     event["school"] = bool(event.get("school"))
     # Kept from the kids: hidden on the kids' iPad and from Buddy when a kid asks (a surprise, say).
     event["private"] = bool(event.get("private"))
@@ -149,8 +159,16 @@ def remove_event(event_id):
     save([e for e in events if e["id"] != event_id])
 
 
+def on_year(day, year):
+    """The same day in another year. 29 February becomes 28 February when there is none."""
+    try:
+        return day.replace(year=year)
+    except ValueError:
+        return day.replace(year=year, day=28)
+
+
 def events_between(start, end):
-    """Every event happening between two dates (inclusive), with weekly ones repeated.
+    """Every event happening between two dates (inclusive), with weekly and yearly ones repeated.
 
     Each result is the event with "date" set to the day it happens on. A span (end_date)
     shows once, on its first day inside the range.
@@ -173,6 +191,12 @@ def events_between(start, end):
                 found.append({**event, "date": day.isoformat()})
                 day += timedelta(weeks=1)
             continue
+        if event.get("repeat") == "yearly":
+            for year in range(max(first.year, begins.year), last.year + 1):
+                day = on_year(begins, year)
+                if first <= day <= last and day >= begins:
+                    found.append({**event, "date": day.isoformat()})
+            continue
         ends = date.fromisoformat(event["end_date"]) if event.get("end_date") else begins
         if ends >= first and begins <= last:
             found.append({**event, "date": max(begins, first).isoformat()})
@@ -190,8 +214,12 @@ def describe(event):
         text += " (until " + event["end_date"] + ")"
     if event.get("who"):
         text += " (" + ", ".join(event["who"]) + ")"
-    if event.get("repeat"):
+    if event.get("kind"):
+        text += " (" + event["kind"] + ")"
+    if event.get("repeat") == "weekly":
         text += " every week"
+    elif event.get("repeat") == "yearly":
+        text += " every year"
     if event.get("place"):
         text += " at " + event["place"]
     if event.get("link"):

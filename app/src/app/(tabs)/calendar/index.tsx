@@ -206,13 +206,16 @@ export default function Calendar() {
                     <Pressable key={e.id + day} accessibilityRole="button" onPress={() => router.push({ pathname: "/calendar/event", params: { id: e.id } })} style={s.event}>
                       <View style={[s.bar, { backgroundColor: colourFor(e.who, members) }]} />
                       <View style={{ flex: 1, gap: 2 }}>
-                        <Text style={s.eventTitle}>{e.who.length ? `${e.who.join(", ")} · ${e.title}` : e.title}</Text>
+                        <Text style={s.eventTitle}>
+                          {e.kind === "birthday" ? "🎂 " : e.kind === "anniversary" ? "💍 " : ""}
+                          {e.who.length ? `${e.who.join(", ")} · ${e.title}` : e.title}
+                        </Text>
                         <Text style={s.eventMeta}>
                           {[
                             e.time ? niceTime(e.time) : e.end_date ? `until ${dayHeading(e.end_date)}` : "All day",
                             e.place,
                             e.link ? "online" : "",
-                            e.repeat === "weekly" ? "every week" : "",
+                            e.repeat === "weekly" ? "every week" : e.repeat === "yearly" ? "every year" : "",
                           ].filter(Boolean).join(" · ")}
                         </Text>
                       </View>
@@ -244,9 +247,10 @@ export default function Calendar() {
           {[
             { icon: "calendar-outline", title: "New event", sub: "Sports day, dentist, a visit", go: () => router.push({ pathname: "/calendar/event", params: { date: today() } }) },
             { icon: "repeat-outline", title: "New weekly class", sub: "Swimming every Fri, drawing every Wed", go: () => router.push({ pathname: "/calendar/event", params: { weekly: "1" } }) },
+            { icon: "gift-outline", title: "New birthday or anniversary", sub: "Every year, with a reminder for everyone", go: () => router.push({ pathname: "/calendar/event", params: { kind: "birthday" } }) },
             { icon: "cloud-upload-outline", title: "Upload a file", sub: "School calendar or timetable · PDF or photo", go: () => router.push("/calendar/upload") },
           ].map((o, i) => (
-            <Pressable key={o.title} accessibilityRole="button" onPress={() => { setMenu(false); o.go(); }} style={[s.option, i < 2 && s.optionRule]}>
+            <Pressable key={o.title} accessibilityRole="button" onPress={() => { setMenu(false); o.go(); }} style={[s.option, i < 3 && s.optionRule]}>
               <View style={s.optionIcon}>
                 <Ionicons name={o.icon as "add"} size={20} color={colors.ink} />
               </View>

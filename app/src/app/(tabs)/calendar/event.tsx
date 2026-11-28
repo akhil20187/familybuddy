@@ -1,5 +1,5 @@
 // Add or change one calendar event. Opened with ?date=YYYY-MM-DD to add, ?weekly=1 to add a
-// weekly class, or ?id=... to change one.
+// weekly class, ?kind=birthday to add a birthday, or ?id=... to change one.
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
@@ -12,13 +12,27 @@ import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
 import { Button, ErrorText, Field, Page, SectionHeading, styles } from "@/lib/ui";
 
-const BLANK: Partial<CalEvent> = { title: "", date: "", time: "", end_time: "", end_date: "", who: [], repeat: "", place: "", link: "", note: "", school: false, private: false };
+const BLANK: Partial<CalEvent> = { title: "", date: "", time: "", end_time: "", end_date: "", who: [], repeat: "", kind: "", place: "", link: "", note: "", school: false, private: false };
+
+const KINDS: { value: NonNullable<CalEvent["kind"]>; label: string; placeholder: string }[] = [
+  { value: "", label: "Event", placeholder: "Sports day" },
+  { value: "birthday", label: "🎂 Birthday", placeholder: "Priya's birthday" },
+  { value: "anniversary", label: "💍 Anniversary", placeholder: "Mum and Dad's anniversary" },
+];
+const REPEATS: { value: NonNullable<CalEvent["repeat"]>; label: string }[] = [
+  { value: "", label: "Once" },
+  { value: "weekly", label: "Every week" },
+  { value: "yearly", label: "Every year" },
+];
 
 export default function EventScreen() {
-  const { id, date, weekly } = useLocalSearchParams<{ id?: string; date?: string; weekly?: string }>();
+  const { id, date, weekly, kind } = useLocalSearchParams<{ id?: string; date?: string; weekly?: string; kind?: string }>();
   const { me } = useSession();
   const { members } = useFamily(me?.id);
-  const [event, setEvent] = useState<Partial<CalEvent>>({ ...BLANK, date: date || today(), repeat: weekly ? "weekly" : "" });
+  const startKind = kind === "birthday" || kind === "anniversary" ? kind : "";
+  const [event, setEvent] = useState<Partial<CalEvent>>({
+    ...BLANK, date: date || today(), kind: startKind, repeat: startKind ? "yearly" : weekly ? "weekly" : "",
+  });
   const [loading, setLoading] = useState(Boolean(id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -81,9 +95,32 @@ export default function EventScreen() {
     <Page>
       <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 28, gap: 16 }} keyboardShouldPersistTaps="handled">
         <BackLink label="Calendar" fallback="/calendar" />
-        <Text style={styles.title}>{id ? "Change event" : weekly ? "New weekly class" : "New event"}</Text>
+        <Text style={styles.title}>{id ? "Change event" : weekly ? "New weekly class" : startKind === "birthday" ? "New birthday" : startKind === "anniversary" ? "New anniversary" : "New event"}</Text>
 
-        <Field label="What" value={event.title ?? ""} onChangeText={(v) => set("title", v)} autoCapitalize="sentences" placeholder="Sports day" />
+        <View style={s.chips}>
+          {KINDS.map((k) => {
+            const on = (event.kind ?? "") === k.value;
+            return (
+              <Pressable
+                key={k.value || "event"}
+                accessibilityRole="button"
+                aria-pressed={on}
+                onPress={() => setEvent((e) => ({ ...e, kind: k.value, ...(k.value ? { repeat: "yearly", end_date: "", time: "", end_time: "" } : { repeat: e.repeat === "yearly" ? "" : e.repeat }) }))}
+                style={[s.chip, on && s.chipOn]}
+              >
+                <Text style={[s.chipText, on && { color: colors.paper }]}>{k.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Field
+          label="What"
+          value={event.title ?? ""}
+          onChangeText={(v) => set("title", v)}
+          autoCapitalize="sentences"
+          placeholder={KINDS.find((k) => k.value === (event.kind ?? ""))?.placeholder ?? "Sports day"}
+        />
 
         <View style={{ gap: 6 }}>
           <Text style={styles.label}>Who it's for</Text>
@@ -103,27 +140,39 @@ export default function EventScreen() {
           </View>
         </View>
 
-        <View style={s.pair}>
-          <DateField label="Date" value={event.date ?? ""} onChange={(v) => set("date", v)} />
-          <DateField label="Until (optional)" value={event.end_date ?? ""} onChange={(v) => set("end_date", v)} />
-        </View>
-        <View style={s.pair}>
-          <TimeField label="Starts (optional)" value={event.time ?? ""} onChange={(v) => set("time", v)} />
-          <TimeField label="Ends (optional)" value={event.end_time ?? ""} onChange={(v) => set("end_time", v)} />
-        </View>
+        {event.kind ? (
+          <>
+            <DateField label="Date" value={event.date ?? ""} onChange={(v) => set("date", v)} />
+            <Text style={styles.rowMeta}>
+              Comes round every year. Everyone in the family gets a reminder 3 days before and on the day.
+            </Text>
+          </>
+        ) : (
+          <>
+            <View style={s.pair}>
+              <DateField label="Date" value={event.date ?? ""} onChange={(v) => set("date", v)} />
+              <DateField label="Until (optional)" value={event.end_date ?? ""} onChange={(v) => set("end_date", v)} />
+            </View>
+            <View style={s.pair}>
+              <TimeField label="Starts (optional)" value={event.time ?? ""} onChange={(v) => set("time", v)} />
+              <TimeField label="Ends (optional)" value={event.end_time ?? ""} onChange={(v) => set("end_time", v)} />
+            </View>
 
-        <View style={s.repeat}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.label}>Every week</Text>
-            <Text style={styles.rowMeta}>For classes and other weekly things</Text>
-          </View>
-          <Switch
-            value={event.repeat === "weekly"}
-            onValueChange={(on) => set("repeat", on ? "weekly" : "")}
-            trackColor={{ true: colors.red, false: colors.line }}
-            aria-label="Every week"
-          />
-        </View>
+            <View style={{ gap: 6 }}>
+              <Text style={styles.label}>Repeats</Text>
+              <View style={s.chips}>
+                {REPEATS.map((r) => {
+                  const on = (event.repeat ?? "") === r.value;
+                  return (
+                    <Pressable key={r.value || "once"} accessibilityRole="button" aria-pressed={on} onPress={() => set("repeat", r.value)} style={[s.chip, on && s.chipOn]}>
+                      <Text style={[s.chipText, on && { color: colors.paper }]}>{r.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </>
+        )}
 
         <View style={s.repeat}>
           <View style={{ flex: 1 }}>
@@ -161,7 +210,9 @@ export default function EventScreen() {
         {id ? (
           confirmDelete ? (
             <View style={s.confirm}>
-              <Text style={styles.rowText}>Delete this event{event.repeat === "weekly" ? " and every week of it" : ""}?</Text>
+              <Text style={styles.rowText}>
+                Delete this event{event.repeat === "weekly" ? " and every week of it" : event.repeat === "yearly" ? " for every year" : ""}?
+              </Text>
               <View style={{ flexDirection: "row", gap: 10 }}>
                 <View style={{ flex: 1 }}>
                   <Button title="Yes, delete" onPress={remove} busy={busy} />

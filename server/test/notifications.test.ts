@@ -108,6 +108,20 @@ test("a message for some people reaches only them", async () => {
   expect((await admin.call("GET", "/api/messages")).body).toEqual([]);
 });
 
+test("an event for a named grown-up reaches them; one for a kid reaches everyone", async () => {
+  const { admin, asha } = await family();
+  await asha.call("POST", "/api/notifications/devices", device("asha"));
+  await admin.call("POST", "/api/notifications/devices", device("admin"));
+  bot.outbox.push({ id: 62, chat_id: "app:*names:asha", text: "Tomorrow: Dentist at 10 am (Asha).", at: "x", kind: "event" });
+  await server.pollOutbox();
+  expect(sent.map((s) => s.endpoint)).toEqual([device("asha").endpoint]);
+  expect(sent[0].note.title).toBe("Coming up");
+  sent.length = 0;
+  bot.outbox.push({ id: 63, chat_id: "app:*names:Asha,Aarav", text: "Tomorrow: Sports day (Asha, Aarav).", at: "x", kind: "event" });
+  await server.pollOutbox();
+  expect(sent.map((s) => s.endpoint).sort()).toEqual([device("admin").endpoint, device("asha").endpoint]);
+});
+
 test("someone who turned a kind off isn't told, but the message still lands in the chat", async () => {
   const { asha, ashaId } = await family();
   await asha.call("POST", "/api/notifications/devices", device("asha"));

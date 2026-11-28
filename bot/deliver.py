@@ -31,6 +31,12 @@ def to_people(user_ids):
     return "app:*to:" + ",".join(str(u) for u in user_ids)
 
 
+def to_names(names):
+    """The address for family members by first name. The server sends it to the grown-ups with
+    those names, or to everyone if any of them is a kid (or isn't in the app)."""
+    return "app:*names:" + ",".join(" ".join(str(n).split()).replace(",", " ") for n in names)
+
+
 # What the model is told when it tries something only Telegram can show.
 NO_PICTURES_IN_APP = "Pictures can't be sent to the app yet."
 

@@ -20,6 +20,7 @@ import people
 import timetables
 import approvals
 import class_alerts
+import event_alerts
 import food
 import meals
 import memory
@@ -41,6 +42,7 @@ def tmp_list(tmp_path, monkeypatch):
     monkeypatch.setattr(approvals, "ALWAYS_FILE", str(tmp_path / "always_allowed.json"))
     monkeypatch.setattr(meals, "MEALS_FILE", str(tmp_path / "meals.json"))
     monkeypatch.setattr(class_alerts, "SENT_FILE", str(tmp_path / "class_alerts.json"))
+    monkeypatch.setattr(event_alerts, "SENT_FILE", str(tmp_path / "event_alerts.json"))
     monkeypatch.setattr(reminders, "STATE_FILE", str(tmp_path / "state.json"))
     monkeypatch.setattr(reminders, "REMINDERS_FILE", str(tmp_path / "reminders.json"))
     monkeypatch.setattr(memory, "MEMORY_FILE", str(tmp_path / "memory.json"))

@@ -18,6 +18,7 @@ import attachments
 import chatlog
 import deliver
 import class_alerts
+import event_alerts
 import compaction
 from agent import TOOLS, reply
 from tools import KID_TOOLS
@@ -346,6 +347,9 @@ def _run_scheduled_jobs():
     # Any online class starting in the next 10 minutes? Its link goes to whoever added it.
     if class_alerts.send_due():
         print("Sent a class alert.")
+    # Birthdays, anniversaries and tomorrow's events: notes for the family app.
+    if event_alerts.send_due():
+        print("Sent a calendar alert.")
     # Is it time for the agent to look things over by itself?
     if check_in_if_due():
         print("The agent checked in and had something to say.")
