@@ -76,3 +76,28 @@ def test_the_door_saves_shows_and_takes_votes(door):  # noqa: F811
     assert status == 200
     assert body["days"]["2026-11-24"]["lunch"] == "Rajma rice"
     assert body["votes"] == {"2026-11-24": {"Aarav": "yum"}}
+
+
+KID = {"chat_id": "app:kid:p1#4", "sender": "Aarav", "sender_id": "kid:p1", "kid": True}
+
+
+def test_buddy_saves_the_school_menu_it_read_and_skips_broken_days(tmp_list):
+    said = tools.run_tool("save_food", {"source": "lunch-menu.pdf", "days": [
+        {"date": "2026-12-01", "lunch": "Rajma rice", "snack": "Fruit"},
+        {"date": "2026-12-02", "breakfast": "Idli"},
+        {"date": "Tuesday", "lunch": "x"},
+        {"date": "2026-12-03"},
+    ]})
+    assert said.startswith("Saved.") and "Rajma rice" in said and "Idli" in said
+    found = food.info("2026-12-01", "2026-12-07")
+    assert sorted(found["days"]) == ["2026-12-01", "2026-12-02"] and found["source"] == "lunch-menu.pdf"
+
+
+def test_saving_no_real_days_says_so(tmp_list):
+    assert tools.run_tool("save_food", {"days": [{"date": "soon", "lunch": "x"}]}).startswith("Error")
+    assert food.info("2000-01-01", "2100-01-01")["days"] == {}
+
+
+def test_kids_cannot_change_the_school_menu(tmp_list):
+    said = tools.run_tool("save_food", {"days": [{"date": "2026-12-01", "lunch": "Pizza"}]}, KID)
+    assert "grown-ups" in said and food.info("2026-12-01", "2026-12-01")["days"] == {}

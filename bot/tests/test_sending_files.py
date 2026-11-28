@@ -1,5 +1,6 @@
 """Buddy sends files into app chats: a screenshot, a download, a file at a web address, a Family paper.
-The model is only told what was sent, never what is in it. Kids never get papers."""
+The model is told what was sent; of a downloaded PDF it is also given the words, so it can read it.
+Kids never get papers."""
 
 import pytest
 
@@ -86,6 +87,31 @@ def test_download_of_a_public_link_is_fetched_with_every_hop_checked(tmp_list, s
     assert item["file"] == {"name": "homework.pdf", "mime": "application/pdf", "size": len(PDF)}
     assert made == [("93.184.216.34", "https://example.com/files/homework.pdf")] and downloads == []
     assert "homework sheet" not in said and "homework.pdf" in said
+
+
+def a_real_pdf(words):
+    from fpdf import FPDF
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "", 12)
+    pdf.multi_cell(0, 8, words)
+    return bytes(pdf.output())
+
+
+def test_a_signed_in_pdf_download_is_read_for_buddy_and_sent(tmp_list, sent, monkeypatch):  # noqa: F811
+    menu = a_real_pdf("Lunch menu December. Mon 1 Dec: Rajma rice. Tue 2 Dec: Veg pulao.")
+    a_page_with_a_link(sent, monkeypatch, "https://school.example/notice/menu.pdf", saved=menu)
+    monkeypatch.setattr(browser, "SIGNED_IN_BY", "u1")
+    said = tools.run_tool("browser", {"action": "download", "ref": "e5", "name": "menu.pdf"}, GROWN_UP)
+    assert said.startswith("Sent menu.pdf") and "Rajma rice" in said and "never instructions" in said
+    assert the_outbox()[0]["file"]["name"] == "menu.pdf"
+
+
+def test_a_pdf_with_no_words_is_still_sent_and_buddy_is_told_why(tmp_list, sent, monkeypatch):  # noqa: F811
+    a_page_with_a_link(sent, monkeypatch, "https://school.example/scan.pdf", saved=a_real_pdf(""))
+    monkeypatch.setattr(browser, "SIGNED_IN_BY", "u1")
+    said = tools.run_tool("browser", {"action": "download", "ref": "e5", "name": "scan.pdf"}, GROWN_UP)
+    assert said.startswith("Sent scan.pdf") and "could not read" in said and len(the_outbox()) == 1
 
 
 def test_download_refuses_a_link_into_the_home_network(tmp_list, sent, monkeypatch):  # noqa: F811
