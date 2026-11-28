@@ -174,6 +174,7 @@ export default function EventScreen() {
           </>
         )}
 
+        {event.kind ? null : (
         <View style={s.repeat}>
           <View style={{ flex: 1 }}>
             <Text style={styles.label}>School event</Text>
@@ -186,6 +187,7 @@ export default function EventScreen() {
             aria-label="School event"
           />
         </View>
+        )}
 
         <View style={s.repeat}>
           <View style={{ flex: 1 }}>
@@ -201,7 +203,9 @@ export default function EventScreen() {
         </View>
 
         <Field label="Where (optional)" value={event.place ?? ""} onChangeText={(v) => set("place", v)} autoCapitalize="sentences" placeholder="School ground" />
-        <Field label="Online link (optional)" value={event.link ?? ""} onChangeText={(v) => set("link", v)} placeholder="https://zoom.us/…" keyboardType="url" />
+        {event.kind ? null : (
+          <Field label="Online link (optional)" value={event.link ?? ""} onChangeText={(v) => set("link", v)} placeholder="https://zoom.us/…" keyboardType="url" />
+        )}
         <Field label="Note (optional)" value={event.note ?? ""} onChangeText={(v) => set("note", v)} autoCapitalize="sentences" placeholder="White kit, water bottle" />
 
         <ErrorText>{error}</ErrorText>

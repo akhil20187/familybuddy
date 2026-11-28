@@ -83,7 +83,7 @@ export default function Notifications() {
         setOn(false);
       }
     } catch (problem) {
-      setError("Couldn't turn notifications on here: " + (problem as Error).message);
+      setError("Couldn't turn notifications on here. In a private or incognito window they don't work: open Buddy in a normal window and try again.");
     } finally {
       setBusy(false);
     }
