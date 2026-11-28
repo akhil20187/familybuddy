@@ -173,14 +173,16 @@ def make_server(port, secret, ask=None):
                 # Only the lists this person may see, each saying who it's for.
                 viewer = (parse_qs(address.query).get("user_id") or [None])[0]
                 seen = sharing.visible(lists.load_all(), viewer)
-                return self.send_json(200, {"lists": [{**entry, **list_sharing(entry["name"], viewer)}
+                return self.send_json(200, {"lists": [{**entry, "label": sharing.label_of(entry["name"]),
+                                                       **list_sharing(entry["name"], viewer)}
                                                       for entry in lists.summary(seen)]})
             if address.path.startswith("/lists/"):
                 name = lists.tidy(unquote(address.path[len("/lists/"):]))
                 viewer = (parse_qs(address.query).get("user_id") or [None])[0]
                 if not sharing.can_see(name, viewer):
                     return self.send_json(404, {"error": "no such list"})
-                return self.send_json(200, {"name": name, "items": lists.full_items(name), **list_sharing(name, viewer)})
+                return self.send_json(200, {"name": name, "label": sharing.label_of(name), "items": lists.full_items(name),
+                                            **list_sharing(name, viewer)})
             if address.path == "/notes":
                 return self.send_json(200, {"facts": memory.facts()})
             if address.path == "/people":
@@ -308,7 +310,7 @@ def make_server(port, secret, ask=None):
                 return self.family_and_calendar(address)
             if address == "/notes" or address.startswith("/notes/"):
                 return self.change_facts(address)
-            match = re.fullmatch(r"/lists/([^/]+)/(add|remove|tick|untick|archive-done|clear|archive|unarchive|edit|share)", address)
+            match = re.fullmatch(r"/lists/([^/]+)/(add|remove|tick|untick|archive-done|clear|archive|unarchive|edit|share|rename)", address)
             if match:
                 return self.change_list(lists.tidy(unquote(match.group(1))), match.group(2))
             if address != "/message":
@@ -430,23 +432,41 @@ def make_server(port, secret, ask=None):
             """Change a list from the app's list screens, as the person the server says is asking."""
             body = self.read_body()
             viewer = str((body or {}).get("user_id") or "") or None
-            # Someone else's private list doesn't exist as far as this person is concerned...
-            if sharing.is_hidden_from(list_name, viewer, lists.load_all()):
+            existing = lists.load_all()
+            # A new list made "just for me" is kept under the person's own name for it (see sharing.py).
+            if (how == "add" and (body or {}).get("private") is True and list_name not in existing
+                    and sharing.is_account(viewer) and not sharing.is_private_key(list_name)
+                    and list_name not in sharing.FAMILY_ONLY):
+                if list_name in sharing.visible(existing, viewer):
+                    return self.send_json(409, {"error": "there's already a list called " + list_name + ". Pick another name"})
+                list_name = sharing.private_key(list_name, viewer)
+            # A list shared between other people doesn't exist as far as this person is concerned...
+            if sharing.is_hidden_from(list_name, viewer, existing):
                 if how == "add":
                     # ...but its name is taken, so a new list can't have it.
-                    return self.send_json(409, {"error": "someone else already has a private list called "
-                                                         + list_name + ". Pick another name"})
+                    return self.send_json(409, {"error": "that name is already used by a list other people share. "
+                                                         "Pick another name"})
                 return self.send_json(404, {"error": "no such list"})
+            if how == "rename":
+                with gateway.TURN_LOCK:
+                    try:
+                        key, said = sharing.rename(list_name, str((body or {}).get("to") or ""), viewer)
+                    except ValueError as problem:
+                        return self.send_json(409, {"error": str(problem)})
+                return self.send_json(200, {"ok": True, "said": said, "list": key, "label": sharing.label_of(key),
+                                            **list_sharing(key, viewer)})
             if how == "share":
                 people = (body or {}).get("people")
                 if people is not None and not (isinstance(people, list) and all(isinstance(p, str) for p in people)):
                     return self.send_json(400, {"error": "people must be a list of account ids"})
                 with gateway.TURN_LOCK:
                     try:
-                        said = sharing.set_people(list_name, viewer, people)
+                        key, said = sharing.set_people(list_name, viewer, people)
                     except ValueError as problem:
                         return self.send_json(409, {"error": str(problem)})
-                return self.send_json(200, {"ok": True, "said": said, **list_sharing(list_name, viewer)})
+                # Making it private, or sharing a private one, can move it to another name it's kept under.
+                return self.send_json(200, {"ok": True, "said": said, "list": key, "label": sharing.label_of(key),
+                                            **list_sharing(key, viewer)})
             whole_list = {
                 "archive-done": lambda: lists.archive_done(list_name),
                 "clear": lambda: lists.clear_list(list_name),
@@ -482,6 +502,7 @@ def make_server(port, secret, ask=None):
                     if is_new:
                         sharing.note_new_list(list_name, viewer, private=body.get("private") is True)
                     list_alerts.note_added(list_name, who, viewer, [lists.as_item(t, list_name)["name"] for t in things])
+                    return self.send_json(200, {"ok": True, "said": sharing.with_labels(said, [list_name]), "list": list_name})
                 elif how == "tick":
                     said = lists.tick_items(list_name, things, by=who)
                 elif how == "untick":

@@ -70,11 +70,11 @@ export default function Lists() {
                 <Pressable
                   key={list.name}
                   accessibilityRole="link"
-                  aria-label={`${pretty(list.name)}, ${summary(list)}`}
+                  aria-label={`${pretty(list.label ?? list.name)}, ${summary(list)}`}
                   onPress={() => router.push({ pathname: "/lists/[name]", params: { name: list.name } })}
                   style={styles.row}
                 >
-                  <Text style={[s.name, list.archived && { color: colors.meta, fontFamily: font.regular }]}>{pretty(list.name)}</Text>
+                  <Text style={[s.name, list.archived && { color: colors.meta, fontFamily: font.regular }]}>{pretty(list.label ?? list.name)}</Text>
                   <Text style={[styles.rowMeta, { marginLeft: "auto" }]}>{summary(list)}</Text>
                   <Text style={styles.chevron}>›</Text>
                 </Pressable>
@@ -112,16 +112,16 @@ export default function Lists() {
                     const listName = newName.trim().toLowerCase();
                     if (!listName) return setNewError("Give the list a name.");
                     if (!firstItem.trim()) return setNewError("Add the first thing on it.");
-                    if ((lists ?? []).some((l) => l.name === listName)) return setNewError("There's already a list with that name.");
+                    if ((lists ?? []).some((l) => (l.label ?? l.name) === listName)) return setNewError("There's already a list with that name.");
                     setSaving(true);
                     setNewError("");
                     try {
-                      await api.addToList(listName, firstItem.trim(), justMe);
+                      const made = await api.addToList(listName, firstItem.trim(), justMe);
                       setMaking(false);
                       setNewName("");
                       setFirstItem("");
                       setJustMe(false);
-                      router.push({ pathname: "/lists/[name]", params: { name: listName } });
+                      router.push({ pathname: "/lists/[name]", params: { name: made?.list ?? listName } });
                     } catch (problem) {
                       setNewError((problem as Error).message);
                     } finally {

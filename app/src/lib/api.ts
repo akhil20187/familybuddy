@@ -43,7 +43,8 @@ export type ChatThread = {
 };
 /** Who a list is for: the whole family, just me, or me and chosen people (account ids). */
 export type ListSharing = { shared: "family" | "me" | "people"; people: string[]; owner: string | null; canChange: boolean };
-export type ListSummary = { name: string; count: number; done: number; archived: boolean } & ListSharing;
+/** `name` is how a list is kept (a private one has a mark after it); `label` is what people see. */
+export type ListSummary = { name: string; label?: string; count: number; done: number; archived: boolean } & ListSharing;
 export type ListItem = {
   name: string;
   due: string | null;
@@ -154,11 +155,14 @@ export const api = {
   makeInvite: () => call<{ code: string; link: string; expiresAt: string }>("POST", "/api/invites"),
   invites: () => call<Invite[]>("GET", "/api/invites"),
   lists: () => call<ListSummary[]>("GET", "/api/lists"),
-  list: (name: string) => call<{ name: string; items: ListItem[] } & ListSharing>("GET", `/api/lists/${encodeURIComponent(name)}`),
-  /** `justMe` only matters when this starts a new list. */
-  addToList: (name: string, text: string, justMe = false) => call("POST", `/api/lists/${encodeURIComponent(name)}/items`, { text, private: justMe }),
+  list: (name: string) => call<{ name: string; label?: string; items: ListItem[] } & ListSharing>("GET", `/api/lists/${encodeURIComponent(name)}`),
+  /** `justMe` only matters when this starts a new list. Answers with how the list is kept. */
+  addToList: (name: string, text: string, justMe = false) =>
+    call<{ list?: string }>("POST", `/api/lists/${encodeURIComponent(name)}/items`, { text, private: justMe }),
   /** null: the whole family. Otherwise the account ids who should see it (you're always one). */
-  shareList: (name: string, people: string[] | null) => call<ListSharing>("POST", `/api/lists/${encodeURIComponent(name)}/share`, { people }),
+  shareList: (name: string, people: string[] | null) =>
+    call<ListSharing & { list?: string }>("POST", `/api/lists/${encodeURIComponent(name)}/share`, { people }),
+  renameList: (name: string, to: string) => call<{ list: string; label: string }>("POST", `/api/lists/${encodeURIComponent(name)}/rename`, { to }),
   tickOff: (name: string, item: string) => call("POST", `/api/lists/${encodeURIComponent(name)}/done`, { item }),
   editItem: (name: string, item: string, text: string) =>
     call("POST", `/api/lists/${encodeURIComponent(name)}/edit`, { item, text }),

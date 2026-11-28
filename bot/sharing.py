@@ -1,5 +1,11 @@
 """Who can see each list: the whole family, just the person who made it, or chosen people.
 
+Private lists ("just me") are kept under a name of their own, like "to-do#p1a2b3c4d" (the
+person's mark after the #p), so two people can each have a private "to-do" without knowing about
+the other's. People only ever see "to-do" (label_of). Family and shared lists use the plain name,
+which is unique in the family. Making a list private, or sharing a private one, moves it between
+the two names; renaming moves it too (see move and rename).
+
 A list with no entry here is a family list: every grown-up sees it. That's every list made
 before lists could be private, so nothing changes for anyone until they choose. The groceries
 always stay a family list (the kids use them on the family iPad).
@@ -15,7 +21,11 @@ Saved in list_sharing.json as {"list name": {"owner": "<id>", "people": ["<id>",
 Like lists.py, this file knows nothing about AI.
 """
 
+import hashlib
+import re
+
 import deliver
+import lists
 import paths
 import store
 
@@ -26,7 +36,41 @@ FAMILY_ONLY = {"groceries"}
 
 
 def tidy(name):
-    return " ".join(str(name or "").lower().split())
+    # The same as lists.tidy, so a list and its entry here always have the same name.
+    return lists.tidy(name or "")
+
+
+PRIVATE_MARK = re.compile(r"#p[0-9a-f]{8}$")
+
+
+def private_key(label, owner):
+    """Where someone's private list called `label` is kept."""
+    return tidy(label) + "#p" + hashlib.sha1(str(owner).encode()).hexdigest()[:8]
+
+
+def is_private_key(key):
+    return bool(PRIVATE_MARK.search(tidy(key)))
+
+
+def label_of(key):
+    """What people see a list called: the name without its private mark."""
+    return PRIVATE_MARK.sub("", tidy(key))
+
+
+def with_labels(text, keys):
+    """Text that names lists by where they're kept, rewritten with the names people see."""
+    for key in sorted((k for k in keys if is_private_key(k)), key=len, reverse=True):
+        text = text.replace(key, label_of(key))
+    return text
+
+
+def resolve(name, viewer, existing):
+    """Which list someone means by a name: their own private one if they have it, else the plain one."""
+    name = tidy(name)
+    if is_private_key(name) or not is_account(viewer):
+        return name
+    own = private_key(name, viewer)
+    return own if own in existing or own in load() else name
 
 
 def viewer_of(chat_id):
@@ -87,6 +131,7 @@ def note_new_list(list_name, viewer, private=False):
     with it); otherwise the new list starts fresh, so "just me" always means just me.
     """
     name = tidy(list_name)
+    private = private or is_private_key(name)
     all_sharing = load()
     old = all_sharing.get(name, {})
     if old.get("people") and viewer in old["people"] and not private:
@@ -112,19 +157,67 @@ def set_people(list_name, viewer, people):
     current = all_sharing.get(name, {})
     owner = current.get("owner")
     if owner and owner != viewer:
-        raise ValueError("only " + (name_of(owner) or "the person who made it") + " can change who sees the " + name + " list")
+        raise ValueError("only " + (name_of(owner) or "the person who made it") + " can change who sees the " + label_of(name) + " list")
     if not owner and not is_admin(viewer):
-        raise ValueError("only the family admin can change who sees the " + name + " list, because nobody owns it yet")
+        raise ValueError("only the family admin can change who sees the " + label_of(name) + " list, because nobody owns it yet")
     if current.get("people") and viewer not in current["people"]:
-        raise ValueError("there is no list called " + name)
+        raise ValueError("there is no list called " + label_of(name))
     entry = {"owner": viewer}
     if people:
         known = {a["id"] for a in accounts()}
         chosen = [p for p in dict.fromkeys(people) if p == viewer or p in known]
         entry["people"] = [viewer] + [p for p in chosen if p != viewer]
+    # Just me: kept under the person's own name for it. Anyone else: under the plain name.
+    label = label_of(name)
+    key = private_key(label, viewer) if entry.get("people") == [viewer] else label
+    if key != name and (key in lists.load_all() or key in all_sharing):
+        if is_private_key(key):
+            raise ValueError("you already have a private list called " + label + ". Rename one of them first")
+        raise ValueError("there's already a list called " + label + " that others can see. Rename this one first")
     all_sharing[name] = entry
     save(all_sharing)
-    return "The " + name + " list is now for " + describe(name, viewer) + "."
+    if key != name:
+        move(name, key)
+    return key, "The " + label + " list is now for " + describe(key, viewer) + "."
+
+
+def move(old, new):
+    """Move a list to a new name it's kept under: items, archived or not, who sees it, waiting notes."""
+    import list_alerts  # here, not at the top: list_alerts uses this file
+
+    old, new = tidy(old), tidy(new)
+    if old in lists.load_all():
+        lists.rename_key(old, new)
+    all_sharing = load()
+    if old in all_sharing:
+        all_sharing[new] = all_sharing.pop(old)
+        save(all_sharing)
+    list_alerts.renamed(old, new)
+
+
+def rename(key, new_label, viewer):
+    """Rename a list. Returns (where it's kept now, a sentence), or raises ValueError saying why not."""
+    key = tidy(key)
+    new_label = " ".join(tidy(new_label).split())
+    if not new_label or len(new_label) > 60 or "#" in new_label or "/" in new_label:
+        raise ValueError("a list name is 1 to 60 letters, without # or /")
+    if key in FAMILY_ONLY or new_label in FAMILY_ONLY:
+        raise ValueError("the groceries list keeps its name")
+    existing = lists.load_all()
+    if key not in existing or not can_see(key, viewer):
+        raise ValueError("there is no list called " + label_of(key))
+    if not can_change(key, viewer):
+        owner = owner_of(key)
+        raise ValueError("only " + ((name_of(owner) or "the person who made it") if owner else "the family admin")
+                         + " can rename the " + label_of(key) + " list")
+    new_key = private_key(new_label, owner_of(key)) if is_private_key(key) else new_label
+    if new_key == key:
+        return key, "The list is already called " + new_label + "."
+    seen_labels = {label_of(k) for k in visible(existing, viewer) if k != key}
+    if new_key in existing or new_key in load() or new_label in seen_labels:
+        raise ValueError("there's already a list called " + new_label)
+    move(key, new_key)
+    return new_key, "Renamed the " + label_of(key) + " list to " + new_label + "."
 
 
 def describe(list_name, viewer):

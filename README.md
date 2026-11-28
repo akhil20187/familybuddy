@@ -216,6 +216,8 @@ Buddy can buzz your phone or computer: when it answers after you've left, when i
 
 A list can be for the whole family, just you, or you and people you pick: use "Who can see this" at the top of a list, or ask Buddy ("start a private list of gift ideas", "share it with Priya"). Nobody else sees a private list, Buddy included. Whoever made a list decides; lists from before this, which nobody owns yet, only the family admin can change. The groceries always stay with the family.
 
+Two people can each have a private list with the same name (say, both a "To-do"), and neither learns about the other's. Family and shared lists need names of their own. Rename a list with **Rename** on its page, or ask Buddy ("rename the trip list to Goa trip"); the same people can do that as can change who sees it, and the groceries keep their name.
+
 ---
 
 ## Updates: getting new features automatically

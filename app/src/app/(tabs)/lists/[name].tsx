@@ -52,6 +52,10 @@ export default function OneList() {
   const [items, setItems] = useState<ListItem[] | null>(null);
   const [archived, setArchived] = useState(false);
   const [sharing, setSharing] = useState<ListSharing | null>(null);
+  // What people see the list called (a private list is kept under a longer name), and a rename in progress.
+  const [listLabel, setListLabel] = useState("");
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameError, setRenameError] = useState("");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -65,6 +69,7 @@ export default function OneList() {
     try {
       const [list, all] = await Promise.all([api.list(name), api.lists()]);
       setItems(list.items);
+      setListLabel(list.label ?? list.name);
       setSharing({ shared: list.shared ?? "family", people: list.people ?? [], owner: list.owner ?? null, canChange: Boolean(list.canChange) });
       setArchived(all.find((l) => l.name === name)?.archived ?? false);
     } catch (problem) {
@@ -90,6 +95,26 @@ export default function OneList() {
     }
   }
 
+  /** The list is kept under a new name now (renamed, made private, or shared): open it there. */
+  const moveTo = (key: string) => router.replace({ pathname: "/lists/[name]", params: { name: key } });
+
+  async function rename() {
+    const to = (renaming ?? "").trim();
+    if (!to) return setRenameError("Type the new name.");
+    if (to.toLowerCase() === listLabel) return setRenaming(null);
+    setBusy("rename");
+    setRenameError("");
+    try {
+      const answer = await api.renameList(name, to);
+      setRenaming(null);
+      moveTo(answer.list);
+    } catch (problem) {
+      setRenameError((problem as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const add = (text = draft.trim()) => {
     if (!text || busy) return;
     act("add", async () => {
@@ -98,7 +123,7 @@ export default function OneList() {
     });
   };
 
-  const word = doneWord(name ?? "");
+  const word = doneWord(listLabel || (name ?? ""));
   const open = (items ?? []).filter((i) => !i.done && !i.archived);
   const done = (items ?? []).filter((i) => i.done && !i.archived);
   const history = (items ?? []).filter((i) => i.archived);
@@ -198,11 +223,34 @@ export default function OneList() {
           {archived ? <Text style={s.shared}>Archived</Text> : null}
         </View>
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10 }}>
-          <Text style={styles.title}>{pretty(name ?? "")}</Text>
+          <Text style={styles.title}>{pretty(listLabel || (name ?? ""))}</Text>
           {items ? <Text style={s.count}>{open.length}</Text> : null}
+          {sharing?.canChange && renaming === null ? (
+            <Pressable accessibilityRole="button" aria-label="Rename this list" onPress={() => { setRenameError(""); setRenaming(listLabel); }} style={{ marginLeft: "auto" }}>
+              <Text style={s.link}>Rename</Text>
+            </Pressable>
+          ) : null}
         </View>
+        {renaming !== null ? (
+          <View style={s.confirm}>
+            <TextInput
+              value={renaming}
+              onChangeText={setRenaming}
+              autoFocus
+              style={s.editInput}
+              aria-label="New name for this list"
+              onSubmitEditing={() => rename()}
+              returnKeyType="done"
+            />
+            <ErrorText>{renameError}</ErrorText>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <View style={{ flex: 1 }}><Button title="Save name" onPress={() => rename()} busy={busy === "rename"} /></View>
+              <View style={{ flex: 1 }}><Button title="Cancel" kind="outline" onPress={() => setRenaming(null)} /></View>
+            </View>
+          </View>
+        ) : null}
 
-        {sharing && me ? <ListSharingBox name={name} info={sharing} meId={me.id} onChanged={load} /> : null}
+        {sharing && me ? <ListSharingBox name={name} info={sharing} meId={me.id} onChanged={(movedTo) => (movedTo ? moveTo(movedTo) : load())} /> : null}
 
         <View style={s.addBox}>
           <TextInput
@@ -211,7 +259,7 @@ export default function OneList() {
             placeholder="Add an item…"
             placeholderTextColor={colors.faint}
             style={s.addInput}
-            aria-label={`Add to ${name}`}
+            aria-label={`Add to ${listLabel || name}`}
             onSubmitEditing={() => add()}
             returnKeyType="done"
           />
@@ -296,7 +344,7 @@ export default function OneList() {
           <View style={{ gap: 10, paddingTop: 12 }}>
             {confirmClear ? (
               <View style={s.confirm}>
-                <Text style={styles.rowText}>Clear everything on {pretty(name ?? "")}? It all goes to History, so nothing is lost.</Text>
+                <Text style={styles.rowText}>Clear everything on {pretty(listLabel || (name ?? ""))}? It all goes to History, so nothing is lost.</Text>
                 <View style={{ flexDirection: "row", gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <Button title="Yes, clear it" busy={busy === "clear"} onPress={() => act("clear", async () => { await api.clearList(name); setConfirmClear(false); })} />

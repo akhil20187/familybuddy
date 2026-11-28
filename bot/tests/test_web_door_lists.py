@@ -14,8 +14,8 @@ def test_lists_page_shows_each_list_with_its_count(door):
     status, body = door("GET", "/lists")
     assert status == 200
     family = {"shared": "family", "people": [], "owner": None, "canChange": False}
-    assert body["lists"] == [{"name": "groceries", "count": 2, "done": 0, "archived": False, **family},
-                             {"name": "repairs", "count": 1, "done": 0, "archived": False, **family}]
+    assert body["lists"] == [{"name": "groceries", "label": "groceries", "count": 2, "done": 0, "archived": False, **family},
+                             {"name": "repairs", "label": "repairs", "count": 1, "done": 0, "archived": False, **family}]
 
 
 def test_one_list_shows_items_with_who_added_them(door):
@@ -29,7 +29,7 @@ def test_one_list_shows_items_with_who_added_them(door):
 
 
 def test_a_missing_list_is_empty_not_an_error(door):
-    assert door("GET", "/lists/nothing-here") == (200, {"name": "nothing-here", "items": [], "shared": "family",
+    assert door("GET", "/lists/nothing-here") == (200, {"name": "nothing-here", "label": "nothing-here", "items": [], "shared": "family",
                                                         "people": [], "owner": None, "canChange": False})
 
 

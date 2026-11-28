@@ -190,6 +190,23 @@ def set_list_archived(list_name, archived):
     return ("Archived the " if archived else "Brought back the ") + list_name + " list."
 
 
+def rename_key(old, new):
+    """Move a whole list to a new name: its items and whether it's archived. Raises ValueError
+    if the new name is taken or the old list isn't there."""
+    old, new = tidy(old), tidy(new)
+    all_lists = load_all()
+    if old not in all_lists:
+        raise ValueError("there is no list called " + old)
+    if new in all_lists:
+        raise ValueError("there is already a list called " + new)
+    all_lists[new] = all_lists.pop(old)
+    save_all(all_lists)
+    meta = load_meta()
+    if old in meta.get("archived", []):
+        meta["archived"] = sorted((set(meta["archived"]) - {old}) | {new})
+        save_meta(meta)
+
+
 def save_all(all_lists):
     """Write every list to the file. Empty lists are dropped."""
     store.write_json(LISTS_FILE, {name: items for name, items in all_lists.items() if items})

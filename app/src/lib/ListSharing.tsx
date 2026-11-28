@@ -16,7 +16,13 @@ export function sharingLabel(info: Pick<ListSharing, "shared" | "people">, meId:
   return (info.people.includes(meId ?? "") ? "You and " : "") + others.join(", ");
 }
 
-export function ListSharingBox({ name, info, meId, onChanged }: { name: string; info: ListSharing; meId: string; onChanged: () => void }) {
+export function ListSharingBox({ name, info, meId, onChanged }: {
+  name: string;
+  info: ListSharing;
+  meId: string;
+  /** Called after a change, with the list's new kept name if it moved (made private, or shared). */
+  onChanged: (movedTo?: string) => void;
+}) {
   const [family, setFamily] = useState<Person[]>([]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -29,8 +35,8 @@ export function ListSharingBox({ name, info, meId, onChanged }: { name: string; 
     setBusy(true);
     setError("");
     try {
-      await api.shareList(name, people);
-      onChanged();
+      const answer = await api.shareList(name, people);
+      onChanged(answer?.list && answer.list !== name ? answer.list : undefined);
     } catch (problem) {
       setError((problem as Error).message);
     } finally {

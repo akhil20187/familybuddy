@@ -147,6 +147,16 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         if (/Content-Type: [^\r\n]*;/.test(body)) return send(res, 400, { error: { message: "Invalid file type" } });
         return send(res, 200, { request_id: "r1", transcript: "add milk to groceries", language_code: "en-IN" });
       }
+      const rename = /^\/lists\/([^/]+)\/rename$/.exec(url.pathname);
+      if (req.method === "POST" && rename) {
+        const old = decodeURIComponent(rename[1]);
+        const { to, user_id } = JSON.parse(body || "{}");
+        if (!sees(old, user_id ?? null)) return send(res, 404, { error: "no such list" });
+        if (bot.lists[to.toLowerCase()]) return send(res, 409, { error: "there's already a list called " + to.toLowerCase() });
+        bot.lists[to.toLowerCase()] = bot.lists[old] ?? [];
+        delete bot.lists[old];
+        return send(res, 200, { ok: true, list: to.toLowerCase(), label: to.toLowerCase() });
+      }
       const share = /^\/lists\/([^/]+)\/share$/.exec(url.pathname);
       if (req.method === "POST" && share) {
         const b = JSON.parse(body || "{}");

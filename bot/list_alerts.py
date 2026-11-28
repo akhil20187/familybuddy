@@ -42,12 +42,24 @@ def note_added(list_name, by_name, by_user, item_names, now=None):
     store.write_json(PENDING_FILE, pending)
 
 
+def renamed(old, new):
+    """A list moved to a new name: waiting notes follow it."""
+    pending = load()
+    changed = False
+    for entry in pending:
+        if entry["list"] == old:
+            entry["list"] = new
+            changed = True
+    if changed:
+        store.write_json(PENDING_FILE, pending)
+
+
 def text_for(entry):
     names = entry["items"]
     shown = ", ".join(names[:SHOW_NAMES]) if len(names) <= SHOW_NAMES else ", ".join(names[:SHOW_NAMES - 1]) + " and " + str(len(names) - SHOW_NAMES + 1) + " more"
     if len(names) <= SHOW_NAMES and len(names) > 1:
         shown = ", ".join(names[:-1]) + " and " + names[-1]
-    return entry["by"] + " added " + shown + " to " + entry["list"].capitalize() + "."
+    return entry["by"] + " added " + shown + " to " + sharing.label_of(entry["list"]).capitalize() + "."
 
 
 def send_due(now=None, send=None):

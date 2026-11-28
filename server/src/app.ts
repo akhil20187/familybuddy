@@ -607,7 +607,8 @@ export async function createServer(
 
   // ---- Lists (kept by Buddy; the server passes them through) ----
   const LISTS_DOWN = "Buddy isn't answering right now. Try again in a minute.";
-  const listName = (c: Context) => c.req.param("name")!.trim().toLowerCase().slice(0, 60);
+  // A list's name as it's kept: up to 60 letters, plus "#p" and a mark for a private list (see bot/sharing.py).
+  const listName = (c: Context) => c.req.param("name")!.trim().toLowerCase().slice(0, 80);
 
   // Each list is for the whole family, just one person, or chosen people (see bot/sharing.py).
   // Buddy decides who sees what, always told who is asking; someone else's private list is "not found".
@@ -678,6 +679,16 @@ export async function createServer(
   app.post("/api/lists/:name/archive", async (c) => {
     const given = await c.req.raw.clone().json().catch(() => ({}));
     return listAction(c, given?.archived === false ? "unarchive" : "archive", () => ({}), false);
+  });
+
+  // Rename a list: its owner (or the admin, for an old list nobody owns). Buddy checks and answers
+  // with where the list is kept now, for the app to open.
+  app.post("/api/lists/:name/rename", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    const to = String((await c.req.json().catch(() => ({})))?.to ?? "").trim();
+    if (!to || to.length > 60) return c.json({ error: "Type the new name (up to 60 characters)." }, 400);
+    return viaBot(c, "POST", listPath(c, "/rename"), { user_id: me.id, to });
   });
 
   // Who can see a list: null for the whole family, or the account ids of the people (you're always one).

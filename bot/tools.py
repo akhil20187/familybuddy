@@ -227,6 +227,18 @@ TOOLS = [
         },
     },
     {
+        "name": "rename_list",
+        "description": (
+            "Rename a list ('call the trip list Goa trip'). Only whoever made it can rename it (for an old "
+            "list nobody owns, only the family admin). The groceries keep their name."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"list": LIST_NAME, "to": {"type": "string", "description": "The new name, one to a few words."}},
+            "required": ["list", "to"],
+        },
+    },
+    {
         "name": "show_lists",
         "description": (
             "Return the names of the lists this person can see, how many items each has, the "
@@ -266,7 +278,9 @@ TOOLS = [
                     "type": "boolean",
                     "description": (
                         "Only when starting a new list that the person says is just for them "
-                        "('my own to-do list', 'a private list'). Lists are for the whole family otherwise."
+                        "('my own to-do list', 'a private list'). Lists are for the whole family otherwise. "
+                        "Different people can each have a private list with the same name; when someone has "
+                        "a private list and a family list with the same name, the list name means their private one."
                     ),
                 },
                 "items": {
@@ -763,6 +777,71 @@ KID_TOOLS = {"make_file", "show_meals", "show_food", "show_timetable", "find_eve
 KID_LISTS = {"groceries"}
 
 
+LIST_TOOLS = ("show_lists", "show_list", "add_items", "tick_items", "remove_items", "share_list", "rename_list")
+
+
+def list_tool(name, tool_input, context, list_name):
+    """The list tools, for whoever is asking. Someone's private list is invisible to everyone else,
+    Buddy included, whatever they ask. A name means the person's own private list if they have one
+    called that, otherwise the family's or shared one (see sharing.resolve)."""
+    viewer = sharing.viewer_of(context.get("chat_id"))
+    existing = lists.load_all()
+    seen = sharing.visible(existing, viewer)
+    named = lambda text: sharing.with_labels(text, set(existing) | set(lists.load_all()))
+    if name == "show_lists":
+        return named(lists.show_lists(seen, note=lambda n: "for " + sharing.describe(n, viewer)))
+    asked = lists.tidy(list_name)
+    key = sharing.resolve(asked, viewer, existing)
+    if (name == "add_items" and tool_input.get("private") is True and sharing.is_account(viewer)
+            and not sharing.is_private_key(key) and asked not in sharing.FAMILY_ONLY):
+        if asked in seen:
+            return ("Error: there is already a list called " + asked + " that others see. Add to that one, or "
+                    "choose another name for the private list.")
+        key = sharing.private_key(asked, viewer)
+    if name == "show_list":
+        return named(lists.show_list(key, seen))
+    if sharing.is_hidden_from(key, viewer, existing):
+        if name == "add_items":
+            return ("Error: there is already a list called " + asked + " that this person can't see (shared "
+                    "between other people). Use another name, like '"
+                    + (str(context.get("sender") or "my").split(" ")[0].lower() + " " + asked) + "'.")
+        return named("There is no list called " + asked + ". " + lists.show_lists(seen))
+    if name == "share_list":
+        who = tool_input.get("who")
+        if who == "people":
+            ids, missing = sharing.ids_for(tool_input.get("people") or [])
+            if missing:
+                return ("Error: no one called " + ", ".join(missing) + " has the family app, so a list can't be shared "
+                        "with them. The others in the app: " + (", ".join(a["name"] for a in sharing.accounts()) or "none yet") + ".")
+            people = [viewer] + ids
+        else:
+            people = [viewer] if who == "just me" else None
+        try:
+            return sharing.set_people(key, viewer, people)[1]
+        except ValueError as problem:
+            return "Error: " + str(problem) + "."
+    if name == "rename_list":
+        try:
+            return sharing.rename(key, tool_input.get("to", ""), viewer)[1]
+        except ValueError as problem:
+            return "Error: " + str(problem) + "."
+    if name in ("tick_items", "remove_items") and key not in existing:
+        return named("There is no list called " + asked + ". " + lists.show_lists(seen))
+    if name == "tick_items":
+        return named(lists.tick_items(key, tool_input.get("items", []), by=context.get("sender")))
+    if name == "remove_items":
+        return named(lists.remove_items(key, tool_input.get("items", [])))
+    # add_items
+    is_new = key not in existing
+    said = lists.add_items(key, tool_input.get("items", []), by=context.get("sender"))
+    if is_new:
+        sharing.note_new_list(key, viewer, private=sharing.is_private_key(key))
+        said += " It is for " + sharing.describe(key, viewer) + "."
+    list_alerts.note_added(key, context.get("sender"), viewer,
+                           [lists.as_item(e, key)["name"] for e in lists.as_entries(tool_input.get("items", []))])
+    return named(said)
+
+
 def run_tool(name, tool_input, context=None):
     """Run the tool the model asked for and return what happened, as a sentence.
 
@@ -776,43 +855,8 @@ def run_tool(name, tool_input, context=None):
             return "That's for grown-ups. On the kids' iPad, Buddy can't do that; ask a grown-up."
         if name in ("show_list", "add_items") and " ".join(str(list_name).lower().split()) not in KID_LISTS:
             return "On the kids' iPad, Buddy can only use the Groceries list."
-    # Someone's private list is invisible to everyone else, Buddy included, whatever they ask.
-    viewer = sharing.viewer_of(context.get("chat_id"))
-    if name in ("show_lists", "show_list", "add_items", "tick_items", "remove_items", "share_list"):
-        seen = sharing.visible(lists.load_all(), viewer)
-        if name == "show_lists":
-            return lists.show_lists(seen, note=lambda n: "for " + sharing.describe(n, viewer))
-        if name == "show_list":
-            return lists.show_list(list_name, seen)
-        if sharing.is_hidden_from(list_name, viewer, lists.load_all()):
-            if name == "add_items":
-                return ("Error: there is already a list called " + lists.tidy(list_name) + " that this person "
-                        "can't see (someone else's private list). Use another name, like '"
-                        + (str(context.get("sender") or "my").split(" ")[0].lower() + " " + lists.tidy(list_name)) + "'.")
-            return "There is no list called " + lists.tidy(list_name) + ". " + lists.show_lists(seen)
-        if name == "share_list":
-            who = tool_input.get("who")
-            if who == "people":
-                ids, missing = sharing.ids_for(tool_input.get("people") or [])
-                if missing:
-                    return ("Error: no one called " + ", ".join(missing) + " has the family app, so a list can't be shared "
-                            "with them. The others in the app: " + (", ".join(a["name"] for a in sharing.accounts()) or "none yet") + ".")
-                people = [viewer] + ids
-            else:
-                people = [viewer] if who == "just me" else None
-            try:
-                return sharing.set_people(list_name, viewer, people)
-            except ValueError as problem:
-                return "Error: " + str(problem) + "."
-    if name == "add_items":
-        is_new = lists.tidy(list_name) not in lists.load_all()
-        said = lists.add_items(list_name, tool_input.get("items", []), by=context.get("sender"))
-        if is_new:
-            sharing.note_new_list(list_name, viewer, private=tool_input.get("private") is True)
-            said += " It is for " + sharing.describe(list_name, viewer) + "."
-        list_alerts.note_added(list_name, context.get("sender"), viewer,
-                               [lists.as_item(e, list_name)["name"] for e in lists.as_entries(tool_input.get("items", []))])
-        return said
+    if name in LIST_TOOLS:
+        return list_tool(name, tool_input, context, list_name)
     if name == "show_meals":
         start, end = str(tool_input.get("from") or ""), str(tool_input.get("to") or "")
         if not (food.is_day(start) and food.is_day(end)):
@@ -863,10 +907,6 @@ def run_tool(name, tool_input, context=None):
             return "Removed it from the family calendar."
         except ValueError as problem:
             return "Could not do that: " + str(problem) + "."
-    if name == "tick_items":
-        return lists.tick_items(list_name, tool_input.get("items", []), by=context.get("sender"))
-    if name == "remove_items":
-        return lists.remove_items(list_name, tool_input.get("items", []))
     if name == "set_reminder":
         return reminders.set_reminder(
             tool_input.get("text", ""),

@@ -49,7 +49,7 @@ def due_summary(today, only=None):
             if not due:
                 continue
             days_left = (due - today).days
-            line = "- " + lists.label(item) + ", on " + list_name
+            line = "- " + lists.label(item) + ", on " + sharing.label_of(list_name)
             if days_left < 0:
                 groups["Overdue"].append(line)
             elif days_left == 0:

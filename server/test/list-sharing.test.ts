@@ -57,3 +57,16 @@ test("Buddy is handed the family's names, again only when they change", async ()
   expect(bot.accounts).toHaveLength(1);
   expect(bot.accounts[0].accounts.map((a: any) => a.name).sort()).toEqual(["Asha", "admin"]);
 });
+
+test("renaming a list passes on who is asking, and Buddy's answer", async () => {
+  const { admin, asha, ashaId } = await family();
+  Object.assign(bot.lists, { trip: [{ name: "tickets", by: "Asha", added: "x" }], "secret#p1234abcd": [{ name: "ring", by: "Asha", added: "x" }] });
+  Object.assign(bot.privateLists, { "secret#p1234abcd": [ashaId] });
+  const r = await asha.call("POST", "/api/lists/trip/rename", { to: "Goa trip" });
+  expect(r.status).toBe(200);
+  expect(r.body).toMatchObject({ list: "goa trip", label: "goa trip" });
+  expect((await asha.call("POST", "/api/lists/goa%20trip/rename", { to: "" })).status).toBe(400);
+  // Someone else's private list: not found, and its long private name gets through intact for its owner.
+  expect((await admin.call("POST", "/api/lists/secret%23p1234abcd/rename", { to: "x" })).status).toBe(404);
+  expect((await asha.call("GET", "/api/lists/secret%23p1234abcd")).status).toBe(200);
+});
