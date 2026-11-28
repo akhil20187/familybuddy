@@ -104,9 +104,18 @@ The last one builds the images from your local code instead of downloading them.
 
 ## Option 2: Railway
 
+### One click
+
+<!-- Replace TEMPLATE_CODE once the template is published (see docs/railway-template.md). -->
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new/template/TEMPLATE_CODE?utm_medium=integration&utm_source=button&utm_campaign=familybuddy)
+
+Click the button, choose an admin password, and Railway sets up the server, the bot, Postgres and a disk, with every secret generated for you. Open the server's address when it's done and go to [First sign-in](#first-sign-in). New releases are installed automatically. How the template is built and kept up to date: [`docs/railway-template.md`](docs/railway-template.md).
+
+### By hand
+
 The repo already contains Railway's settings in `.railway/railway.ts`: two services (`server`, `bot`), a Postgres database and a volume for the bot's data.
 
-### 2a. Deploy from GitHub (recommended, updates itself)
+### 2a. Deploy from GitHub (updates on every push)
 
 1. [Fork](https://github.com/akhil20187/familybuddy/fork) this repo (or use your own copy).
 2. In [Railway](https://railway.com), create a **New Project → Deploy from GitHub repo** and pick your fork. Create two services from the same repo:
