@@ -307,6 +307,11 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     return c.json(rows.map(asMessage));
   }
 
+  /** Collect Buddy's outbox straight away. If that fails, the regular check gets it later. */
+  async function collectNow() {
+    await pollOutbox(pool, config).catch(() => {});
+  }
+
   async function sendIn(c: Context, me: Me, thread: Thread) {
     const body = await c.req.json().catch(() => ({}));
     const text = String(body.text ?? "").trim();
@@ -353,6 +358,9 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
       if (problem instanceof BotUnreachable) return c.json({ mine, error: BOT_DOWN }, 502);
       throw problem;
     }
+    // A question with Yes / No buttons, or a file, that Buddy sent during this turn waits in its
+    // outbox. Collect it now, so it shows with the reply instead of up to 15 seconds later.
+    await collectNow();
     if (!answer.reply) return c.json({ mine, reply: null }, 201);
     const saved2 = await pool.query(
       `INSERT INTO messages (user_id, thread_id, sender, text, outbox_id) VALUES ($1, $2, 'buddy', $3, $4)
@@ -558,6 +566,8 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     }
     const state = ["yes", "always", "no", "late", "code"].includes(answer.outcome) ? answer.outcome : "closed";
     await pool.query(`UPDATE messages SET ask_state = $2 WHERE id = $1`, [question.id, state]);
+    // A file or a new question Buddy sent after the Yes: collect it now (see sendMessage).
+    await collectNow();
     let reply = null;
     if (answer.reply) {
       const saved = await pool.query(

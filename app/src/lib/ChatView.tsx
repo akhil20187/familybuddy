@@ -175,6 +175,8 @@ export function ChatView({ chat, kid }: {
       sending.current = false;
       setAnswering(null);
     }
+    // Buddy may have sent more after the answer (a file, another question): show it now.
+    load();
   }
 
   async function send(given?: string, file?: File) {
@@ -208,6 +210,8 @@ export function ChatView({ chat, kid }: {
       sending.current = false;
       setThinking(false);
     }
+    // A Yes / No question or a file Buddy sent while answering comes with the chat, not the reply.
+    load();
   }
 
   const ready = draft.trim() && !thinking;

@@ -56,6 +56,13 @@ def test_signing_in_hands_the_password_to_the_browser_never_to_the_model(saved):
     assert ["auth", "delete", profile] in [r["args"] for r in saved]  # never left saved on the disk
 
 
+def test_signing_in_starts_from_a_fresh_browser(saved):
+    # A browser still signed in skips the site's sign-in form, and the sign-in would wait for nothing.
+    tools.run_tool("browser", {"action": "sign_in", "login": "School portal"}, ADMIN)
+    commands = [r["args"][:2] for r in saved]
+    assert commands.index(["close"]) < commands.index(["auth", "save"])
+
+
 def test_only_people_allowed_can_sign_in_and_kids_never(saved):
     someone = {**ADMIN, "sender_id": "asha1"}
     assert "only" in tools.run_tool("browser", {"action": "sign_in", "login": "School portal"}, someone).lower()  # not in the family list
@@ -125,10 +132,11 @@ def test_someone_else_using_the_browser_after_a_sign_in_gets_a_fresh_one(saved, 
     monkeypatch.setattr(browser, "use", lambda tool_input: "page")
     tools.run_tool("browser", {"action": "sign_in", "login": "School portal"}, ADMIN)
     assert browser.SIGNED_IN_BY == "admin1"
+    signed_in = len(saved)  # (signing in itself starts from a fresh browser)
     tools.run_tool("browser", {"action": "open", "url": "https://example.com"}, ADMIN)  # the admin carries on
-    assert ["close"] not in [r["args"] for r in saved]
+    assert ["close"] not in [r["args"] for r in saved[signed_in:]]
     tools.run_tool("browser", {"action": "open", "url": "https://example.com"}, {**ADMIN, "sender_id": "asha1"})
-    assert ["close"] in [r["args"] for r in saved]  # closed first: the admin's sign-in is gone
+    assert ["close"] in [r["args"] for r in saved[signed_in:]]  # closed first: the admin's sign-in is gone
     assert browser.SIGNED_IN_BY is None
 
 

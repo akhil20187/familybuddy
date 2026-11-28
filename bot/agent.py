@@ -245,7 +245,8 @@ def reply(messages, ask=ask_model, context=None, tools=None, stats=None, outside
                     "done, do not repeat any step: write your reply again, saying what was done.)")})
                 continue
             still_open = plan.open_steps()
-            if not still_open:
+            if not still_open or asked_first:
+                # Waiting for the family's Yes: the rest of the plan carries on once they answer.
                 return answer
             if pushes < PLAN_PUSHES:
                 # Not the final reply after all: the plan says there is more to do.
