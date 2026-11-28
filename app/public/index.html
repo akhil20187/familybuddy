@@ -30,6 +30,20 @@
         flex: 1;
       }
     </style>
+    <script>
+      // Install as an app: the browser offers this only once, often before the app has loaded,
+      // so keep it here for the "Install Buddy" banner (src/lib/InstallBanner.tsx).
+      window.addEventListener("beforeinstallprompt", function (e) {
+        e.preventDefault();
+        window.__installPrompt = e;
+        window.dispatchEvent(new Event("buddy-installable"));
+      });
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("/sw.js").catch(function () {});
+        });
+      }
+    </script>
   </head>
 
   <body>

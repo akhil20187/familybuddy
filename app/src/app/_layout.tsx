@@ -11,6 +11,7 @@ import { Redirect, Stack, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { InstallBanner } from "@/lib/InstallBanner";
 import { SessionProvider, useSession } from "@/lib/session";
 import { colors } from "@/lib/theme";
 
@@ -37,7 +38,15 @@ function Guard() {
   } else if (!open) {
     return <Redirect href="/sign-in" />;
   }
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.cream } }} />;
+  const stack = <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.cream } }} />;
+  // A grown-up who just signed in on the web is offered to install Buddy as an app.
+  if (!me) return stack;
+  return (
+    <View style={{ flex: 1 }}>
+      <InstallBanner />
+      {stack}
+    </View>
+  );
 }
 
 export default function Layout() {

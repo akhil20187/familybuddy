@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api, type FamilyPerson, type Person } from "@/lib/api";
 import { Avatar } from "@/lib/Avatar";
 import { saveFamilyName, useFamilyName } from "@/lib/familyName";
+import { InstallRow } from "@/lib/InstallBanner";
 import { useSession } from "@/lib/session";
 import { colors, font, personColour } from "@/lib/theme";
 import { Button, ErrorText, Field, Page, SectionHeading, styles } from "@/lib/ui";
@@ -197,6 +198,7 @@ export default function Me() {
           <View>
             <Row title="Files" href="/files" />
             <Row title="Change password" href="/password" />
+            <InstallRow />
           </View>
         </View>
 
