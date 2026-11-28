@@ -78,3 +78,16 @@ test("a code box: the code is passed straight to Buddy and never stored by the s
   const stored = await server.pool.query(`SELECT * FROM messages`);
   expect(JSON.stringify(stored.rows)).not.toContain("482913");
 });
+
+test("a question Buddy asks while answering is in the chat as soon as the reply is, without waiting for the regular check", async () => {
+  const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha", "Asha");
+  const chat = (await asha.call("POST", "/api/chats")).body;
+  bot.options.duringTurn = (msg) =>
+    bot.outbox.push({ id: 900, chat_id: `${msg.chat_id}#${msg.thread}`, text: "Asha, shall I sign in?", at: "x", ask: "q1", choices: ["yes", "no"] });
+  const sent = await asha.call("POST", `/api/chats/${chat.id}/messages`, { text: "check the school portal" });
+  expect(sent.body.reply.text).toBe("ok: check the school portal");
+  const messages = (await asha.call("GET", `/api/chats/${chat.id}/messages`)).body;
+  expect(messages.map((m: any) => m.text)).toEqual(["check the school portal", "Asha, shall I sign in?", "ok: check the school portal"]);
+  expect(messages[1].ask).toMatchObject({ choices: ["yes", "no"], state: "open" });
+});

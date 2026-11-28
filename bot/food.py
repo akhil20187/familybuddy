@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 FOOD_FILE = paths.data("food.json")
 MEALS = ("breakfast", "snack", "lunch")
 VOTES = ("yum", "no")
+MEAL_LETTERS = 300
 ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -47,7 +48,8 @@ def is_day(text):
 def clean_day(given):
     """One day's food, tidied: each meal a short line. None when nothing is on it."""
     given = given if isinstance(given, dict) else {}
-    day = {meal: " ".join(str(given.get(meal) or "").split())[:120] for meal in MEALS}
+    # A school lunch can be a long list of dishes, so a meal gets more room than the note.
+    day = {meal: " ".join(str(given.get(meal) or "").split())[:MEAL_LETTERS] for meal in MEALS}
     day["note"] = " ".join(str(given.get("note") or "").split())[:120]
     return day if any(day.values()) else None
 

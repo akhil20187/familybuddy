@@ -68,7 +68,15 @@ export async function botPost(config: Config, path: string, body: unknown) {
  * A late reply names its thread ("app:<user>#<thread>") and goes back there. Anything else
  * (reminders, routines, class alerts) goes into the chat the person used most recently.
  */
-export async function pollOutbox(pool: pg.Pool, config: Config, notifier?: Notifier) {
+export function pollOutbox(pool: pg.Pool, config: Config, notifier?: Notifier): Promise<void> {
+  // One collection at a time: the timer and a chat turn can both ask for one at once.
+  const run = outboxQueue.then(() => collectOutbox(pool, config, notifier));
+  outboxQueue = run.catch(() => {});
+  return run;
+}
+let outboxQueue: Promise<void> = Promise.resolve();
+
+async function collectOutbox(pool: pg.Pool, config: Config, notifier?: Notifier) {
   const cursor = await pool.query(`SELECT last_id FROM outbox_cursor WHERE id = 1`);
   const after = cursor.rows[0]?.last_id ?? 0;
   const res = await fetch(`${config.botUrl}/outbox?after=${after}`, {

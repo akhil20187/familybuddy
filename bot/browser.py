@@ -119,7 +119,9 @@ TOOL = {
         "covers the page, close it first: press the option that declines or rejects, never one "
         "that agrees or accepts. 'download' with 'ref' set to a link or button's tag, and 'name' "
         "set to a file name with its ending (for example 'homework.pdf'), saves the file it leads "
-        "to and sends it to the person's chat; you are only told it was sent. 'screenshot' sends a "
+        "to and sends it to the person's chat. For a PDF you are also given its words, so you can "
+        "read it, for example a lunch menu or a notice; for other files you are only told it was sent. "
+        "'screenshot' sends a "
         "picture of the page to the person's chat. You do not see the picture yourself, so use "
         "it only when they ask to see the page, and first make sure from the title and the list "
         "that you are on the page they asked for. If the title or the list shows a check that you "
@@ -624,6 +626,12 @@ def sign_in(login_name, context):
     check_public(login["url"])
     global SIGNED_IN_BY
     profile = "fb-" + uuid.uuid4().hex[:10]  # a throwaway name, deleted again below
+    # Start from a fresh browser. One still signed in from a few minutes ago skips the site's
+    # sign-in form, and the sign-in would then wait for boxes that never come.
+    try:
+        run_command(["close"])
+    except ValueError:
+        pass  # nothing was open
     try:
         # Recorded first: a sign-in that fails half-way may still have signed in.
         SIGNED_IN_BY = str(context.get("sender_id"))

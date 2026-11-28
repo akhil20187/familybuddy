@@ -444,3 +444,15 @@ def test_old_thinking_is_cleared_when_a_file_changes_which_tools_are_offered(cha
     assert "Milk is on the list." in seen[-1]["messages"]            # the answer itself stays
     gateway.handle_message(words_only("how much?"), ask=ask)
     assert "tied-to-the-old-tools" not in seen[-1]["messages"]
+
+
+def test_a_hole_in_a_table_is_read_from_the_page():
+    # A school menu left out one line of its drawing, so Friday's date box was never found.
+    words_at = {(0, 0, 10, 10): "Thu", (10, 0, 20, 10): "Fri", (0, 10, 10, 20): "26-11"}
+
+    class Page:
+        def crop(self, box):
+            return type("Part", (), {"extract_text": lambda self: words_at.get(tuple(box), "27-11")})()
+
+    table = type("Table", (), {"cells": [(0, 0, 10, 10), (10, 0, 20, 10), (0, 10, 10, 20)]})()
+    assert attachments.table_rows(Page(), table) == [["Thu", "Fri"], ["26-11", "27-11"]]

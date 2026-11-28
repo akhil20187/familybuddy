@@ -42,7 +42,9 @@ CODE_WAITING = ("Not done yet. The person has been sent a box in the app to type
                 "type the code they were sent into the box under your message, and that you'll carry on once "
                 "they send it. Don't talk about buttons. Do not say it was done.")
 NOT_DONE = ("Not done yet. This step needs the family's Yes, so they have been sent a question with "
-            "Yes and No buttons. Tell them you are waiting for their answer. Do not say it was done.")
+            "Yes and No buttons. Stop here and tell them, in one short sentence, that you'll carry on "
+            "with the rest by yourself as soon as they tap Yes (they don't need to ask again). Do not "
+            "list the steps still to do. Do not say it was done.")
 
 
 def load():

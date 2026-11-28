@@ -19,7 +19,7 @@ export type FakeBot = {
   always: Record<string, string[]>;
   received: { chat_id: string; name: string; user_id: string; text: string; thread?: string; kid?: boolean }[];
   /** How long the pretend Buddy takes to answer. */
-  options: { delayMs: number };
+  options: { delayMs: number; duringTurn?: (msg: any) => void };
   /** The pretend Buddy's lists: list name -> items. */
   lists: Record<string, { name: string; by: string | null; added: string; done?: { by: string | null; at: string } | null; archived?: string | null }[]>;
   /** Private lists: name -> the account ids who see it (others get 404, or 409 when adding). */
@@ -53,7 +53,9 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
     outbox: [], received: [], privateLists: {}, shares: [], accounts: [], clocks: [], options: { delayMs: 0 }, lists: {}, facts: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [], logins: [], always: {}, files: {}, filesDone: [], papers: [],
   };
-  let nextId = 1000;
+  // Like the real outbox, each new number is above every one already in it, given when the
+  // message goes in. (Tests that put a message in by hand use numbers like 900.)
+  const nextId = () => Math.max(0, ...bot.outbox.map((i) => i.id)) + 1;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
@@ -283,7 +285,7 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
           return send(res, 200, { outcome: "bad code", reply: null, outbox_id: null });
         }
         const reply = b.choice === "no" ? "Cancelled. Nothing was done." : "Done: " + b.choice;
-        const outbox_id = nextId++;
+        const outbox_id = nextId();
         bot.outbox.push({ id: outbox_id, chat_id: asked.chat_id, text: reply, at: "x" });
         return send(res, 200, { outcome: b.choice, reply, outbox_id });
       }
@@ -314,8 +316,10 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       bot.received.push(msg);
       // Like the real door, the reply also waits in the outbox.
       const reply = "ok: " + msg.text;
-      const outbox_id = nextId++;
       setTimeout(() => {
+        // Something Buddy sends while it works, such as a Yes / No question, goes in first.
+        bot.options.duringTurn?.(msg);
+        const outbox_id = nextId();
         // A reply names its thread, as the real door does.
         bot.outbox.push({ id: outbox_id, chat_id: msg.thread ? `${msg.chat_id}#${msg.thread}` : msg.chat_id, text: reply, at: "x" });
         if (res.destroyed) return;

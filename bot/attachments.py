@@ -145,6 +145,7 @@ def table_rows(page, table):
     lefts = sorted({round(side, 1) for box in table.cells for side in (box[0], box[2])})
     tops = sorted({round(side, 1) for box in table.cells for side in (box[1], box[3])})
     rows = [["" for _ in lefts[:-1]] for _ in tops[:-1]]
+    filled = set()
     for box in table.cells:
         words = " ".join((page.crop(box).extract_text() or "").split())
         for down in range(len(tops) - 1):
@@ -152,6 +153,14 @@ def table_rows(page, table):
                 if (box[0] - 1 <= lefts[across] and lefts[across + 1] <= box[2] + 1
                         and box[1] - 1 <= tops[down] and tops[down + 1] <= box[3] + 1):
                     rows[down][across] = words
+                    filled.add((down, across))
+    # A box whose line was left out of the drawing is not found as a box at all, which leaves a
+    # hole in the table (a school menu lost Friday's date this way). Read those places directly.
+    for down in range(len(tops) - 1):
+        for across in range(len(lefts) - 1):
+            if (down, across) not in filled:
+                place = (lefts[across], tops[down], lefts[across + 1], tops[down + 1])
+                rows[down][across] = " ".join((page.crop(place).extract_text() or "").split())
     return rows
 
 
