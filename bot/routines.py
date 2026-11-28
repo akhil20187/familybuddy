@@ -171,11 +171,11 @@ def run_due(now=None, ask=None, send=None):
     """Run every routine whose time has come. Returns what was told to whom."""
     from agent import reply
     from model import ask_model
-    from deliver import send_message
+    from deliver import sender
     from tools import TOOLS
 
     now = now or datetime.now()
-    ask, send = ask or ask_model, send or send_message
+    ask, send = ask or ask_model, send or sender("routine")
     looking = [tool for tool in TOOLS if tool["name"] in LOOKING_TOOLS]
     told = []
     for routine in due(now):

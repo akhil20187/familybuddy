@@ -336,9 +336,11 @@ TOOLS = [
         "name": "set_reminder",
         "description": (
             "Set a reminder. At the given time the bot sends a message, by itself, into "
-            "the current chat. Use when someone says 'remind me', and also on your own "
-            "judgement when someone mentions something dated that a nudge would help with. "
-            "A dated item such as a bill still goes on its list with a due date as well."
+            "the current chat, and the person gets a notification. Use when someone says 'remind me', "
+            "and also on your own judgement when someone mentions something dated that a nudge would "
+            "help with. A dated item such as a bill still goes on its list with a due date as well. "
+            "A reminder is only for the person asking, unless they clearly say it is for everyone "
+            "(\"remind everyone\", \"remind the family\", \"tell all of us\"): then set for_everyone."
         ),
         "input_schema": {
             "type": "object",
@@ -354,6 +356,13 @@ TOOLS = [
                         "Work it out from the current date and time you were given. If the person "
                         "asked for a reminder but gave no time of day, ask them. When you are "
                         "setting one on your own judgement, choose a sensible time yourself."
+                    ),
+                },
+                "for_everyone": {
+                    "type": "boolean",
+                    "description": (
+                        "True only when the person explicitly asked for the whole family to be reminded. "
+                        "Leave it out otherwise: the reminder is then just for them."
                     ),
                 },
             },
@@ -802,6 +811,8 @@ def run_tool(name, tool_input, context=None):
             tool_input.get("when", ""),
             chat_id=context.get("chat_id"),
             by=context.get("sender", "you"),
+            # A kid on the family iPad can only remind themselves.
+            everyone=tool_input.get("for_everyone") is True and not context.get("kid"),
         )
     # A kid sees and cancels only their own reminders.
     own_only = context.get("chat_id") if context.get("kid") else None

@@ -1,5 +1,6 @@
 // The server's own tables (Better Auth makes its own, see auth.ts).
 import type pg from "pg";
+import { createPushTables } from "./push.js";
 
 export async function createTables(pool: pg.Pool) {
   await pool.query(`
@@ -103,7 +104,14 @@ export async function createTables(pool: pg.Pool) {
     ALTER TABLE messages ADD COLUMN IF NOT EXISTS paper_id integer;
     -- A grown-up deleted this message's file (Me → Files); the message says so.
     ALTER TABLE messages ADD COLUMN IF NOT EXISTS file_removed boolean NOT NULL DEFAULT false;
+    -- A message from Buddy for several people at once (see pollOutbox): who already has their copy.
+    CREATE TABLE IF NOT EXISTS group_deliveries (
+      outbox_id  integer NOT NULL,
+      user_id    text NOT NULL,
+      PRIMARY KEY (outbox_id, user_id)
+    );
   `);
+  await createPushTables(pool);
   await moveOldMessagesIntoThreads(pool);
 }
 
@@ -120,5 +128,5 @@ export async function moveOldMessagesIntoThreads(pool: pg.Pool) {
 
 /** Empty every table. Only for the automatic checks. */
 export async function wipe(pool: pg.Pool) {
-  await pool.query(`TRUNCATE invites, messages, threads, photos, papers, logins, kid_sessions, devices, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
+  await pool.query(`TRUNCATE invites, messages, group_deliveries, push_devices, notify_prefs, push_waiting, threads, photos, papers, logins, kid_sessions, devices, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
 }

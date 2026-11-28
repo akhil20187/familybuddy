@@ -239,7 +239,7 @@ def answer_app_press(number, choice, user_id, ask=ask_model, code=None):
         answer = _settle(outcome, question, ask, code=code)
         log = chatlog.log_name(question["chat_id"], question.get("thread"))
         # The reply also waits in the outbox, so the app adds it only once.
-        number = deliver.send_message(log, answer) if answer else None
+        number = deliver.send_message(log, answer, kind="reply") if answer else None
         return {"outcome": outcome, "reply": answer, "outbox_id": number}
 
 

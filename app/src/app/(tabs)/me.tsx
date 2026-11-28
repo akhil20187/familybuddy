@@ -7,6 +7,7 @@ import { api, type FamilyPerson, type Person } from "@/lib/api";
 import { Avatar } from "@/lib/Avatar";
 import { saveFamilyName, useFamilyName } from "@/lib/familyName";
 import { InstallRow } from "@/lib/InstallBanner";
+import { forgetThisDevice } from "@/lib/notifications";
 import { useSession } from "@/lib/session";
 import { colors, font, personColour } from "@/lib/theme";
 import { Button, ErrorText, Field, Page, SectionHeading, styles } from "@/lib/ui";
@@ -58,6 +59,8 @@ export default function Me() {
   }
 
   async function signOut() {
+    // This device stops getting your notifications.
+    await forgetThisDevice();
     await api.signOut().catch(() => {});
     setMe(null);
     // On the family iPad, signing out hands it back to the kids.
@@ -196,6 +199,7 @@ export default function Me() {
         <View style={{ gap: 4 }}>
           <SectionHeading>For me</SectionHeading>
           <View>
+            <Row title="Notifications" href="/notifications" />
             <Row title="Files" href="/files" />
             <Row title="Change password" href="/password" />
             <InstallRow />
@@ -232,6 +236,7 @@ export default function Me() {
                       setIpadStep("busy");
                       setIpadError("");
                       try {
+                        await forgetThisDevice();
                         await api.makeFamilyIpad();
                         setDevice({ familyIpad: true, kid: null });
                         setMe(null);

@@ -39,6 +39,7 @@ Variables:
 | `WORKER_SECRET` | `${{server.WORKER_SECRET}}` | shared with the server |
 | `PORT` | `8787` | so the health check reaches Buddy |
 | `FIRECRAWL_API_KEY` | *(empty)* | optional: "Lets Buddy search the web. Get a key at firecrawl.dev" |
+| `TZ` | `${{server.TZ}}` | the same clock as the server |
 
 ### `server`
 
@@ -61,6 +62,7 @@ Variables:
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` | |
 | `BOT_URL` | `http://${{bot.RAILWAY_PRIVATE_DOMAIN}}:8787` | private network, never public |
 | `PUBLIC_URL` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` | used in invite links |
+| `TZ` | `UTC` | "Your time zone, like Asia/Kolkata or Europe/London. Reminders and quiet hours follow it." |
 
 Click **Create Template**. Then on the Templates page, **Publish** it: give it a description, category (e.g. *Other* / *AI*) and paste the template README below. Deploy it once from scratch yourself to check it works; Railway asks you to confirm that before publishing.
 

@@ -3,6 +3,7 @@
 from datetime import date, datetime
 
 import lists
+import deliver
 import reminders
 
 TODAY = date(2026, 11, 15)
@@ -49,14 +50,15 @@ def test_summary_goes_out_once_a_day_after_the_set_hour(tmp_list, monkeypatch):
     assert reminders.send_summary_if_due(too_early, send=fake_send) == 0
 
     morning = datetime(2026, 11, 15, 8, 5)
-    assert reminders.send_summary_if_due(morning, send=fake_send) == 2
-    assert sent == ["111", "222"]
+    # Each Telegram person, and once for the whole family in the app (the server copies it to each).
+    assert reminders.send_summary_if_due(morning, send=fake_send) == 3
+    assert sent == ["111", "222", "app:*family"]
 
     later_same_day = datetime(2026, 11, 15, 14, 0)
     assert reminders.send_summary_if_due(later_same_day, send=fake_send) == 0
 
     next_morning = datetime(2026, 11, 16, 9, 0)
-    assert reminders.send_summary_if_due(next_morning, send=fake_send) == 2
+    assert reminders.send_summary_if_due(next_morning, send=fake_send) == 3
 
 
 def test_a_quiet_day_sends_nothing_but_still_counts_as_checked(tmp_list, monkeypatch):
@@ -115,6 +117,30 @@ def test_a_reminder_missed_while_the_laptop_was_off_is_sent_late_and_says_so(tmp
     sent = []
     reminders.send_due_reminders(datetime(2026, 11, 15, 21, 30), send=lambda c, t: sent.append(t))
     assert sent == ["Reminder for Asha: call Ramesh (this was due at 18:00 on Sunday 15 November)"]
+
+
+def test_a_reminder_for_everyone_goes_to_the_whole_family(tmp_list):
+    said = reminders.set_reminder("pay the electricity bill", "2026-11-15 18:00", chat_id="app:u1#3", by="Asha",
+                                  now=NOW, everyone=True)
+    assert "for everyone" in said
+    assert "from Asha, for everyone" in reminders.show_reminders()
+    sent = []
+    reminders.send_due_reminders(datetime(2026, 11, 15, 18, 0), send=lambda c, t: sent.append((c, t)))
+    assert sent == [("app:*family", "Reminder from Asha: pay the electricity bill")]
+
+
+def test_a_reminder_for_everyone_set_on_telegram_also_reaches_that_chat(tmp_list):
+    reminders.set_reminder("pay the bill", "2026-11-15 18:00", chat_id=111, by="Asha", now=NOW, everyone=True)
+    sent = []
+    reminders.send_due_reminders(datetime(2026, 11, 15, 18, 0), send=lambda c, t: sent.append(c))
+    assert sent == ["app:*family", 111]
+
+
+def test_reminders_are_labelled_for_notifications(tmp_list):
+    reminders.set_reminder("call Ramesh", "2026-11-15 18:00", chat_id="app:u1", by="Asha", now=NOW)
+    reminders.send_due_reminders(datetime(2026, 11, 15, 18, 0))
+    item = deliver.outbox_since(0)[-1]
+    assert (item["chat_id"], item["kind"]) == ("app:u1", "reminder")
 
 
 def test_cancelling_a_reminder(tmp_list):

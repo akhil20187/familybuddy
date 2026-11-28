@@ -97,7 +97,8 @@ def test_the_morning_summary_and_the_check_in_do_not_wipe_each_others_notes(tmp_
     ask, seen = recording_model([text("NOTHING")])
     quiet = lambda chat_id, words: None
 
-    assert reminders.send_summary_if_due(datetime(2026, 11, 15, 8, 5), send=quiet) == 1
+    # One Telegram person, and the whole family in the app.
+    assert reminders.send_summary_if_due(datetime(2026, 11, 15, 8, 5), send=quiet) == 2
     review.check_in_if_due(EVENING, ask=ask, send=quiet)
     # The summary must still know it already went out today.
     assert reminders.send_summary_if_due(datetime(2026, 11, 15, 20, 0), send=quiet) == 0

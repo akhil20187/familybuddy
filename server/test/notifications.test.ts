@@ -1,0 +1,159 @@
+// Notifications: each grown-up turns them on per device, chooses what they hear about, and gets
+// Buddy's replies, questions, reminders and family alerts there. Quiet hours hold things back.
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { createServer, type Server } from "../src/app.js";
+import { DeviceGone, quietUntil, type Device } from "../src/push.js";
+import { client, joinAs, signInAdmin, startFakeBot, testConfig, type FakeBot } from "./helpers.js";
+
+let bot: FakeBot;
+let server: Server;
+let sent: { endpoint: string; note: any }[];
+let gone: Set<string>;
+let clock: Date;
+
+beforeEach(async () => {
+  bot = await startFakeBot();
+  sent = [];
+  gone = new Set();
+  clock = new Date(2026, 10, 28, 12, 0); // midday: outside the usual quiet hours
+  server = await createServer(testConfig(bot.url), {
+    wipe: true,
+    now: () => clock,
+    sendPush: async (device: Device, payload: string) => {
+      if (gone.has(device.endpoint)) throw new DeviceGone();
+      sent.push({ endpoint: device.endpoint, note: JSON.parse(payload) });
+    },
+  });
+});
+afterEach(async () => {
+  await server.close();
+  await bot.close().catch(() => {});
+});
+
+const device = (name: string) => ({ endpoint: `https://push.example.com/${name}`, keys: { p256dh: "BKey-" + name, auth: "auth" + name } });
+
+async function family() {
+  const admin = await signInAdmin(server);
+  const asha = await joinAs(server, admin, "asha", "Asha");
+  const ashaId = (await asha.call("GET", "/api/me")).body.id;
+  const adminId = (await admin.call("GET", "/api/me")).body.id;
+  return { admin, asha, ashaId, adminId };
+}
+
+test("the screen gets the server's public key and default choices; the key stays the same", async () => {
+  const { asha } = await family();
+  const first = await asha.call("GET", "/api/notifications");
+  expect(first.status).toBe(200);
+  expect(first.body.key).toMatch(/^[A-Za-z0-9_-]{80,}$/);
+  expect(first.body.prefs).toMatchObject({ chats: true, reminders: true, events: true, papers: true, lists: false, quiet: { from: "22:00", to: "07:00" } });
+  expect(first.body.devices).toBe(0);
+  expect((await asha.call("GET", "/api/notifications")).body.key).toBe(first.body.key);
+  expect((await client(server).call("GET", "/api/notifications")).status).toBe(401);
+});
+
+test("a device is turned on, gets a test note, and can be turned off", async () => {
+  const { asha } = await family();
+  expect((await asha.call("POST", "/api/notifications/devices", device("phone"))).status).toBe(201);
+  expect((await asha.call("POST", "/api/notifications/devices", { endpoint: "http://not-safe", keys: {} })).status).toBe(400);
+  expect((await asha.call("GET", "/api/notifications")).body.devices).toBe(1);
+  await asha.call("POST", "/api/notifications/test");
+  expect(sent).toHaveLength(1);
+  expect(sent[0].note).toMatchObject({ title: "Buddy", url: "/me" });
+  await asha.call("POST", "/api/notifications/devices/remove", { endpoint: device("phone").endpoint });
+  await asha.call("POST", "/api/notifications/test");
+  expect(sent).toHaveLength(1);
+});
+
+test("a late reply from Buddy tells only that person, and opens their chat", async () => {
+  const { admin, asha, ashaId } = await family();
+  await asha.call("POST", "/api/notifications/devices", device("asha"));
+  await admin.call("POST", "/api/notifications/devices", device("admin"));
+  const chat = (await asha.call("POST", "/api/chats")).body;
+  bot.outbox.push({ id: 50, chat_id: `app:${ashaId}#${chat.id}`, text: "Here's the plan for Saturday", at: "x", kind: "reply" });
+  await server.pollOutbox();
+  await server.pollOutbox(); // collected once, told once
+  expect(sent).toEqual([{ endpoint: device("asha").endpoint, note: { title: "Buddy", body: "Here's the plan for Saturday", url: `/chat/${chat.id}`, tag: `chat-${chat.id}` } }]);
+});
+
+test("a question from Buddy says so", async () => {
+  const { asha, ashaId } = await family();
+  await asha.call("POST", "/api/notifications/devices", device("asha"));
+  const chat = (await asha.call("POST", "/api/chats")).body;
+  bot.outbox.push({ id: 51, chat_id: `app:${ashaId}#${chat.id}`, text: "Shall I sign in?", at: "x", ask: "q1", choices: ["yes", "no"] });
+  await server.pollOutbox();
+  expect(sent[0].note.title).toBe("Buddy has a question");
+});
+
+test("a message for the whole family reaches every grown-up's chat once, and each is told", async () => {
+  const { admin, asha } = await family();
+  await asha.call("POST", "/api/notifications/devices", device("asha"));
+  await admin.call("POST", "/api/notifications/devices", device("admin"));
+  bot.outbox.push({ id: 60, chat_id: "app:*family", text: "Reminder from Asha: pay the electricity bill", at: "x", kind: "reminder" });
+  await server.pollOutbox();
+  await server.pollOutbox();
+  expect(sent.map((s) => s.endpoint).sort()).toEqual([device("admin").endpoint, device("asha").endpoint]);
+  for (const who of [asha, admin]) {
+    const texts = (await who.call("GET", "/api/messages")).body.map((m: any) => m.text);
+    expect(texts.filter((t: string) => t.includes("electricity"))).toHaveLength(1);
+  }
+});
+
+test("a message for some people reaches only them", async () => {
+  const { admin, asha, ashaId } = await family();
+  await asha.call("POST", "/api/notifications/devices", device("asha"));
+  await admin.call("POST", "/api/notifications/devices", device("admin"));
+  bot.outbox.push({ id: 61, chat_id: `app:*to:${ashaId}`, text: "Gift ideas is due tomorrow", at: "x", kind: "summary" });
+  await server.pollOutbox();
+  expect(sent.map((s) => s.endpoint)).toEqual([device("asha").endpoint]);
+  expect((await admin.call("GET", "/api/messages")).body).toEqual([]);
+});
+
+test("someone who turned a kind off isn't told, but the message still lands in the chat", async () => {
+  const { asha, ashaId } = await family();
+  await asha.call("POST", "/api/notifications/devices", device("asha"));
+  const saved = await asha.call("PUT", "/api/notifications/prefs", { events: false, quiet: null, nonsense: true });
+  expect(saved.body).toMatchObject({ events: false, chats: true, quiet: null });
+  expect(saved.body.nonsense).toBeUndefined();
+  bot.outbox.push({ id: 70, chat_id: `app:${ashaId}`, text: "Sports day tomorrow at 9", at: "x", kind: "event" });
+  await server.pollOutbox();
+  expect(sent).toEqual([]);
+  expect((await asha.call("GET", "/api/messages")).body.at(-1).text).toBe("Sports day tomorrow at 9");
+});
+
+test("during quiet hours an alert waits for the morning, but a reminder at a chosen time doesn't", async () => {
+  const { asha, ashaId } = await family();
+  await asha.call("POST", "/api/notifications/devices", device("asha"));
+  clock = new Date(2026, 10, 28, 23, 30);
+  bot.outbox.push({ id: 80, chat_id: `app:${ashaId}`, text: "Ravi's birthday is on Monday", at: "x", kind: "birthday" });
+  bot.outbox.push({ id: 81, chat_id: `app:${ashaId}`, text: "Reminder for Asha: take the cake out", at: "x", kind: "reminder" });
+  await server.pollOutbox();
+  expect(sent.map((s) => s.note.body)).toEqual(["Reminder for Asha: take the cake out"]);
+  clock = new Date(2026, 10, 29, 6, 59);
+  await server.pollOutbox();
+  expect(sent).toHaveLength(1);
+  clock = new Date(2026, 10, 29, 7, 0);
+  await server.pollOutbox();
+  expect(sent.map((s) => s.note.body)).toEqual(["Reminder for Asha: take the cake out", "Ravi's birthday is on Monday"]);
+});
+
+test("a device the browser says is gone is forgotten", async () => {
+  const { asha } = await family();
+  await asha.call("POST", "/api/notifications/devices", device("old"));
+  gone.add(device("old").endpoint);
+  await asha.call("POST", "/api/notifications/test");
+  expect((await asha.call("GET", "/api/notifications")).body.devices).toBe(0);
+});
+
+test("kids on the family iPad never get notifications", async () => {
+  await server.notifier.notify("kid:1", { kind: "chats", title: "Buddy", body: "hi", url: "/", urgent: true });
+  expect(sent).toEqual([]);
+});
+
+test("quiet hours work across midnight and within a day", () => {
+  const at = (h: number, m = 0) => new Date(2026, 0, 1, h, m);
+  expect(quietUntil({ from: "22:00", to: "07:00" }, at(23))?.getHours()).toBe(7);
+  expect(quietUntil({ from: "22:00", to: "07:00" }, at(3))?.getDate()).toBe(1);
+  expect(quietUntil({ from: "22:00", to: "07:00" }, at(12))).toBeNull();
+  expect(quietUntil({ from: "13:00", to: "15:00" }, at(14))?.getHours()).toBe(15);
+  expect(quietUntil(null, at(23))).toBeNull();
+});

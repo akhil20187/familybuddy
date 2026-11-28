@@ -2,6 +2,7 @@
 import type pg from "pg";
 import type { Config } from "./config.js";
 import { buddyCanForget, fetchFromBuddy, NO_PAPERS_FOR_KIDS, NOT_DELIVERED, PAPER_GONE } from "./chatFiles.js";
+import { shorten, type Kind, type Note, type Notifier } from "./push.js";
 import { latestThread, ownThread } from "./threads.js";
 
 export class BotUnreachable extends Error {}
@@ -67,7 +68,7 @@ export async function botPost(config: Config, path: string, body: unknown) {
  * A late reply names its thread ("app:<user>#<thread>") and goes back there. Anything else
  * (reminders, routines, class alerts) goes into the chat the person used most recently.
  */
-export async function pollOutbox(pool: pg.Pool, config: Config) {
+export async function pollOutbox(pool: pg.Pool, config: Config, notifier?: Notifier) {
   const cursor = await pool.query(`SELECT last_id FROM outbox_cursor WHERE id = 1`);
   const after = cursor.rows[0]?.last_id ?? 0;
   const res = await fetch(`${config.botUrl}/outbox?after=${after}`, {
@@ -76,12 +77,40 @@ export async function pollOutbox(pool: pg.Pool, config: Config) {
   });
   if (!res.ok) throw new BotUnreachable(`bot answered ${res.status}`);
   const { items } = (await res.json()) as {
-    items: { id: number; chat_id: string; text: string; ask?: string; choices?: string[]; file?: { name: string }; paper?: number }[];
+    items: OutboxItem[];
   };
   let last = after;
   for (const item of items) {
     last = Math.max(last, item.id);
     if (!item.chat_id.startsWith("app:")) continue;
+    // For several people at once (the whole family, or the people who share a list): one copy each.
+    const group = groupOf(item.chat_id);
+    if (group) {
+      for (const userId of await grownUps(pool, group)) {
+        const thread = (await latestThread(pool, userId))!;
+        const db = await pool.connect();
+        let saved = false;
+        try {
+          await db.query("BEGIN");
+          const first = await db.query(
+            `INSERT INTO group_deliveries (outbox_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1`,
+            [item.id, userId],
+          );
+          if (first.rows[0]) {
+            await db.query(`INSERT INTO messages (user_id, thread_id, sender, text) VALUES ($1, $2, 'buddy', $3)`, [userId, thread.id, item.text]);
+            saved = true;
+          }
+          await db.query("COMMIT");
+        } catch (problem) {
+          await db.query("ROLLBACK");
+          throw problem;
+        } finally {
+          db.release();
+        }
+        if (saved && notifier) await notifier.notify(userId, noteFor(item, thread.id, false)).catch(() => {});
+      }
+      continue;
+    }
     const [userId, threadName] = item.chat_id.slice(4).split("#");
     // Only for people who exist; a message for an unknown chat is skipped.
     // (A kid has no account, but has chats.)
@@ -114,6 +143,7 @@ export async function pollOutbox(pool: pg.Pool, config: Config) {
       }
     }
     const db = await pool.connect();
+    let delivered = false;
     try {
       await db.query("BEGIN");
       const saved = await db.query(
@@ -127,12 +157,14 @@ export async function pollOutbox(pool: pg.Pool, config: Config) {
         ]);
       }
       await db.query("COMMIT");
+      delivered = Boolean(saved.rows[0]);
     } catch (problem) {
       await db.query("ROLLBACK");
       throw problem;
     } finally {
       db.release();
     }
+    if (delivered && notifier) await notifier.notify(userId, noteFor(item, thread.id, Boolean(threadName))).catch(() => {});
     // Saved, or refused for good: either way Buddy can delete its copy.
     if (item.file) await buddyCanForget(config, item.id);
   }
@@ -142,4 +174,55 @@ export async function pollOutbox(pool: pg.Pool, config: Config) {
       [last],
     );
   }
+}
+
+type OutboxItem = {
+  id: number; chat_id: string; text: string; ask?: string; choices?: string[]; file?: { name: string }; paper?: number;
+  /** What it is, so the right people are told the right way (see noteFor). Older Buddies leave it out. */
+  kind?: string;
+};
+
+/**
+ * "app:*family" is every grown-up; "app:*to:<id>,<id>" is just those people (the ones a list is
+ * shared with). Anything else is one person's chat.
+ */
+function groupOf(chatId: string): "family" | string[] | null {
+  if (chatId === "app:*family") return "family";
+  if (chatId.startsWith("app:*to:")) return chatId.slice("app:*to:".length).split(",").filter(Boolean);
+  return null;
+}
+
+/** The grown-ups in a group who have accounts (kids never get these). */
+async function grownUps(pool: pg.Pool, group: "family" | string[]): Promise<string[]> {
+  const { rows } = group === "family"
+    ? await pool.query(`SELECT id FROM "user" ORDER BY "createdAt"`)
+    : await pool.query(`SELECT id FROM "user" WHERE id = ANY($1) ORDER BY "createdAt"`, [group]);
+  return rows.map((r) => r.id);
+}
+
+/** Which kind of note each of Buddy's messages makes (people turn kinds on and off in Me). */
+const KIND_OF: Record<string, Kind> = {
+  reply: "chats", question: "chats",
+  reminder: "reminders", routine: "reminders", summary: "reminders",
+  event: "events", birthday: "events",
+  paper: "papers", list: "lists",
+};
+const TITLE_OF: Record<string, string> = {
+  reply: "Buddy", question: "Buddy has a question", reminder: "Reminder", routine: "Buddy",
+  summary: "Today's list", event: "Coming up", birthday: "Coming up", paper: "Family papers", list: "Lists",
+};
+
+export function noteFor(item: OutboxItem, threadId: number, isReply: boolean): Note {
+  const kind = item.kind && KIND_OF[item.kind] ? item.kind : item.ask ? "question" : isReply ? "reply" : "reminder";
+  const body = item.text ? shorten(item.text) : item.file ? `📎 ${item.file.name}` : item.paper != null ? "📎 A family paper" : "Sent you something.";
+  return {
+    kind: KIND_OF[kind],
+    title: TITLE_OF[kind],
+    body,
+    url: `/chat/${threadId}`,
+    // Replies in one chat replace each other; reminders and alerts each stay.
+    tag: kind === "reply" || kind === "question" ? `chat-${threadId}` : `buddy-${item.id}`,
+    // Replies to what someone just asked, and reminders at a time they chose, come even in quiet hours.
+    urgent: kind === "reply" || kind === "question" || kind === "reminder",
+  };
 }

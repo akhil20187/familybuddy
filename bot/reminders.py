@@ -14,7 +14,8 @@ from datetime import date, datetime, timedelta
 
 import lists
 import store
-from deliver import send_message
+import deliver
+from deliver import sender
 from telegram import allowed_ids
 
 # Send the summary at or after this hour of the day (24-hour clock, laptop's local time).
@@ -81,7 +82,7 @@ def remember_handled(day):
     update_state(last_summary=day.isoformat())
 
 
-def send_summary_if_due(now=None, send=send_message):
+def send_summary_if_due(now=None, send=sender("summary")):
     """Send today's summary if it is time and it has not gone out yet.
 
     Returns how many people it was sent to. The gateway calls this every
@@ -99,7 +100,8 @@ def send_summary_if_due(now=None, send=send_message):
     text = due_summary(today)
     if not text:
         return 0
-    people = allowed_ids()
+    # Everyone on Telegram, and every grown-up in the family app.
+    people = allowed_ids() + [deliver.FAMILY]
     for person in people:
         send(person, text)
     return len(people)
@@ -131,8 +133,12 @@ def friendly(moment):
     return moment.strftime("%A ") + str(moment.day) + moment.strftime(" %B at %H:%M")
 
 
-def set_reminder(text, when, chat_id, by, now=None):
-    """Save a reminder. `when` is written like '2026-11-15 18:00'."""
+def set_reminder(text, when, chat_id, by, now=None, everyone=False):
+    """Save a reminder. `when` is written like '2026-11-15 18:00'.
+
+    With `everyone`, it goes to every grown-up in the family app (and still to this chat if it
+    is a Telegram one); otherwise only to the chat it was set in.
+    """
     now = now or datetime.now()
     if chat_id is None:
         return "Error: reminders only work from the chat app, because they need a chat to be sent to."
@@ -151,9 +157,11 @@ def set_reminder(text, when, chat_id, by, now=None):
         "when": moment.isoformat(timespec="minutes"),
         "chat_id": chat_id,
         "by": by,
+        **({"everyone": True} if everyone else {}),
     })
     save_reminders(all_reminders)
-    return "Reminder " + str(number) + " set for " + friendly(moment) + ": " + str(text).strip() + "."
+    return ("Reminder " + str(number) + " set for " + friendly(moment) + (" for everyone" if everyone else "")
+            + ": " + str(text).strip() + ".")
 
 
 def show_reminders(only_chat=None):
@@ -164,7 +172,8 @@ def show_reminders(only_chat=None):
     if not all_reminders:
         return "There are no reminders set."
     parts = [
-        str(r["id"]) + ". " + friendly(datetime.fromisoformat(r["when"])) + ", " + r["text"] + " (for " + str(r["by"]) + ")"
+        str(r["id"]) + ". " + friendly(datetime.fromisoformat(r["when"])) + ", " + r["text"]
+        + (" (from " + str(r["by"]) + ", for everyone)" if r.get("everyone") else " (for " + str(r["by"]) + ")")
         for r in all_reminders
     ]
     return "Reminders: " + "; ".join(parts) + "."
@@ -182,7 +191,7 @@ def cancel_reminder(number, only_chat=None):
     return "Cancelled reminder " + str(match["id"]) + ": " + match["text"] + "."
 
 
-def send_due_reminders(now=None, send=send_message):
+def send_due_reminders(now=None, send=sender("reminder")):
     """Send every reminder whose time has come, then forget it. Returns how many were sent."""
     now = now or datetime.now()
     waiting, due = [], []
@@ -195,8 +204,15 @@ def send_due_reminders(now=None, send=send_message):
     save_reminders(waiting)
     for reminder in due:
         moment = datetime.fromisoformat(reminder["when"])
-        text = "Reminder for " + str(reminder["by"]) + ": " + reminder["text"]
+        everyone = reminder.get("everyone")
+        text = ("Reminder from " if everyone else "Reminder for ") + str(reminder["by"]) + ": " + reminder["text"]
         if now - moment > timedelta(minutes=LATE_AFTER_MINUTES):
             text += " (this was due at " + moment.strftime("%H:%M on %A ") + str(moment.day) + moment.strftime(" %B") + ")"
-        send(reminder["chat_id"], text)
+        if everyone:
+            send(deliver.FAMILY, text)
+            # A Telegram chat isn't part of the app's family, so it still hears its own reminder.
+            if not deliver.is_app_chat(reminder["chat_id"]):
+                send(reminder["chat_id"], text)
+        else:
+            send(reminder["chat_id"], text)
     return len(due)

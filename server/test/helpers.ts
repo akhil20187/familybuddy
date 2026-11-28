@@ -6,7 +6,7 @@ import type { Config } from "../src/config.js";
 
 export type FakeBot = {
   url: string;
-  outbox: { id: number; chat_id: string; text: string; at: string; ask?: string; choices?: string[]; file?: { name: string; mime: string; size: number }; paper?: number }[];
+  outbox: { id: number; chat_id: string; text: string; at: string; ask?: string; choices?: string[]; file?: { name: string; mime: string; size: number }; paper?: number; kind?: string }[];
   /** Files waiting in the pretend outbox (by outbox number), and the numbers the server said it has. */
   files: Record<number, { mime: string; data: Buffer }>;
   filesDone: number[];

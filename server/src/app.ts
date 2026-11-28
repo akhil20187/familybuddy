@@ -16,6 +16,7 @@ import { addLogin, changeLogin, LoginError, loginsForScreen, pushLogins, removeL
 import { askBot, BotUnreachable, botGet, botPost, pollOutbox } from "./bot.js";
 import type { Config } from "./config.js";
 import { createTables, wipe } from "./db.js";
+import { makeNotifier, prefsOf, pushKeys, savePrefs, shorten, type Notifier, type PushSender } from "./push.js";
 import { botThread, latestThread, listThreads, nameThreadIfNew, newThread, ownThread, type Thread } from "./threads.js";
 import { claim, INVITE_GONE, isOpen, listInvites, makeInvite, tidyCode } from "./invites.js";
 
@@ -30,16 +31,21 @@ export type Server = {
   pool: pg.Pool;
   auth: Auth;
   pollOutbox: () => Promise<void>;
+  notifier: Notifier;
   close: () => Promise<void>;
 };
 
-export async function createServer(config: Config, opts: { wipe?: boolean } = {}): Promise<Server> {
+export async function createServer(
+  config: Config,
+  opts: { wipe?: boolean; sendPush?: PushSender; now?: () => Date } = {},
+): Promise<Server> {
   const pool = new pg.Pool({ connectionString: config.databaseUrl });
   const auth = makeAuth(pool, config);
   await migrateAuth(auth);
   await createTables(pool);
   if (opts.wipe) await wipe(pool);
   await ensureAdmin(auth, pool, config);
+  const notifier = makeNotifier(pool, config, opts.sendPush, opts.now);
 
   const app = new Hono();
   app.use("/api/*", cors({ origin: [config.appOrigin, config.publicUrl], credentials: true }));
@@ -307,6 +313,17 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     return c.json(rows.map(asMessage));
   }
 
+  /**
+   * Buddy can take a minute or two to answer. If the person stopped waiting (closed the app or
+   * the page), tell them the reply is in. If they're still there, they've just seen it.
+   */
+  async function tellIfGone(c: Context, me: Me, thread: Thread, reply: string) {
+    if (!c.req.raw.signal?.aborted) return;
+    await notifier
+      .notify(me.id, { kind: "chats", title: "Buddy", body: shorten(reply), url: `/chat/${thread.id}`, tag: `chat-${thread.id}`, urgent: true })
+      .catch(() => {});
+  }
+
   async function sendIn(c: Context, me: Me, thread: Thread) {
     const body = await c.req.json().catch(() => ({}));
     const text = String(body.text ?? "").trim();
@@ -361,6 +378,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     );
     // Already collected from the outbox a moment ago: use that copy.
     const row = saved2.rows[0] ?? (await pool.query(`SELECT * FROM messages WHERE outbox_id = $1`, [answer.outboxId])).rows[0];
+    if (saved2.rows[0]) await tellIfGone(c, me, thread, answer.reply);
     return c.json({ mine, reply: asMessage(row) }, 201);
   }
 
@@ -567,6 +585,7 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
       );
       const row = saved.rows[0] ?? (await pool.query(`SELECT * FROM messages WHERE outbox_id = $1`, [answer.outbox_id])).rows[0];
       reply = row ? asMessage(row) : null;
+      if (saved.rows[0]) await tellIfGone(c, me, t, answer.reply);
     }
     return c.json({ state, reply });
   });
@@ -1238,6 +1257,54 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
     return c.json(await aiForScreen(pool, config));
   });
 
+  // ---- Notifications (see push.ts). Grown-ups only: the kids' iPad gets none. ----
+  app.get("/api/notifications", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return needSignIn(c);
+    const { rows } = await pool.query(`SELECT count(*)::int AS n FROM push_devices WHERE user_id = $1`, [me.id]);
+    return c.json({ key: (await pushKeys(pool)).publicKey, prefs: await prefsOf(pool, me.id), devices: rows[0].n });
+  });
+
+  // This device's address to send to, from the browser. A shared computer moves to whoever turned it on last.
+  app.post("/api/notifications/devices", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return needSignIn(c);
+    const b = await c.req.json().catch(() => ({}));
+    const endpoint = String(b?.endpoint ?? "");
+    const p256dh = String(b?.keys?.p256dh ?? "");
+    const authKey = String(b?.keys?.auth ?? "");
+    const fine = (v: string, most: number) => v.length > 0 && v.length <= most && /^[A-Za-z0-9_\-=]+$/.test(v);
+    if (!/^https:\/\/[^\s]+$/.test(endpoint) || endpoint.length > 1000 || !fine(p256dh, 200) || !fine(authKey, 100)) {
+      return c.json({ error: "This browser sent something odd. Try turning notifications on again." }, 400);
+    }
+    await pool.query(
+      `INSERT INTO push_devices (user_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (endpoint) DO UPDATE SET user_id = $1, p256dh = $3, auth = $4`,
+      [me.id, endpoint, p256dh, authKey],
+    );
+    return c.json({ ok: true }, 201);
+  });
+
+  // Turned off on this device, or signing out of it. Anyone may remove a device address they hold.
+  app.post("/api/notifications/devices/remove", async (c) => {
+    const b = await c.req.json().catch(() => ({}));
+    await pool.query(`DELETE FROM push_devices WHERE endpoint = $1`, [String(b?.endpoint ?? "")]);
+    return c.json({ ok: true });
+  });
+
+  app.put("/api/notifications/prefs", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return needSignIn(c);
+    return c.json(await savePrefs(pool, me.id, await c.req.json().catch(() => ({}))));
+  });
+
+  app.post("/api/notifications/test", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return needSignIn(c);
+    await notifier.notify(me.id, { kind: "chats", title: "Buddy", body: "Notifications are working 👋", url: "/me", tag: "test", urgent: true });
+    return c.json({ ok: true });
+  });
+
   // ---- The web app's screens ----
   const dist = config.appDist ? path.resolve(config.appDist) : undefined;
   if (dist && existsSync(path.join(dist, "index.html"))) {
@@ -1257,8 +1324,11 @@ export async function createServer(config: Config, opts: { wipe?: boolean } = {}
       await syncAi(pool, config).catch(() => {});
       await syncLogins(pool, config).catch(() => {});
       await syncPapers(pool, config).catch(() => {});
-      await pollOutbox(pool, config);
+      // Before the outbox, so notes held back for quiet hours still go out while Buddy is down.
+      await notifier.sendWaiting().catch(() => {});
+      await pollOutbox(pool, config, notifier);
     },
+    notifier,
     close: () => pool.end(),
   };
 }

@@ -321,7 +321,7 @@ def make_server(port, secret, ask=None):
             # The reply also waits in the outbox. If the server stopped waiting because this took
             # long, it still collects the reply from there; the number stops it being added twice.
             # It is labelled with its thread, so it lands back in the thread it answers.
-            number = deliver.send_message(chatlog.log_name(chat_id, thread), answer) if answer else None
+            number = deliver.send_message(chatlog.log_name(chat_id, thread), answer, kind="reply") if answer else None
             self.send_json(200, {"reply": answer or "", "outbox_id": number})
 
         def change_facts(self, address):

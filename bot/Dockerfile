@@ -15,7 +15,7 @@ RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 # it needs, all baked into the image so the first browse never waits for a download.
 # (Its installer adds Chrome's libraries with "sudo apt-get", so sudo has to be there.)
 RUN apt-get update \
- && apt-get install -y --no-install-recommends sudo ca-certificates \
+ && apt-get install -y --no-install-recommends sudo ca-certificates tzdata \
  && npm install -g agent-browser@0.38.1 \
  && agent-browser install --with-deps \
  && rm -rf /var/lib/apt/lists/* /root/.npm

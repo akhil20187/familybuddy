@@ -12,6 +12,15 @@ export type FoodWeek = { days: Record<string, FoodDay>; votes: Record<string, Re
 export type MealDay = { breakfast: string; lunch: string; dinner: string; note: string };
 /** A website login saved for Buddy (the password is never sent back). */
 export type SavedLogin = { id: number; name: string; url: string; username: string; updatedAt: string; alwaysAllowed: boolean };
+/** What someone wants notifications about, and their quiet hours ("22:00" to "07:00"), or none. */
+export type NotifyPrefs = {
+  chats: boolean;
+  reminders: boolean;
+  events: boolean;
+  papers: boolean;
+  lists: boolean;
+  quiet: { from: string; to: string } | null;
+};
 export type Me = { id: string; name: string; username: string; role: "admin" | "member" };
 /** A question from Buddy with buttons, and whether it's been answered. */
 export type Ask = { choices: ("yes" | "always" | "no" | "code")[]; state: "open" | "yes" | "always" | "no" | "late" | "closed" | "code" };
@@ -157,6 +166,11 @@ export const api = {
     call<{ fact: Fact }>("POST", `/api/notes/${encodeURIComponent(id)}/edit`, changes),
   removeFact: (id: string) => call("POST", `/api/notes/${encodeURIComponent(id)}/remove`, {}),
   /** The admin changes a grown-up's display name. */
+  notifications: () => call<{ key: string; prefs: NotifyPrefs; devices: number }>("GET", "/api/notifications"),
+  addNotifyDevice: (subscription: unknown) => call("POST", "/api/notifications/devices", subscription),
+  removeNotifyDevice: (endpoint: string) => call("POST", "/api/notifications/devices/remove", { endpoint }),
+  saveNotifyPrefs: (prefs: NotifyPrefs) => call<NotifyPrefs>("PUT", "/api/notifications/prefs", prefs),
+  testNotification: () => call("POST", "/api/notifications/test", {}),
   renameGrownUp: (id: string, name: string) => call<{ name: string }>("POST", `/api/family/${encodeURIComponent(id)}/name`, { name }),
   ai: () => call<AiChoice>("GET", "/api/ai"),
   saveAi: (provider: string, model: string, key: string, fileProvider: "same" | "claude", fileKey: string, voice: "browser" | "sarvam", voiceKey: string) =>

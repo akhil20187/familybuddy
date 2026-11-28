@@ -201,6 +201,16 @@ While you're changing screens, use `npx expo start --web` instead, and set `APP_
 2. Choose the AI model and paste its key in the app (Claude, Sarvam, or a local model). The key is stored scrambled with `DATA_KEY` and handed to the bot privately.
 3. Open **Invites** and send each family member their link.
 4. On a phone, open the link in Safari/Chrome and choose **Add to Home Screen**.
+5. Each person turns on notifications in **Me → Notifications**, on each phone or computer they want them on.
+
+### Notifications
+
+Buddy can buzz your phone or computer: when it answers after you've left, when it needs a Yes or No, for reminders, birthdays, anniversaries and events, and when a family paper is about to run out. Each person chooses what they get and sets quiet hours (10pm to 7am to start with).
+
+- Works in Chrome, Edge, Firefox and Safari, even with Buddy closed.
+- **iPhone and iPad:** add Buddy to the home screen first (iOS 16.4 or newer), open it from there, then turn notifications on in Me.
+- The address must start with `https://` (Railway's does). Nothing else to set up: the server makes its own keys the first time.
+- Quiet hours and reminder times follow the server's clock. If your family isn't on UTC, set `TZ` (for example `TZ=Asia/Kolkata`) on both the server and the bot.
 
 ---
 
@@ -255,6 +265,7 @@ Database changes are applied automatically: the server creates or updates its ta
 | `APP_ORIGIN` | no | Defaults to `PUBLIC_URL`. Set to `http://localhost:8081` while developing with Expo. |
 | `BOT_URL` | no | Default `http://127.0.0.1:8787` |
 | `PORT` | no | Default `3000` |
+| `TZ` | no | Your time zone, like `Asia/Kolkata`. Notification quiet hours follow it. Default UTC. |
 
 **Bot**
 
@@ -264,6 +275,7 @@ Database changes are applied automatically: the server creates or updates its ta
 | `BUDDY_DATA_DIR` | set in the image | Where Buddy keeps its files (`/data`) |
 | `FIRECRAWL_API_KEY` | no | Web search |
 | `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `SARVAM_API_KEY` | no | Only used until a model is chosen in the app |
+| `TZ` | no | Same as the server's. Reminders, birthdays and the morning list follow it. Default UTC. |
 
 ---
 

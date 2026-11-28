@@ -153,6 +153,17 @@ def test_a_kid_only_sees_and_cancels_their_own_reminders(tmp_list):
     assert any("electricity" in r["text"] for r in reminders.load_reminders())
 
 
+def test_only_grown_ups_can_remind_everyone(tmp_list):
+    import reminders
+    import tools
+    tools.run_tool("set_reminder", {"text": "pack PE kit", "when": "2099-01-01 07:00", "for_everyone": True},
+                   {"kid": True, "sender": "Aarav", "chat_id": "app:kid:p1"})
+    tools.run_tool("set_reminder", {"text": "pay the bill", "when": "2099-01-01 07:00", "for_everyone": True},
+                   {"sender": "Asha", "chat_id": "app:u1"})
+    saved = {r["text"]: r.get("everyone", False) for r in reminders.load_reminders()}
+    assert saved == {"pack PE kit": False, "pay the bill": True}
+
+
 def test_a_kid_finds_every_family_event_except_ones_kept_from_the_kids(tmp_list):
     import family_calendar
     import tools
