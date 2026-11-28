@@ -62,7 +62,7 @@ Variables:
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` | |
 | `BOT_URL` | `http://${{bot.RAILWAY_PRIVATE_DOMAIN}}:8787` | private network, never public |
 | `PUBLIC_URL` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` | used in invite links |
-| `TZ` | `UTC` | "Your time zone, like Asia/Kolkata or Europe/London. Reminders and quiet hours follow it." |
+| `TZ` | `UTC` | "Leave as UTC to follow the admin's phone. Or set your time zone, like Asia/Kolkata." |
 
 Click **Create Template**. Then on the Templates page, **Publish** it: give it a description, category (e.g. *Other* / *AI*) and paste the template README below. Deploy it once from scratch yourself to check it works; Railway asks you to confirm that before publishing.
 

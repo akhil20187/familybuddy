@@ -20,6 +20,8 @@ export type NotifyPrefs = {
   papers: boolean;
   lists: boolean;
   quiet: { from: string; to: string } | null;
+  /** This person's time zone, from their device. */
+  tz?: string;
 };
 export type Me = { id: string; name: string; username: string; role: "admin" | "member" };
 /** A question from Buddy with buttons, and whether it's been answered. */
@@ -178,6 +180,7 @@ export const api = {
   removeNotifyDevice: (endpoint: string) => call("POST", "/api/notifications/devices/remove", { endpoint }),
   saveNotifyPrefs: (prefs: NotifyPrefs) => call<NotifyPrefs>("PUT", "/api/notifications/prefs", prefs),
   testNotification: () => call("POST", "/api/notifications/test", {}),
+  saveTimeZone: (tz: string) => call("POST", "/api/notifications/timezone", { tz }),
   renameGrownUp: (id: string, name: string) => call<{ name: string }>("POST", `/api/family/${encodeURIComponent(id)}/name`, { name }),
   ai: () => call<AiChoice>("GET", "/api/ai"),
   saveAi: (provider: string, model: string, key: string, fileProvider: "same" | "claude", fileKey: string, voice: "browser" | "sarvam", voiceKey: string) =>

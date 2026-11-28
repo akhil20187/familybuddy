@@ -31,7 +31,7 @@ def send_due(now=None, send=None):
     """Send every alert whose moment has come. Returns how many were sent."""
     if send is None:
         from deliver import sender
-        send = sender("event")
+        send = sender("class")
     now = now or datetime.now()
     day = now.date().isoformat()
     sent = load_sent()

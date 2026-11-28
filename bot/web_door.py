@@ -34,6 +34,7 @@ import calendar_reader
 import chat_files
 import chatlog
 import family_calendar
+import family_clock
 import food
 import papers_list
 import vault
@@ -225,6 +226,12 @@ def make_server(port, secret, ask=None):
                 except (ValueError, AttributeError) as problem:
                     return self.send_json(400, {"error": str(problem)})
                 return self.send_json(200, {"ok": True})
+            if urlparse(self.path).path == "/clock":
+                # The family's time zone, from the admin's device (see family_clock.py).
+                body = self.read_body() or {}
+                if not family_clock.valid(body.get("tz")):
+                    return self.send_json(400, {"error": "tz must be a time zone like Asia/Kolkata"})
+                return self.send_json(200, {"applied": family_clock.apply(body["tz"])})
             if urlparse(self.path).path == "/accounts":
                 # The family app's grown-ups (id and name), so lists can be shared by name.
                 body = self.read_body() or {}
@@ -500,8 +507,8 @@ def list_sharing(list_name, viewer):
         "shared": "family" if people is None else "me" if people == [viewer] else "people",
         "people": people or [],
         "owner": owner,
-        # The owner can change it; so can anyone with an account, for a list nobody owns yet.
-        "canChange": sharing.is_account(viewer) and (owner is None or owner == viewer) and list_name not in sharing.FAMILY_ONLY,
+        # The owner can change it; for a list nobody owns yet, the family admin.
+        "canChange": sharing.can_change(list_name, viewer),
     }
 
 
@@ -521,6 +528,7 @@ def start_in_background(port=None):
 
 def serve(port=None, run_schedule=True):
     """Open the door and, when Telegram is not running, do the scheduled jobs too."""
+    family_clock.load_saved()
     server = start_in_background(port)
     try:
         while True:

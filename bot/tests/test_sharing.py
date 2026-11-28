@@ -17,7 +17,7 @@ TELEGRAM = {"sender": "Asha", "chat_id": 111}
 
 
 def accounts():
-    sharing.save_accounts([{"id": "u-asha", "name": "Asha Rao"}, {"id": "u-ravi", "name": "Ravi Rao"},
+    sharing.save_accounts([{"id": "u-asha", "name": "Asha Rao", "role": "admin"}, {"id": "u-ravi", "name": "Ravi Rao"},
                            {"id": "u-mum", "name": "Mum"}])
 
 
@@ -72,14 +72,35 @@ def test_the_groceries_always_stay_with_the_family(tmp_list):
     assert "always stays with the whole family" in tools.run_tool("share_list", {"list": "groceries", "who": "just me"}, ASHA)
 
 
-def test_an_old_list_nobody_owns_can_be_made_private_by_a_grown_up(tmp_list):
+def test_an_old_list_nobody_owns_can_only_be_changed_by_the_admin(tmp_list):
     accounts()
     lists.add_items("bills", ["rent"])
+    assert "only the family admin" in tools.run_tool("share_list", {"list": "bills", "who": "just me"}, RAVI)
+    assert "rent" in tools.run_tool("show_list", {"list": "bills"}, RAVI)
     assert "just you" in tools.run_tool("share_list", {"list": "bills", "who": "just me"}, ASHA)
     assert "rent" not in tools.run_tool("show_list", {"list": "bills"}, RAVI)
     # Telegram chats aren't app accounts, so they can't change who sees a list.
     lists.add_items("repairs", ["tap"])
     assert "Error: only a grown-up in the family app" in tools.run_tool("share_list", {"list": "repairs", "who": "just me"}, TELEGRAM)
+
+
+def test_a_just_me_list_reusing_an_emptied_name_is_really_just_me(tmp_list):
+    accounts()
+    tools.run_tool("add_items", {"list": "trip", "items": [{"name": "tickets"}]}, ASHA)  # a family list, owned by Asha
+    tools.run_tool("remove_items", {"list": "trip", "items": ["tickets"]}, ASHA)       # emptied
+    said = tools.run_tool("add_items", {"list": "trip", "items": [{"name": "ring for asha"}], "private": True}, RAVI)
+    assert "It is for just you" in said
+    assert "ring" not in tools.run_tool("show_list", {"list": "trip"}, ASHA)
+    assert sharing.owner_of("trip") == "u-ravi"
+
+
+def test_an_emptied_private_list_stays_private_when_its_owner_adds_again(tmp_list):
+    accounts()
+    tools.run_tool("add_items", {"list": "my things", "items": [{"name": "x"}], "private": True}, ASHA)
+    tools.run_tool("remove_items", {"list": "my things", "items": ["x"]}, ASHA)
+    tools.run_tool("add_items", {"list": "my things", "items": [{"name": "y"}]}, ASHA)
+    assert tools.run_tool("show_list", {"list": "my things"}, RAVI).startswith("There is no list called my things")
+    assert sharing.people_of("my things") == ["u-asha"]
 
 
 def test_the_morning_summary_keeps_private_lists_to_their_people(tmp_list, monkeypatch):

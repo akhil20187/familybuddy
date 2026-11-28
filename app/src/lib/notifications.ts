@@ -55,5 +55,18 @@ export async function turnOff() {
   await sub.unsubscribe().catch(() => {});
 }
 
+/**
+ * Each time the app opens for a grown-up: tell the server this device's time zone (quiet hours
+ * follow it), and, if notifications are on here, that they are now for this person. A browser
+ * someone else used before (their sign-in ran out) then stops getting their notifications.
+ */
+export async function checkThisDevice() {
+  if (Platform.OS !== "web" || typeof window === "undefined") return;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (tz) await api.saveTimeZone(tz).catch(() => {});
+  const sub = await current().catch(() => null);
+  if (sub) await api.addNotifyDevice(sub.toJSON()).catch(() => {});
+}
+
 /** Signing out, or handing the device to the kids: its notifications must stop too. */
 export const forgetThisDevice = () => turnOff().catch(() => {});

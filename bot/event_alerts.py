@@ -103,6 +103,8 @@ def send_due(now=None, send=None):
         if send:
             send(address, text)
         else:
-            deliver.send_message(address, text, kind="birthday" if mark.endswith(("@day", "@soon")) else "event")
+            # "In an hour" is about to start, so it comes even in someone's quiet hours.
+            kind = "birthday" if mark.endswith(("@day", "@soon")) else "soon" if mark.endswith("@hour") else "event"
+            deliver.send_message(address, text, kind=kind)
         count += 1
     return count

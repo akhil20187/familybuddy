@@ -213,7 +213,7 @@ TOOLS = [
         "description": (
             "Change who can see a list: just the person asking, the whole family, or the person and "
             "some others ('share my anniversary list with Priya'). Only whoever made a list can change "
-            "it. The groceries always stay with the whole family."
+            "it (for an old list nobody owns, only the family admin). The groceries always stay with the whole family."
         ),
         "input_schema": {
             "type": "object",

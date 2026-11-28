@@ -64,6 +64,17 @@ test("a device is turned on, gets a test note, and can be turned off", async () 
   expect(sent).toHaveLength(1);
 });
 
+test("a browser someone else used moves to whoever opens the app there now", async () => {
+  const { admin, asha } = await family();
+  await asha.call("POST", "/api/notifications/devices", device("shared"));
+  // Asha's sign-in ran out; the admin signs in on the same browser and the app checks the device.
+  await admin.call("POST", "/api/notifications/devices", device("shared"));
+  await asha.call("POST", "/api/notifications/test");
+  expect(sent).toEqual([]);
+  await admin.call("POST", "/api/notifications/test");
+  expect(sent.map((s) => s.endpoint)).toEqual([device("shared").endpoint]);
+});
+
 test("a late reply from Buddy tells only that person, and opens their chat", async () => {
   const { admin, asha, ashaId } = await family();
   await asha.call("POST", "/api/notifications/devices", device("asha"));
@@ -205,6 +216,51 @@ test("kids on the family iPad never get notifications", async () => {
   expect(sent).toEqual([]);
 });
 
+test("quiet hours follow each person's own time zone, from their device", async () => {
+  const { admin, asha, ashaId } = await family();
+  await asha.call("POST", "/api/notifications/devices", device("asha"));
+  expect((await asha.call("POST", "/api/notifications/timezone", { tz: "Not/AZone" })).status).toBe(400);
+  expect((await asha.call("POST", "/api/notifications/timezone", { tz: "Asia/Kolkata" })).status).toBe(200);
+  expect((await asha.call("GET", "/api/notifications")).body.prefs.tz).toBe("Asia/Kolkata");
+  // Saving choices on the screen keeps the time zone.
+  await asha.call("PUT", "/api/notifications/prefs", { lists: true });
+  expect((await asha.call("GET", "/api/notifications")).body.prefs.tz).toBe("Asia/Kolkata");
+  // 17:00 UTC is 22:30 in India: quiet there, whatever the server's clock says.
+  clock = new Date(Date.UTC(2026, 10, 28, 17, 0));
+  bot.outbox.push({ id: 90, chat_id: `app:${ashaId}`, text: "Sports day tomorrow", at: "x", kind: "event" });
+  await server.pollOutbox();
+  expect(sent).toEqual([]);
+  // Quiet hours end at 07:00 in India, which is 01:30 UTC.
+  clock = new Date(Date.UTC(2026, 10, 29, 1, 29));
+  await server.pollOutbox();
+  expect(sent).toEqual([]);
+  clock = new Date(Date.UTC(2026, 10, 29, 1, 30));
+  await server.pollOutbox();
+  expect(sent.map((s) => s.note.body)).toEqual(["Sports day tomorrow"]);
+  void admin;
+});
+
+test("the admin's time zone is handed to Buddy as the family's clock", async () => {
+  const { admin, asha } = await family();
+  await asha.call("POST", "/api/notifications/timezone", { tz: "Europe/London" });
+  await server.pollOutbox();
+  expect(bot.clocks).toEqual(["Europe/London"]); // only Asha has told us so far
+  await admin.call("POST", "/api/notifications/timezone", { tz: "Asia/Kolkata" });
+  await server.pollOutbox();
+  await server.pollOutbox();
+  expect(bot.clocks).toEqual(["Europe/London", "Asia/Kolkata"]); // the admin's wins, sent once
+});
+
+test("something about to start comes even in quiet hours", async () => {
+  const { asha, ashaId } = await family();
+  await asha.call("POST", "/api/notifications/devices", device("asha"));
+  clock = new Date(2026, 10, 28, 6, 0);
+  bot.outbox.push({ id: 91, chat_id: `app:${ashaId}`, text: "In an hour: Flight at 7 am.", at: "x", kind: "soon" });
+  bot.outbox.push({ id: 92, chat_id: `app:${ashaId}`, text: "Swimming starts at 6:10 am.", at: "x", kind: "class" });
+  await server.pollOutbox();
+  expect(sent.map((s) => s.note.title)).toEqual(["Starting soon", "Class starting"]);
+});
+
 test("quiet hours work across midnight and within a day", () => {
   const at = (h: number, m = 0) => new Date(2026, 0, 1, h, m);
   expect(quietUntil({ from: "22:00", to: "07:00" }, at(23))?.getHours()).toBe(7);
@@ -212,4 +268,7 @@ test("quiet hours work across midnight and within a day", () => {
   expect(quietUntil({ from: "22:00", to: "07:00" }, at(12))).toBeNull();
   expect(quietUntil({ from: "13:00", to: "15:00" }, at(14))?.getHours()).toBe(15);
   expect(quietUntil(null, at(23))).toBeNull();
+  // In a time zone: 23:00 UTC is 04:30 in India, inside 22:00 to 07:00, ending at 01:30 UTC.
+  const end = quietUntil({ from: "22:00", to: "07:00" }, new Date(Date.UTC(2026, 0, 1, 23, 0)), "Asia/Kolkata");
+  expect(end?.toISOString()).toBe("2026-01-02T01:30:00.000Z");
 });

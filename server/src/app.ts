@@ -13,10 +13,10 @@ import pg from "pg";
 import { ensureAdmin, hiddenEmail, makeAuth, migrateAuth, type Auth } from "./auth.js";
 import { aiForScreen, AiSettingsError, saveAi, syncAi, voiceKey } from "./ai.js";
 import { addLogin, changeLogin, LoginError, loginsForScreen, pushLogins, removeLogin, syncLogins } from "./logins.js";
-import { askBot, BotUnreachable, botGet, botPost, pollOutbox, syncAccounts } from "./bot.js";
+import { askBot, BotUnreachable, botGet, botPost, pollOutbox, syncAccounts, syncClock } from "./bot.js";
 import type { Config } from "./config.js";
 import { createTables, wipe } from "./db.js";
-import { makeNotifier, prefsOf, pushKeys, savePrefs, shorten, type Notifier, type PushSender } from "./push.js";
+import { familyTimeZone, isTimeZone, makeNotifier, prefsOf, pushKeys, savePrefs, shorten, type Notifier, type PushSender } from "./push.js";
 import { botThread, latestThread, listThreads, nameThreadIfNew, newThread, ownThread, type Thread } from "./threads.js";
 import { claim, INVITE_GONE, isOpen, listInvites, makeInvite, tidyCode } from "./invites.js";
 
@@ -48,6 +48,7 @@ export async function createServer(
   const notifier = makeNotifier(pool, config, opts.sendPush, opts.now);
   // The family's names last handed to Buddy (see syncAccounts).
   const accountsSent = { sent: "" };
+  const clockSent = { sent: "" };
 
   const app = new Hono();
   app.use("/api/*", cors({ origin: [config.appOrigin, config.publicUrl], credentials: true }));
@@ -1285,6 +1286,17 @@ export async function createServer(
     return c.json({ ok: true });
   });
 
+  // The time zone of the phone or computer someone is using: their quiet hours follow it, and the
+  // admin's sets the family's clock for Buddy. The app sends it each time it opens.
+  app.post("/api/notifications/timezone", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return needSignIn(c);
+    const tz = (await c.req.json().catch(() => ({})))?.tz;
+    if (!isTimeZone(tz)) return c.json({ error: "That isn't a time zone." }, 400);
+    if ((await prefsOf(pool, me.id)).tz !== tz) await savePrefs(pool, me.id, { ...(await prefsOf(pool, me.id)), tz });
+    return c.json({ ok: true });
+  });
+
   app.put("/api/notifications/prefs", async (c) => {
     const me = await whoIs(c);
     if (!me) return needSignIn(c);
@@ -1318,12 +1330,15 @@ export async function createServer(
       await syncLogins(pool, config).catch(() => {});
       await syncPapers(pool, config).catch(() => {});
       await syncAccounts(pool, config, accountsSent).catch(() => {});
+      const tz = await familyTimeZone(pool).catch(() => undefined);
+      await syncClock(config, tz, clockSent).catch(() => {});
       // Before the outbox, so these still happen while Buddy is down.
       await notifier.sendWaiting().catch(() => {});
       await warnAboutPapers(
         pool,
         (userId, text, key) => notifier.notify(userId, { kind: "papers", title: "Family papers", body: text, url: "/lists/papers", tag: key }),
         (opts.now ?? (() => new Date()))(),
+        tz,
       ).catch(() => {});
       await pollOutbox(pool, config, notifier);
     },

@@ -4,11 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { api, type NotifyPrefs } from "@/lib/api";
 import { BackLink } from "@/lib/BackLink";
-import { blocked, current, support, turnOff, turnOn } from "@/lib/notifications";
+import { blocked, checkThisDevice, current, support, turnOff, turnOn } from "@/lib/notifications";
 import { colors } from "@/lib/theme";
 import { Button, ErrorText, Field, Page, SectionHeading, styles } from "@/lib/ui";
 
-const KINDS: { key: keyof Omit<NotifyPrefs, "quiet">; title: string; detail: string }[] = [
+const KINDS: { key: keyof Omit<NotifyPrefs, "quiet" | "tz">; title: string; detail: string }[] = [
   { key: "chats", title: "Buddy's replies and questions", detail: "When Buddy answers after you've left, or needs a Yes or No" },
   { key: "reminders", title: "Reminders", detail: "Ones you asked for, ones for everyone, and the morning list" },
   { key: "events", title: "Birthdays and events", detail: "Birthdays, anniversaries, and what's on the calendar" },
@@ -43,6 +43,8 @@ export default function Notifications() {
 
   const load = useCallback(async () => {
     try {
+      // If notifications are on in this browser, make sure they're for whoever is signed in now.
+      await checkThisDevice();
       const got = await api.notifications();
       setKey(got.key);
       setPrefs(got.prefs);
@@ -145,7 +147,7 @@ export default function Notifications() {
               <SectionHeading>Quiet hours</SectionHeading>
               <Toggle
                 title="Hold notifications at night"
-                detail="They arrive when quiet hours end. Reminders you set for a time, and Buddy's replies to you, still come."
+                detail="On this device's clock. They arrive when quiet hours end. Reminders you set for a time, Buddy's replies to you, and things about to start still come."
                 value={Boolean(prefs.quiet)}
                 onChange={(v) => save({ ...prefs, quiet: v ? { from, to } : null })}
               />

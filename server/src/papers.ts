@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import type { Config } from "./config.js";
+import { localParts } from "./push.js";
 
 export async function bumpPapersVersion(pool: pg.Pool) {
   await pool.query(
@@ -50,11 +51,8 @@ export async function syncPapers(pool: pg.Pool, config: Config) {
 export const PAPER_WARNINGS = [30, 7];
 const ALERT_HOUR = 8;
 
-const localDay = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
 /**
- * Once a day, from 8am on the server's clock: a paper that runs out in 30 or 7 days gets a message
+ * Once a day, from 8am on the family's clock (`tz`, or the server's): a paper that runs out in 30 or 7 days gets a message
  * in every grown-up's chat, and a notification ("Family papers" in Me → Notifications).
  * Returns the messages it added. Each warning is given once (remembered in settings).
  */
@@ -62,9 +60,11 @@ export async function warnAboutPapers(
   pool: pg.Pool,
   tell: (userId: string, text: string, key: string) => Promise<void>,
   now = new Date(),
+  tz?: string,
 ) {
-  if (now.getHours() < ALERT_HOUR) return 0;
-  const today = localDay(now);
+  const local = localParts(now, tz);
+  if (local.hour < ALERT_HOUR) return 0;
+  const today = local.day;
   const done = (await pool.query(`SELECT value FROM settings WHERE key = 'paper_warnings'`)).rows[0]?.value as string[] | undefined;
   const given = new Set(done ?? []);
   const { rows } = await pool.query(

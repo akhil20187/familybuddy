@@ -231,12 +231,13 @@ async function grownUps(pool: pg.Pool, group: Group): Promise<string[]> {
 const KIND_OF: Record<string, Kind> = {
   reply: "chats", question: "chats",
   reminder: "reminders", routine: "reminders", summary: "reminders",
-  event: "events", birthday: "events",
+  event: "events", birthday: "events", soon: "events", class: "events",
   paper: "papers", list: "lists",
 };
 const TITLE_OF: Record<string, string> = {
   reply: "Buddy", question: "Buddy has a question", reminder: "Reminder", routine: "Buddy",
-  summary: "Today's list", event: "Coming up", birthday: "Coming up", paper: "Family papers", list: "Lists",
+  summary: "Today's list", event: "Coming up", birthday: "Coming up", soon: "Starting soon", class: "Class starting",
+  paper: "Family papers", list: "Lists",
 };
 
 export function noteFor(item: OutboxItem, threadId: number | null, isReply: boolean): Note {
@@ -250,18 +251,20 @@ export function noteFor(item: OutboxItem, threadId: number | null, isReply: bool
     url: item.screen && /^\/[a-z0-9/%_\- ]*$/i.test(item.screen) && !item.screen.startsWith("//") ? item.screen : threadId ? `/chat/${threadId}` : "/",
     // Replies in one chat replace each other; reminders and alerts each stay.
     tag: kind === "reply" || kind === "question" ? `chat-${threadId}` : `buddy-${item.id}`,
-    // Replies to what someone just asked, and reminders at a time they chose, come even in quiet hours.
-    urgent: kind === "reply" || kind === "question" || kind === "reminder",
+    // Replies to what someone just asked, reminders at a time they chose, and something about to
+    // start (an event in an hour, a class in 10 minutes) come even in quiet hours.
+    urgent: ["reply", "question", "reminder", "soon", "class"].includes(kind),
   };
 }
 
 /**
- * Hand Buddy the family's grown-ups (id and name), so it can share a list "with Priya".
+ * Hand Buddy the family's grown-ups (id, name, role), so it can share a list "with Priya".
  * Sent again only when someone joins or a name changes.
  */
 export async function syncAccounts(pool: pg.Pool, config: Config, last: { sent: string }) {
-  const { rows } = await pool.query(`SELECT id, name FROM "user" ORDER BY "createdAt"`);
-  const body = JSON.stringify({ accounts: rows.map((r) => ({ id: r.id, name: r.name })) });
+  const { rows } = await pool.query(`SELECT id, name, role FROM "user" ORDER BY "createdAt"`);
+  // The role too: only the admin may decide who sees an old list nobody owns.
+  const body = JSON.stringify({ accounts: rows.map((r) => ({ id: r.id, name: r.name, role: r.role })) });
   if (body === last.sent) return;
   const res = await fetch(`${config.botUrl}/accounts`, {
     method: "PUT",
@@ -270,4 +273,19 @@ export async function syncAccounts(pool: pg.Pool, config: Config, last: { sent: 
     signal: AbortSignal.timeout(10_000),
   });
   if (res.ok) last.sent = body;
+}
+
+/**
+ * Tell Buddy the family's time zone (see familyTimeZone in push.ts), so birthdays, the morning list
+ * and reminders go by the family's clock. Sent again only when it changes.
+ */
+export async function syncClock(config: Config, tz: string | undefined, last: { sent: string }) {
+  if (!tz || tz === last.sent) return;
+  const res = await fetch(`${config.botUrl}/clock`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", "x-worker-secret": config.workerSecret },
+    body: JSON.stringify({ tz }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (res.ok) last.sent = tz;
 }

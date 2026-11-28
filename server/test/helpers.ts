@@ -27,6 +27,8 @@ export type FakeBot = {
   /** Every "who can see this" change the server passed on, and every list of accounts handed over. */
   shares: any[];
   accounts: any[];
+  /** Every family time zone the server handed over. */
+  clocks: string[];
   /** Names of archived lists. */
   archivedLists: string[];
   people: any[];
@@ -49,7 +51,7 @@ export type FakeBot = {
 /** A pretend bot door: replies "ok: <text>" and serves whatever is put in its outbox. */
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
-    outbox: [], received: [], privateLists: {}, shares: [], accounts: [], options: { delayMs: 0 }, lists: {}, facts: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [], logins: [], always: {}, files: {}, filesDone: [], papers: [],
+    outbox: [], received: [], privateLists: {}, shares: [], accounts: [], clocks: [], options: { delayMs: 0 }, lists: {}, facts: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [], logins: [], always: {}, files: {}, filesDone: [], papers: [],
   };
   let nextId = 1000;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -150,6 +152,10 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         const b = JSON.parse(body || "{}");
         bot.shares.push({ list: decodeURIComponent(share[1]), ...b });
         return send(res, 200, { ok: true, shared: b.people ? "people" : "family", people: b.people ?? [] });
+      }
+      if (req.method === "PUT" && url.pathname === "/clock") {
+        bot.clocks.push(JSON.parse(body).tz);
+        return send(res, 200, { ok: true });
       }
       if (req.method === "PUT" && url.pathname === "/accounts") {
         bot.accounts.push(JSON.parse(body));

@@ -9,7 +9,9 @@ import {
 } from "@expo-google-fonts/inter-tight";
 import { Redirect, Stack, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
+import { checkThisDevice } from "@/lib/notifications";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { InstallBanner } from "@/lib/InstallBanner";
 import { SessionProvider, useSession } from "@/lib/session";
@@ -19,6 +21,10 @@ function Guard() {
   const { me, device, loading } = useSession();
   const [first] = useSegments();
   const open = first === "sign-in" || first === "join";
+  // A grown-up opened the app: this device's time zone, and its notifications, are theirs.
+  useEffect(() => {
+    if (me) checkThisDevice();
+  }, [me?.id]);
   const kidArea = first === "kid" || first === "who";
   if (loading) {
     return (

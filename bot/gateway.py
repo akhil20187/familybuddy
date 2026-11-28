@@ -19,6 +19,7 @@ import chatlog
 import deliver
 import class_alerts
 import event_alerts
+import family_clock
 import list_alerts
 import compaction
 from agent import TOOLS, reply
@@ -372,6 +373,7 @@ def _run_scheduled_jobs():
 
 def main():
     load_dotenv()
+    family_clock.load_saved()
     print("Gateway running. Message your bot in Telegram. Press Ctrl+C to stop.")
     if not allowed_ids():
         print("Nobody is on the allowed list yet, so the bot will stay silent.")

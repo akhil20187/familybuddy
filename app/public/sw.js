@@ -18,9 +18,11 @@ self.addEventListener("push", (event) => {
   const url = note.url || "/";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
-      // Already looking at that very chat: no need to buzz.
+      // Buddy's reply in the very chat someone is looking at: they can see it, no need to buzz.
+      // Anything else (a reminder, a birthday) always shows, even if it lands in the open chat.
+      const isReply = typeof note.tag === "string" && note.tag.indexOf("chat-") === 0;
       const watching = windows.some((w) => w.visibilityState === "visible" && new URL(w.url).pathname === url);
-      if (watching && url !== "/me") return;
+      if (isReply && watching) return;
       return self.registration.showNotification(note.title || "Buddy", {
         body: note.body || "",
         tag: note.tag,

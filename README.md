@@ -210,8 +210,11 @@ Buddy can buzz your phone or computer: when it answers after you've left, when i
 - Works in Chrome, Edge, Firefox and Safari, even with Buddy closed.
 - **iPhone and iPad:** add Buddy to the home screen first (iOS 16.4 or newer), open it from there, then turn notifications on in Me.
 - The address must start with `https://` (Railway's does). Nothing else to set up: the server makes its own keys the first time.
-- Lists can be for the whole family, just you, or you and people you pick ("Who can see this" at the top of a list, or ask Buddy). Nobody else sees a private list, Buddy included. The groceries always stay with the family.
-- Quiet hours and reminder times follow the server's clock. If your family isn't on UTC, set `TZ` (for example `TZ=Asia/Kolkata`) on both the server and the bot.
+- Clocks are set by themselves: each person's quiet hours follow their own phone or computer, and Buddy (reminders, birthdays, the morning list) follows the family admin's. To pick the family's time zone by hand instead, set `TZ` (for example `TZ=Asia/Kolkata`) on both the server and the bot.
+
+### Private and shared lists
+
+A list can be for the whole family, just you, or you and people you pick: use "Who can see this" at the top of a list, or ask Buddy ("start a private list of gift ideas", "share it with Priya"). Nobody else sees a private list, Buddy included. Whoever made a list decides; lists from before this, which nobody owns yet, only the family admin can change. The groceries always stay with the family.
 
 ---
 
@@ -266,7 +269,7 @@ Database changes are applied automatically: the server creates or updates its ta
 | `APP_ORIGIN` | no | Defaults to `PUBLIC_URL`. Set to `http://localhost:8081` while developing with Expo. |
 | `BOT_URL` | no | Default `http://127.0.0.1:8787` |
 | `PORT` | no | Default `3000` |
-| `TZ` | no | Your time zone, like `Asia/Kolkata`. Notification quiet hours follow it. Default UTC. |
+| `TZ` | no | Only to choose the family's time zone by hand, like `Asia/Kolkata`. Otherwise the admin's phone or computer sets it. |
 
 **Bot**
 
@@ -276,7 +279,7 @@ Database changes are applied automatically: the server creates or updates its ta
 | `BUDDY_DATA_DIR` | set in the image | Where Buddy keeps its files (`/data`) |
 | `FIRECRAWL_API_KEY` | no | Web search |
 | `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `SARVAM_API_KEY` | no | Only used until a model is chosen in the app |
-| `TZ` | no | Same as the server's. Reminders, birthdays and the morning list follow it. Default UTC. |
+| `TZ` | no | Same as the server's. Leave it as UTC to follow the admin's phone or computer. |
 
 ---
 

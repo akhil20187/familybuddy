@@ -8,7 +8,7 @@
 // needed and kept in the settings table, so nobody has to set anything up.
 //
 // What people get is up to them: they can turn each kind off, and set quiet hours (by default
-// 10pm to 7am, on the server's clock). During quiet hours a note waits until the morning, except
+// 10pm to 7am, on the clock of their own phone or computer, which the app tells us). During quiet hours a note waits until the morning, except
 // replies to something they just asked and reminders they set for an exact time.
 import type pg from "pg";
 import webpush from "web-push";
@@ -18,7 +18,11 @@ import type { Config } from "./config.js";
 export const KINDS = ["chats", "reminders", "events", "papers", "lists"] as const;
 export type Kind = (typeof KINDS)[number];
 
-export type Prefs = Record<Kind, boolean> & { quiet: { from: string; to: string } | null };
+export type Prefs = Record<Kind, boolean> & {
+  quiet: { from: string; to: string } | null;
+  /** Their time zone, like "Asia/Kolkata", from their own device. Quiet hours follow it. */
+  tz?: string;
+};
 
 export const DEFAULT_PREFS: Prefs = {
   chats: true,
@@ -101,6 +105,31 @@ export async function pushKeys(pool: pg.Pool): Promise<{ publicKey: string; priv
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+/** A real time zone name, like "Asia/Kolkata"? */
+export function isTimeZone(tz: unknown): tz is string {
+  if (typeof tz !== "string" || !tz || tz.length > 64 || !/^[A-Za-z_+\-/0-9]+$/.test(tz)) return false;
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The day ("2026-11-28") and the hour and minute it is now in a time zone (the server's own if none). */
+export function localParts(now: Date, tz?: string) {
+  if (!tz) {
+    const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    return { day, hour: now.getHours(), minute: now.getMinutes() };
+  }
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value]),
+  );
+  return { day: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour), minute: Number(parts.minute) };
+}
+
 /** Tidy what the app sent: unknown parts dropped, missing ones from the defaults. */
 export function cleanPrefs(given: unknown): Prefs {
   const g = (given && typeof given === "object" ? given : {}) as Record<string, unknown>;
@@ -113,6 +142,7 @@ export function cleanPrefs(given: unknown): Prefs {
       prefs.quiet = { from: q.from, to: q.to };
     }
   }
+  if (isTimeZone(g.tz)) prefs.tz = g.tz;
   return prefs;
 }
 
@@ -122,7 +152,9 @@ export async function prefsOf(pool: pg.Pool, userId: string): Promise<Prefs> {
 }
 
 export async function savePrefs(pool: pg.Pool, userId: string, given: unknown): Promise<Prefs> {
-  const prefs = cleanPrefs(given);
+  // The time zone comes from the device, not the screen: keep the saved one unless a new one is given.
+  const before = await prefsOf(pool, userId);
+  const prefs = cleanPrefs({ tz: before.tz, ...(given as object) });
   await pool.query(
     `INSERT INTO notify_prefs (user_id, prefs) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET prefs = $2`,
     [userId, JSON.stringify(prefs)],
@@ -132,18 +164,19 @@ export async function savePrefs(pool: pg.Pool, userId: string, given: unknown): 
 
 const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
 
-/** If `now` is inside the quiet hours, when they end; otherwise null. */
-export function quietUntil(quiet: Prefs["quiet"], now: Date): Date | null {
+/** If `now` is inside the quiet hours (on the clock of time zone `tz`), when they end; otherwise null. */
+export function quietUntil(quiet: Prefs["quiet"], now: Date, tz?: string): Date | null {
   if (!quiet) return null;
   const from = minutes(quiet.from);
   const to = minutes(quiet.to);
-  const at = now.getHours() * 60 + now.getMinutes();
+  const local = localParts(now, tz);
+  const at = local.hour * 60 + local.minute;
   // 22:00 to 07:00 wraps past midnight; 13:00 to 15:00 doesn't.
   const inside = from < to ? at >= from && at < to : at >= from || at < to;
   if (!inside) return null;
-  const end = new Date(now);
-  end.setHours(Math.floor(to / 60), to % 60, 0, 0);
-  if (end <= now) end.setDate(end.getDate() + 1);
+  const minutesLeft = (to - at + 1440) % 1440;
+  const end = new Date(now.getTime() + minutesLeft * 60_000);
+  end.setSeconds(0, 0);
   return end;
 }
 
@@ -179,7 +212,7 @@ export function makeNotifier(pool: pg.Pool, config: Config, send: PushSender = r
       if (userId.startsWith("kid:")) return;
       const prefs = await prefsOf(pool, userId);
       if (!prefs[note.kind]) return;
-      const until = note.urgent ? null : quietUntil(prefs.quiet, now());
+      const until = note.urgent ? null : quietUntil(prefs.quiet, now(), prefs.tz);
       if (until) {
         await pool.query(`INSERT INTO push_waiting (user_id, note, send_at) VALUES ($1, $2, $3)`, [userId, JSON.stringify(note), until]);
         return;
@@ -197,4 +230,18 @@ export function makeNotifier(pool: pg.Pool, config: Config, send: PushSender = r
 export function shorten(text: string, most = 140) {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > most ? flat.slice(0, most - 1).trimEnd() + "…" : flat || "Sent you something.";
+}
+
+/**
+ * The family's own time zone: the admin's device's (or else anyone's), unless whoever runs the
+ * server set TZ to something other than UTC by hand. Undefined means "use the server's clock".
+ */
+export async function familyTimeZone(pool: pg.Pool): Promise<string | undefined> {
+  const byHand = process.env.TZ?.trim();
+  if (byHand && !["UTC", "Etc/UTC", "GMT"].includes(byHand)) return undefined;
+  const { rows } = await pool.query(
+    `SELECT p.prefs->>'tz' AS tz FROM notify_prefs p JOIN "user" u ON u.id = p.user_id
+      WHERE p.prefs ? 'tz' ORDER BY (u.role = 'admin') DESC, u."createdAt" LIMIT 1`,
+  );
+  return isTimeZone(rows[0]?.tz) ? rows[0].tz : undefined;
 }

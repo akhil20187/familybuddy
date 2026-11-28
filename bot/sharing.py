@@ -10,7 +10,7 @@ accounts, so they only see family lists.
 
 Saved in list_sharing.json as {"list name": {"owner": "<id>", "people": ["<id>", ...]}}. No
 "people" means the family. Only the owner can change who sees a list; a list nobody owns yet
-(an old one) can be changed by any grown-up, who then owns it.
+(an old one, or one started on Telegram) can only be changed by the family admin, who then owns it.
 
 Like lists.py, this file knows nothing about AI.
 """
@@ -80,10 +80,21 @@ def is_account(viewer):
 
 
 def note_new_list(list_name, viewer, private=False):
-    """A list someone just started: they own it, and with `private` only they see it."""
+    """A list someone just started (it had no items): they own it, and with `private` only they see it.
+
+    The name may have been used before by a list that was emptied. Its old setting is only kept
+    when it was shared with this person and they didn't ask for "just me" (they're carrying on
+    with it); otherwise the new list starts fresh, so "just me" always means just me.
+    """
     name = tidy(list_name)
     all_sharing = load()
-    if name in all_sharing or not is_account(viewer):
+    old = all_sharing.get(name, {})
+    if old.get("people") and viewer in old["people"] and not private:
+        return
+    if not is_account(viewer):
+        # Started on Telegram or by a kid: a family list nobody owns.
+        if all_sharing.pop(name, None) is not None:
+            save(all_sharing)
         return
     all_sharing[name] = {"owner": viewer, **({"people": [viewer]} if private and name not in FAMILY_ONLY else {})}
     save(all_sharing)
@@ -102,6 +113,8 @@ def set_people(list_name, viewer, people):
     owner = current.get("owner")
     if owner and owner != viewer:
         raise ValueError("only " + (name_of(owner) or "the person who made it") + " can change who sees the " + name + " list")
+    if not owner and not is_admin(viewer):
+        raise ValueError("only the family admin can change who sees the " + name + " list, because nobody owns it yet")
     if current.get("people") and viewer not in current["people"]:
         raise ValueError("there is no list called " + name)
     entry = {"owner": viewer}
@@ -140,11 +153,23 @@ def accounts():
 
 
 def save_accounts(given):
-    """The server's list of grown-ups: [{"id": ..., "name": ...}]."""
-    clean = [{"id": str(a["id"])[:64], "name": " ".join(str(a.get("name") or "").split())[:60]}
+    """The server's list of grown-ups: [{"id": ..., "name": ..., "role": "admin" or "member"}]."""
+    clean = [{"id": str(a["id"])[:64], "name": " ".join(str(a.get("name") or "").split())[:60],
+              "role": "admin" if a.get("role") == "admin" else "member"}
              for a in given if isinstance(a, dict) and a.get("id")]
     store.write_json(ACCOUNTS_FILE, clean)
     return len(clean)
+
+
+def is_admin(account_id):
+    return any(a["id"] == account_id and a.get("role") == "admin" for a in accounts())
+
+
+def can_change(list_name, viewer):
+    """May this person change who sees the list? Its owner may; for a list nobody owns, the admin."""
+    owner = owner_of(list_name)
+    return (is_account(viewer) and tidy(list_name) not in FAMILY_ONLY
+            and (owner == viewer if owner else is_admin(viewer)))
 
 
 def name_of(account_id):

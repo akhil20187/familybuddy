@@ -35,7 +35,7 @@ services:
       WORKER_SECRET: ${WORKER_SECRET:?set WORKER_SECRET in .env}
       # Optional: web search. The AI model and its key are chosen in the app (admin > AI).
       FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
-      # Reminders follow this clock.
+      # UTC means: follow the admin's phone or computer (see README).
       TZ: ${TZ:-UTC}
     volumes:
       - bot-data:/data # lists, notes, reminders, chats: keep this
@@ -66,7 +66,7 @@ services:
       DATA_KEY: ${DATA_KEY:?set DATA_KEY in .env}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
       APP_ORIGIN: ${PUBLIC_URL:-http://localhost:3000}
-      # Quiet hours for notifications follow this clock.
+      # UTC means: follow the admin's phone or computer (see README).
       TZ: ${TZ:-UTC}
     labels:
       - com.centurylinklabs.watchtower.enable=true

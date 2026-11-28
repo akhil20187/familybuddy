@@ -72,4 +72,4 @@ def test_alerts_are_labelled_for_notifications(tmp_list):
     family_calendar.add_event({"title": "PTM", "date": "2026-12-04", "time": "16:00"})
     event_alerts.send_due(datetime(2026, 12, 4, 15, 0))
     kinds = sorted((i["chat_id"], i["kind"]) for i in deliver.outbox_since(0))
-    assert kinds == [("app:*family", "birthday"), ("app:*family", "event")]
+    assert kinds == [("app:*family", "birthday"), ("app:*family", "soon")]
