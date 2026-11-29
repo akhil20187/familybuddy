@@ -106,6 +106,21 @@ export type TimetableInfo = { week: Week; updated: string | null; source: string
 export type Week = Record<"mon" | "tue" | "wed" | "thu" | "fri" | "sat", Period[]>;
 export type Invite = { code: string; status: "open" | "used" | "expired"; expiresAt: string; usedBy: string | null };
 
+/** My private link for putting the family calendar on my phone (see server/src/calendarLinks.ts). */
+export type CalendarLink = {
+  url: string;
+  /** The same link for Apple's Calendar: opening it offers to subscribe. */
+  webcal: string;
+  /** Opens Google Calendar ready to add it. */
+  google: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  lastApp: string | null;
+};
+export type CalendarLinkInfo = { link: CalendarLink | null; reachable: boolean; details: boolean };
+/** For the admin: everyone's link, without the link itself. */
+export type CalendarLinkUse = { userId: string; name: string; createdAt: string; lastUsedAt: string | null; lastApp: string | null; apps: string[] };
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public body: any) {
     super(message);
@@ -320,6 +335,13 @@ export const api = {
   removeLogin: (id: number) => call("POST", `/api/logins/${id}/remove`, {}),
   askAgainForLogin: (id: number) => call("POST", `/api/logins/${id}/ask-again`, {}),
   familyName: () => call<{ name: string }>("GET", "/api/family-name"),
+  calendarLink: () => call<CalendarLinkInfo>("GET", "/api/calendar-link"),
+  /** Make my link, or replace it (the old one stops working). */
+  newCalendarLink: () => call<CalendarLinkInfo>("POST", "/api/calendar-link"),
+  removeCalendarLink: () => call<{ ok: true }>("POST", "/api/calendar-link/remove"),
+  calendarLinks: () => call<CalendarLinkUse[]>("GET", "/api/calendar-links"),
+  cancelCalendarLink: (userId: string) => call<{ ok: true }>("POST", `/api/calendar-links/${encodeURIComponent(userId)}/remove`),
+  setCalendarDetails: (details: boolean) => call<{ details: boolean }>("PUT", "/api/calendar-feed", { details }),
   setFamilyName: (name: string) => call<{ name: string }>("PUT", "/api/family-name", { name }),
   changePassword: (currentPassword: string, newPassword: string) =>
     call("POST", "/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: true }),
