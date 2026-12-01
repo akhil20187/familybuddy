@@ -8,7 +8,7 @@ import type { Device } from "../src/push.js";
 import { client, joinAs, signInAdmin, startFakeBot, testConfig, type FakeBot } from "./helpers.js";
 
 const NOW = new Date("2026-11-29T06:00:00Z");
-const opts = { name: "Sharma Family", tz: "Asia/Kolkata", details: false, now: NOW };
+const opts = { name: "Sharma Family", tz: "Asia/Kolkata", places: false, notes: false, now: NOW };
 /** The event blocks of a calendar file, each as its lines. */
 const eventsIn = (ics: string) =>
   ics.replace(/\r\n /g, "").split("BEGIN:VEVENT").slice(1).map((block) => block.split("END:VEVENT")[0].trim().split("\r\n"));
@@ -62,21 +62,25 @@ describe("the calendar file", () => {
     expect(timed).toEqual(expect.arrayContaining(["DTSTART;TZID=Asia/Kolkata:20261210T070000", "DTEND;TZID=Asia/Kolkata:20261212T180000"]));
   });
 
-  test("private events show only as Busy, with nothing else, even with details turned on", () => {
+  test("private events show only as Busy, with nothing else, even with places and notes turned on", () => {
     const secret: SavedEvent = { id: "p", title: "Surprise party shopping", date: "2026-12-03", time: "10:00", who: ["Asha"], place: "Mall", note: "Get the cake", private: true };
-    const [lines] = eventsIn(buildCalendar([secret], { ...opts, details: true }));
+    const [lines] = eventsIn(buildCalendar([secret], { ...opts, places: true, notes: true }));
     expect(lines).toContain("SUMMARY:Busy");
     expect(lines).toContain("CLASS:PRIVATE");
     expect(lines.join("\n")).not.toMatch(/Surprise|Asha|Mall|cake/);
   });
 
-  test("places, notes and class links appear only when details are turned on", () => {
+  test("places, and notes with class links, each appear only when turned on", () => {
     const swim: SavedEvent = { id: "s", title: "Swim class", date: "2026-12-01", time: "17:00", place: "12 Park Road", note: "Bring goggles", link: "https://meet.example.com/x" };
     const off = buildCalendar([swim], opts);
     expect(off).not.toMatch(/Park Road|goggles|meet\.example/);
-    const [on] = eventsIn(buildCalendar([swim], { ...opts, details: true }));
-    expect(on).toEqual(expect.arrayContaining([
-      "LOCATION:12 Park Road", "DESCRIPTION:Bring goggles\\nhttps://meet.example.com/x", "URL:https://meet.example.com/x",
+    const [placesOnly] = eventsIn(buildCalendar([swim], { ...opts, places: true }));
+    expect(placesOnly).toContain("LOCATION:12 Park Road");
+    expect(placesOnly.join("\n")).not.toMatch(/goggles|meet\.example/);
+    const [notesOnly] = eventsIn(buildCalendar([swim], { ...opts, notes: true }));
+    expect(notesOnly.join("\n")).not.toContain("Park Road");
+    expect(notesOnly).toEqual(expect.arrayContaining([
+      "DESCRIPTION:Bring goggles\\nhttps://meet.example.com/x", "URL:https://meet.example.com/x",
     ]));
   });
 
@@ -164,7 +168,7 @@ describe("the links", () => {
       { id: "e1", title: "Swim class", date: "2026-11-30", time: "17:00", who: ["Aarav"], repeat: "weekly", place: "12 Park Road" },
       { id: "e2", title: "Surprise for Asha", date: "2026-12-02", time: "18:00", private: true },
     );
-    expect((await asha.call("GET", "/api/calendar-link")).body).toMatchObject({ link: null, reachable: false, details: false });
+    expect((await asha.call("GET", "/api/calendar-link")).body).toMatchObject({ link: null, reachable: false, places: false, notes: false });
     const made = await asha.call("POST", "/api/calendar-link");
     expect(made.status).toBe(201);
     const { url, webcal, google } = made.body.link;
@@ -200,15 +204,29 @@ describe("the links", () => {
     expect((await fetchFeed(url)).text).toContain("DTSTART;TZID=Asia/Kolkata:20261201T090000");
   });
 
-  test("places and notes appear only when the admin turns them on", async () => {
+  test("the admin chooses whether everyone's phones show places, and notes, separately", async () => {
     const { admin, asha } = await family();
-    bot.events.push({ id: "e1", title: "Swim class", date: "2026-12-01", time: "17:00", place: "12 Park Road" });
+    bot.events.push({ id: "e1", title: "Swim class", date: "2026-12-01", time: "17:00", place: "12 Park Road", note: "Bring goggles" });
     const { url } = (await asha.call("POST", "/api/calendar-link")).body.link;
+    expect((await fetchFeed(url)).text).not.toMatch(/Park Road|goggles/);
+    expect((await asha.call("PUT", "/api/calendar-feed", { places: true })).status).toBe(403);
+    expect((await admin.call("PUT", "/api/calendar-feed", { places: true })).body).toEqual({ places: true, notes: false });
+    expect((await asha.call("GET", "/api/calendar-feed")).body).toEqual({ places: true, notes: false });
+    expect((await asha.call("GET", "/api/calendar-link")).body).toMatchObject({ places: true, notes: false });
+    const withPlaces = (await fetchFeed(url)).text;
+    expect(withPlaces).toContain("LOCATION:12 Park Road");
+    expect(withPlaces).not.toContain("goggles");
+    // One switch at a time: turning notes on leaves places as they are.
+    expect((await admin.call("PUT", "/api/calendar-feed", { notes: true })).body).toEqual({ places: true, notes: true });
+    expect((await fetchFeed(url)).text).toContain("DESCRIPTION:Bring goggles");
+    expect((await admin.call("PUT", "/api/calendar-feed", { places: false })).body).toEqual({ places: false, notes: true });
     expect((await fetchFeed(url)).text).not.toContain("Park Road");
-    expect((await asha.call("PUT", "/api/calendar-feed", { details: true })).status).toBe(403);
-    expect((await admin.call("PUT", "/api/calendar-feed", { details: true })).body).toEqual({ details: true });
-    expect((await asha.call("GET", "/api/calendar-feed")).body).toEqual({ details: true });
-    expect((await fetchFeed(url)).text).toContain("LOCATION:12 Park Road");
+  });
+
+  test("the older single setting still means both places and notes", async () => {
+    const { asha } = await family();
+    await server.pool.query(`INSERT INTO settings (key, value) VALUES ('calendar_feed', '{"details": true}')`);
+    expect((await asha.call("GET", "/api/calendar-feed")).body).toEqual({ places: true, notes: true });
   });
 
   test("replacing a link stops the old one at once; the phone is told it's gone", async () => {

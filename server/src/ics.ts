@@ -24,8 +24,10 @@ export type FeedOptions = {
   name: string;
   /** The family's time zone, like "Asia/Kolkata". Without one, times are shown as they are on each phone. */
   tz?: string;
-  /** Show places, notes and class links. Off: only titles and times. */
-  details: boolean;
+  /** Show where each event is (places, addresses). */
+  places: boolean;
+  /** Show notes and class links. */
+  notes: boolean;
   now: Date;
 };
 
@@ -121,11 +123,13 @@ function eventLines(event: SavedEvent, opts: FeedOptions, stamp: string): string
   lines.push(`SUMMARY:${escapeText(titleFor(event))}`);
   if (event.private) {
     lines.push("CLASS:PRIVATE");
-  } else if (opts.details) {
-    if (event.place) lines.push(`LOCATION:${escapeText(event.place)}`);
-    const about = [event.note, event.link].filter(Boolean).join("\n");
-    if (about) lines.push(`DESCRIPTION:${escapeText(about)}`);
-    if (event.link && /^https?:\/\//i.test(event.link)) lines.push(`URL:${event.link.replace(/[\r\n]/g, "")}`);
+  } else {
+    if (opts.places && event.place) lines.push(`LOCATION:${escapeText(event.place)}`);
+    if (opts.notes) {
+      const about = [event.note, event.link].filter(Boolean).join("\n");
+      if (about) lines.push(`DESCRIPTION:${escapeText(about)}`);
+      if (event.link && /^https?:\/\//i.test(event.link)) lines.push(`URL:${event.link.replace(/[\r\n]/g, "")}`);
+    }
   }
   // A whole-day event (a holiday, a birthday) doesn't make anyone look busy; a timed one does.
   lines.push(time ? "TRANSP:OPAQUE" : "TRANSP:TRANSPARENT", "END:VEVENT");

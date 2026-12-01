@@ -117,7 +117,9 @@ export type CalendarLink = {
   lastUsedAt: string | null;
   lastApp: string | null;
 };
-export type CalendarLinkInfo = { link: CalendarLink | null; reachable: boolean; details: boolean };
+/** What everyone's phones show besides titles and times; the admin decides. */
+export type CalendarShown = { places: boolean; notes: boolean };
+export type CalendarLinkInfo = { link: CalendarLink | null; reachable: boolean } & CalendarShown;
 /** For the admin: everyone's link, without the link itself. */
 export type CalendarLinkUse = { userId: string; name: string; createdAt: string; lastUsedAt: string | null; lastApp: string | null; apps: string[] };
 
@@ -341,7 +343,8 @@ export const api = {
   removeCalendarLink: () => call<{ ok: true }>("POST", "/api/calendar-link/remove"),
   calendarLinks: () => call<CalendarLinkUse[]>("GET", "/api/calendar-links"),
   cancelCalendarLink: (userId: string) => call<{ ok: true }>("POST", `/api/calendar-links/${encodeURIComponent(userId)}/remove`),
-  setCalendarDetails: (details: boolean) => call<{ details: boolean }>("PUT", "/api/calendar-feed", { details }),
+  /** The admin turns one of them on or off: { places: true } or { notes: false }. */
+  setCalendarShown: (change: Partial<CalendarShown>) => call<CalendarShown>("PUT", "/api/calendar-feed", change),
   setFamilyName: (name: string) => call<{ name: string }>("PUT", "/api/family-name", { name }),
   changePassword: (currentPassword: string, newPassword: string) =>
     call("POST", "/api/auth/change-password", { currentPassword, newPassword, revokeOtherSessions: true }),

@@ -25,7 +25,8 @@ Google can take several hours to show a change; iPhone checks as often as you se
 | Weekly classes | One repeating event |
 | Whole-family events | Just the title |
 | Private events | "Busy" at the right time; no title, people or details |
-| Places, notes, class links | Left out unless the admin turns "Show places and notes" on |
+| Places and addresses | Left out unless the admin turns "Show places and addresses" on (for everyone) |
+| Notes, class links | Left out unless the admin turns "Show notes and class links" on (for everyone) |
 | Time window | Last 3 months to the next 12 months (repeating events always) |
 | Time zone | The family's, from the admin's phone (as Buddy's clock already does) |
 
@@ -64,12 +65,12 @@ server can write one repeating event instead of hundreds.
 - `GET /api/calendar-link`, `POST /api/calendar-link` (make or replace mine),
   `POST /api/calendar-link/remove` (turn mine off).
 - Admin: `GET /api/calendar-links`, `POST /api/calendar-links/:userId/remove`,
-  `GET`/`PUT /api/calendar-feed` (show places and notes, on or off).
+  `GET`/`PUT /api/calendar-feed` (`places` and `notes`, each on or off).
 
 **app/**: a "See this on your phone's calendar" card on the Calendar tab, opening a
 "Phone calendar" screen: get my link, buttons for iPhone / Google / Outlook with short steps,
 Copy link, Replace link, and for the admin the list of everyone's links with Cancel, and the
-"Show places and notes" switch.
+"Show places and addresses" and "Show notes and class links" switches.
 
 **Docs:** README section; it needs the server reachable from the internet (Railway is; a
 home-only setup isn't).

@@ -1,7 +1,8 @@
 // Phone calendar: put the family calendar on your own phone (iPhone, Google Calendar, Outlook).
 // Each grown-up has their own private link to the same family calendar (server/src/calendarLinks.ts).
 // It only goes one way: what's added in Family Buddy shows up on the phone.
-// The admin also sees everyone's links, can cancel one, and decides whether places and notes are shown.
+// The admin also sees everyone's links, can cancel one, and decides whether everyone's phones show
+// places and addresses, and notes and class links (two separate switches).
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import { useFocusEffect } from "expo-router";
@@ -197,7 +198,9 @@ export default function PhoneCalendar() {
             <SectionHeading>What phones see</SectionHeading>
             <Text style={styles.rowMeta}>
               Every family event, school event, birthday and anniversary, from the last 3 months to a year ahead, with who it's for ("Aarav · Swim class").
-              Private events show only as "Busy". {info.details ? "Places and notes are shown." : "Places and notes are left out."}
+              Private events show only as "Busy".{" "}
+              {info.places ? "Places and addresses are shown" : "Places and addresses are left out"}
+              {info.notes ? "; notes and class links are shown." : "; notes and class links are left out."}
             </Text>
           </View>
         ) : null}
@@ -205,18 +208,26 @@ export default function PhoneCalendar() {
         {isAdmin && info ? (
           <View style={{ gap: 4 }}>
             <SectionHeading>For the admin</SectionHeading>
-            <View style={styles.row}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.rowText}>Show places and notes</Text>
-                <Text style={styles.rowMeta}>Off keeps addresses and class links off phones, in case a link gets out.</Text>
+            {([
+              { key: "places", title: "Show places and addresses", sub: "On everyone's phones: \"12 Park Road\" with the event, so the map opens from it." },
+              { key: "notes", title: "Show notes and class links", sub: "What to bring, and the link for online classes." },
+            ] as const).map((o) => (
+              <View key={o.key} style={styles.row}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.rowText}>{o.title}</Text>
+                  <Text style={styles.rowMeta}>{o.sub}</Text>
+                </View>
+                <Switch
+                  value={info[o.key]}
+                  onValueChange={(on) => run(() => api.setCalendarShown({ [o.key]: on }))}
+                  trackColor={{ true: colors.red, false: colors.line }}
+                  aria-label={o.title}
+                />
               </View>
-              <Switch
-                value={info.details}
-                onValueChange={(on) => run(() => api.setCalendarDetails(on))}
-                trackColor={{ true: colors.red, false: colors.line }}
-                aria-label="Show places and notes"
-              />
-            </View>
+            ))}
+            <Text style={styles.rowMeta}>
+              Off is safer: if a link ever gets out, whoever has it won't see where the children will be. Private events never show either.
+            </Text>
             <Text style={[styles.rowText, { paddingTop: 12, fontFamily: font.semibold }]}>Family calendar links</Text>
             {everyone.length ? null : <Text style={styles.rowMeta}>Nobody has a link yet.</Text>}
             {everyone.map((l) => (

@@ -6,7 +6,8 @@
 // - 32 random bytes, which can't be guessed; an address that keeps trying wrong links is turned away;
 // - each link shows which calendar app last used it and when, and the admin and the link's owner
 //   get a note if a link is used by a new calendar app or far more often than a calendar app would;
-// - places and notes are left out unless the admin turns them on, so a leaked link shows little;
+// - places, notes and class links are left out unless the admin turns them on (two switches:
+//   places and addresses, and notes and class links), so a leaked link shows little;
 // - private events show only as "Busy".
 import { createHash, randomBytes } from "node:crypto";
 import type { Context, Hono } from "hono";
@@ -82,9 +83,11 @@ export function calendarLinkRoutes(
     };
   };
 
-  async function details(): Promise<boolean> {
+  /** What the admin chose to show on phones. (An older setting, "details", meant both.) */
+  async function shown(): Promise<{ places: boolean; notes: boolean }> {
     const { rows } = await pool.query(`SELECT value FROM settings WHERE key = 'calendar_feed'`);
-    return rows[0]?.value?.details === true;
+    const v = rows[0]?.value ?? {};
+    return { places: v.places === true || v.details === true, notes: v.notes === true || v.details === true };
   }
 
   // ---- My own link ----
@@ -92,7 +95,7 @@ export function calendarLinkRoutes(
     const me = await whoIs(c);
     if (!me) return needSignIn(c);
     const { rows } = await pool.query(`SELECT * FROM calendar_links WHERE user_id = $1`, [me.id]);
-    return c.json({ link: rows[0] ? linkInfo(rows[0]) : null, reachable, details: await details() });
+    return c.json({ link: rows[0] ? linkInfo(rows[0]) : null, reachable, ...(await shown()) });
   });
 
   /** Make my link, or replace it: the old one stops working at once. */
@@ -107,7 +110,7 @@ export function calendarLinkRoutes(
       if (old.rows[0]) await db.query(`INSERT INTO calendar_links_gone (token_hash) VALUES ($1) ON CONFLICT DO NOTHING`, [hash(old.rows[0].token)]);
       const { rows } = await db.query(`INSERT INTO calendar_links (user_id, token) VALUES ($1, $2) RETURNING *`, [me.id, token]);
       await db.query("COMMIT");
-      return c.json({ link: linkInfo(rows[0]), reachable, details: await details() }, 201);
+      return c.json({ link: linkInfo(rows[0]), reachable, ...(await shown()) }, 201);
     } catch (e) {
       await db.query("ROLLBACK");
       throw e;
@@ -158,14 +161,19 @@ export function calendarLinkRoutes(
 
   app.get("/api/calendar-feed", async (c) => {
     if (!(await whoIs(c))) return needSignIn(c);
-    return c.json({ details: await details() });
+    return c.json(await shown());
   });
 
   app.put("/api/calendar-feed", async (c) => {
     const me = await admin(c);
     if (me instanceof Response) return me;
     const b = await c.req.json().catch(() => ({}));
-    const value = { details: b?.details === true };
+    // Only what was sent changes: one switch at a time.
+    const current = await shown();
+    const value = {
+      places: typeof b?.places === "boolean" ? b.places : current.places,
+      notes: typeof b?.notes === "boolean" ? b.notes : current.notes,
+    };
     await pool.query(
       `INSERT INTO settings (key, value) VALUES ('calendar_feed', $1) ON CONFLICT (key) DO UPDATE SET value = $1`,
       [JSON.stringify(value)],
@@ -255,7 +263,7 @@ export function calendarLinkRoutes(
     const body = buildCalendar(events, {
       name: family ? `${family} Family` : "Family",
       tz,
-      details: await details(),
+      ...(await shown()),
       now: now(),
     });
     c.header("content-type", "text/calendar; charset=utf-8");

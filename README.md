@@ -216,7 +216,7 @@ Buddy can buzz your phone or computer: when it answers after you've left, when i
 
 Anyone in the family can see the family calendar in their phone's own calendar app (iPhone, Google Calendar, Outlook), named after the family ("Sharma Family"). Open **Calendar → See this on your phone's calendar**, tap **Get my calendar link**, then the button for your calendar app. What's added in Family Buddy then shows up there by itself. It only goes one way: events added on the phone don't come back.
 
-- Every family event, school event, birthday and anniversary, from the last 3 months to a year ahead. Private events show only as "Busy". Places and notes stay off phones unless the admin turns on **Show places and notes**.
+- Every family event, school event, birthday and anniversary, from the last 3 months to a year ahead. Private events show only as "Busy". Places and addresses, and notes and class links, stay off phones unless the admin turns them on for everyone (**Show places and addresses**, **Show notes and class links**).
 - Times follow the family's time zone, from the admin's phone (or `TZ`, if set).
 - Google checks for changes every few hours; iPhone as often as you set it.
 - Each person has their own private link. Don't share it: anyone with it can see the calendar. You can replace your link, and the admin can see everyone's and cancel any of them; the admin and the link's owner get a note if a link is used by a new calendar app or far more often than usual.
