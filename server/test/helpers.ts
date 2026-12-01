@@ -110,6 +110,7 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
     }
     if (req.method === "GET" && url.pathname === "/notes") return send(res, 200, { facts: bot.facts });
     if (req.method === "GET" && url.pathname === "/people") return send(res, 200, { people: bot.people });
+    if (req.method === "GET" && url.pathname === "/calendar/all") return send(res, 200, { events: bot.events });
     const oneEvent = /^\/calendar\/([0-9a-z]+)$/.exec(url.pathname);
     if (req.method === "GET" && oneEvent) {
       const found = bot.events.find((e) => e.id === oneEvent[1]);

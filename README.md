@@ -212,6 +212,17 @@ Buddy can buzz your phone or computer: when it answers after you've left, when i
 - The address must start with `https://` (Railway's does). Nothing else to set up: the server makes its own keys the first time.
 - Clocks are set by themselves: each person's quiet hours follow their own phone or computer, and Buddy (reminders, birthdays, the morning list) follows the family admin's. To pick the family's time zone by hand instead, set `TZ` (for example `TZ=Asia/Kolkata`) on both the server and the bot.
 
+### The family calendar on your phone
+
+Anyone in the family can see the family calendar in their phone's own calendar app (iPhone, Google Calendar, Outlook), named after the family ("Sharma Family"). Open **Calendar → See this on your phone's calendar**, tap **Get my calendar link**, then the button for your calendar app. What's added in Family Buddy then shows up there by itself. It only goes one way: events added on the phone don't come back.
+
+- Every family event, school event, birthday and anniversary, from the last 3 months to a year ahead. Private events show only as "Busy". Places and addresses, and notes and class links, stay off phones unless the admin turns them on for everyone (**Show places and addresses**, **Show notes and class links**).
+- Times follow the family's time zone, from the admin's phone (or `TZ`, if set).
+- Google checks for changes every few hours; iPhone as often as you set it.
+- Each person has their own private link. Don't share it: anyone with it can see the calendar. You can replace your link, and the admin can see everyone's and turn any of them off; the admin and the link's owner usually get a note if a link is used by a new calendar app or far more often than usual.
+- Family Buddy never writes the links into its own logs, but your hosting's request logs (Railway's HTTP logs, or a proxy in front of a home server) can record them. Keep access to those logs to the admin.
+- Phones fetch the calendar from your server, so it only works when Family Buddy is on the internet with `PUBLIC_URL` set (Railway is). It won't work while it only runs at home.
+
 ### Private and shared lists
 
 A list can be for the whole family, just you, or you and people you pick: use "Who can see this" at the top of a list, or ask Buddy ("start a private list of gift ideas", "share it with Priya"). Nobody else sees a private list, Buddy included. Whoever made a list decides; lists from before this, which nobody owns yet, only the family admin can change. The groceries always stay with the family.
@@ -267,7 +278,7 @@ Database changes are applied automatically: the server creates or updates its ta
 | `AUTH_SECRET` | yes | Signs sign-in sessions |
 | `WORKER_SECRET` | yes | Shared with the bot; only the server can talk to the bot |
 | `DATA_KEY` | recommended | 64 hex characters; scrambles AI keys in the database. Losing it means re-entering keys. |
-| `PUBLIC_URL` | yes on a server | Where people open the app; used in invite links |
+| `PUBLIC_URL` | yes on a server | Where people open the app; used in invite links and phone calendar links |
 | `APP_ORIGIN` | no | Defaults to `PUBLIC_URL`. Set to `http://localhost:8081` while developing with Expo. |
 | `BOT_URL` | no | Default `http://127.0.0.1:8787` |
 | `PORT` | no | Default `3000` |

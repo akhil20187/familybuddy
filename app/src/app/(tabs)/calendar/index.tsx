@@ -4,6 +4,7 @@
 // - "‹ October · Today · December ›" under the grid, or swipe the grid.
 // - Below: the next 14 days, with each child's school day as one row.
 // - Tap a date → that Day. The + opens: New event · New weekly class · Upload a file.
+// - At the bottom: "See this on your phone's calendar" (Phone calendar).
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -237,6 +238,17 @@ export default function Calendar() {
         {events && listDays.every((d) => !(byDay.get(d) ?? []).length) && !kids.length ? (
           <Text style={styles.body}>Nothing in the next two weeks. Tap + to add something or upload a school calendar.</Text>
         ) : null}
+
+        <Pressable accessibilityRole="link" onPress={() => router.push("/calendar/phone")} style={s.phoneCard}>
+          <View style={s.optionIcon}>
+            <Ionicons name="phone-portrait-outline" size={20} color={colors.ink} />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={s.optionTitle}>See this on your phone's calendar</Text>
+            <Text style={s.eventMeta}>iPhone, Google Calendar or Outlook</Text>
+          </View>
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>
       </ScrollView>
 
       <Modal visible={menu} transparent animationType="slide" onRequestClose={() => setMenu(false)}>
@@ -306,4 +318,8 @@ const s = StyleSheet.create({
   optionRule: { borderBottomWidth: 1, borderBottomColor: colors.line },
   optionIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.fill, alignItems: "center", justifyContent: "center" },
   optionTitle: { fontFamily: font.semibold, fontSize: 16, color: colors.ink },
+  phoneCard: {
+    flexDirection: "row", alignItems: "center", gap: 14, marginTop: 8, padding: 14,
+    borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper,
+  },
 });

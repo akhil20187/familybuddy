@@ -214,3 +214,13 @@ def test_an_event_can_be_kept_from_the_kids(tmp_list):
     assert cal.add_event({"title": "Dinner", "date": "2026-12-01"})["private"] is False
     changed = cal.change_event(e["id"], {"private": False})
     assert changed["private"] is False
+
+
+def test_door_gives_every_event_as_saved_for_the_phone_calendar(door):
+    door("POST", "/calendar/add", {"event": {"title": "Swim class", "date": "2026-01-05", "time": "17:00", "repeat": "weekly"}})
+    door("POST", "/calendar/add", {"event": {"title": "Sports day", "date": "2026-11-28"}})
+    status, got = door("GET", "/calendar/all")
+    assert status == 200
+    # The weekly class comes once, with its first day, not once a week.
+    assert [(e["title"], e["date"], e["repeat"]) for e in got["events"]] == [
+        ("Swim class", "2026-01-05", "weekly"), ("Sports day", "2026-11-28", "")]

@@ -1,6 +1,7 @@
 // The server's own tables (Better Auth makes its own, see auth.ts).
 import type pg from "pg";
 import { createPushTables } from "./push.js";
+import { createCalendarLinkTables } from "./calendarLinks.js";
 
 export async function createTables(pool: pg.Pool) {
   await pool.query(`
@@ -112,6 +113,7 @@ export async function createTables(pool: pg.Pool) {
     );
   `);
   await createPushTables(pool);
+  await createCalendarLinkTables(pool);
   await moveOldMessagesIntoThreads(pool);
 }
 
@@ -128,5 +130,5 @@ export async function moveOldMessagesIntoThreads(pool: pg.Pool) {
 
 /** Empty every table. Only for the automatic checks. */
 export async function wipe(pool: pg.Pool) {
-  await pool.query(`TRUNCATE invites, messages, group_deliveries, push_devices, notify_prefs, push_waiting, threads, photos, papers, logins, kid_sessions, devices, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
+  await pool.query(`TRUNCATE calendar_links, calendar_links_gone, invites, messages, group_deliveries, push_devices, notify_prefs, push_waiting, threads, photos, papers, logins, kid_sessions, devices, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
 }

@@ -209,6 +209,9 @@ def make_server(port, secret, ask=None):
             if one:
                 event = family_calendar.get_event(one.group(1))
                 return self.send_json(200, {"event": event}) if event else self.send_json(404, {"error": "no such event"})
+            if address.path == "/calendar/all":
+                # Every event as saved, repeats not spread out: for the phone calendar link.
+                return self.send_json(200, {"events": family_calendar.load()})
             if address.path == "/calendar":
                 query = parse_qs(address.query)
                 try:

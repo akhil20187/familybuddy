@@ -16,6 +16,7 @@ import { addLogin, changeLogin, LoginError, loginsForScreen, pushLogins, removeL
 import { askBot, BotUnreachable, botGet, botPost, pollOutbox, syncAccounts, syncClock } from "./bot.js";
 import type { Config } from "./config.js";
 import { createTables, wipe } from "./db.js";
+import { calendarLinkRoutes } from "./calendarLinks.js";
 import { familyTimeZone, isTimeZone, makeNotifier, prefsOf, pushKeys, savePrefs, shorten, type Notifier, type PushSender } from "./push.js";
 import { botThread, latestThread, listThreads, nameThreadIfNew, newThread, ownThread, type Thread } from "./threads.js";
 import { claim, INVITE_GONE, isOpen, listInvites, makeInvite, tidyCode } from "./invites.js";
@@ -1330,6 +1331,9 @@ export async function createServer(
     await notifier.notify(me.id, { kind: "chats", title: "Buddy", body: "Notifications are working 👋", url: "/me", tag: "test", urgent: true });
     return c.json({ ok: true });
   });
+
+  // ---- The family calendar on people's phones (see calendarLinks.ts) ----
+  calendarLinkRoutes(app, { pool, config, whoIs, notifier, now: opts.now ?? (() => new Date()) });
 
   // ---- The web app's screens ----
   const dist = config.appDist ? path.resolve(config.appDist) : undefined;
