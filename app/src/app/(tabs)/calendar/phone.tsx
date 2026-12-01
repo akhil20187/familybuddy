@@ -8,7 +8,7 @@ import * as Clipboard from "expo-clipboard";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
-import { api, type CalendarLinkInfo, type CalendarLinkUse } from "@/lib/api";
+import { api, ApiError, type CalendarLinkInfo, type CalendarLinkUse } from "@/lib/api";
 import { BackLink } from "@/lib/BackLink";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
@@ -23,18 +23,18 @@ const STEPS: Record<AppKey, { title: string; icon: string; button: string; steps
     button: "Add to Apple Calendar",
     steps: [
       "Tap Add to Apple Calendar, then Subscribe.",
-      "If nothing opens: copy the link, then Settings → Calendar → Accounts → Add Account → Other → Add Subscribed Calendar, and paste it.",
-      "To see changes sooner: Settings → Calendar → Accounts → Fetch New Data, and pick a shorter time.",
+      "If nothing opens: copy the link, then Settings → Apps → Calendar → Calendar Accounts → Add Account → Other → Add Subscribed Calendar, and paste it. (On iOS 17 and older: Settings → Calendar → Accounts.)",
+      "To see changes sooner: Settings → Apps → Calendar → Calendar Accounts → Fetch New Data, and pick a shorter time.",
     ],
   },
   google: {
-    title: "Google Calendar (Android)",
+    title: "Google Calendar",
     icon: "logo-google",
     button: "Add to Google Calendar",
     steps: [
       "Best done once on a computer: tap Add to Google Calendar and confirm.",
       "Or copy the link, open calendar.google.com, then Other calendars + → From URL, and paste it.",
-      "It then shows on your phone too. Google checks for changes every few hours.",
+      "It then shows in the Google Calendar app on your phone (Android or iPhone) too. Google checks for changes every few hours.",
     ],
   },
   outlook: {
@@ -67,7 +67,10 @@ export default function PhoneCalendar() {
   const [open, setOpen] = useState<AppKey | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [sure, setSure] = useState<"" | "replace" | "off" | string>("");
+  // Which button is waiting for its second tap: "replace", "off", or "user:<id>" for someone's link.
+  const [sure, setSure] = useState("");
+  // Shown when copying doesn't work here, so the link can be copied by hand.
+  const [showLink, setShowLink] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -76,7 +79,8 @@ export default function PhoneCalendar() {
       if (isAdmin) setEveryone(await api.calendarLinks());
       setError("");
     } catch (problem) {
-      setError((problem as Error).message);
+      // A kid on the family iPad: phone calendars are for grown-ups' own phones.
+      setError(problem instanceof ApiError && problem.status === 401 ? "Phone calendars are for grown-ups. Ask a grown-up to set it up on their phone." : (problem as Error).message);
     }
   }, [isAdmin]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -98,9 +102,14 @@ export default function PhoneCalendar() {
   const link = info?.link ?? null;
   const copy = async () => {
     if (!link) return;
-    await Clipboard.setStringAsync(link.url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    try {
+      if (!(await Clipboard.setStringAsync(link.url))) throw new Error("not copied");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setShowLink(true);
+      setError("Couldn't copy here. Press and hold the link below to copy it.");
+    }
   };
   const add = (key: AppKey) => {
     setOpen(key);
@@ -177,6 +186,11 @@ export default function PhoneCalendar() {
                 {link.lastApp ? `Last checked by ${link.lastApp}, ${ago(link.lastUsedAt)}.` : "No calendar app has used it yet."}
               </Text>
               <Button title={copied ? "Copied ✓" : "Copy link"} kind="outline" onPress={copy} />
+              {showLink ? (
+                <Text selectable style={s.linkText}>
+                  {link.url}
+                </Text>
+              ) : null}
               <Button
                 title={sure === "replace" ? "Tap again: your phone will need the new link" : "Replace my link"}
                 kind="quiet"
@@ -219,6 +233,7 @@ export default function PhoneCalendar() {
                 </View>
                 <Switch
                   value={info[o.key]}
+                  disabled={busy}
                   onValueChange={(on) => run(() => api.setCalendarShown({ [o.key]: on }))}
                   trackColor={{ true: colors.red, false: colors.line }}
                   aria-label={o.title}
@@ -240,15 +255,15 @@ export default function PhoneCalendar() {
                 </View>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => (sure === l.userId ? run(() => api.cancelCalendarLink(l.userId)) : setSure(l.userId))}
+                  onPress={() => (sure === `user:${l.userId}` ? run(() => api.cancelCalendarLink(l.userId)) : setSure(`user:${l.userId}`))}
                   hitSlop={8}
                 >
-                  <Text style={styles.link}>{sure === l.userId ? "Tap to cancel" : "Cancel"}</Text>
+                  <Text style={styles.link}>{sure === `user:${l.userId}` ? "Tap again to turn off" : "Turn off"}</Text>
                 </Pressable>
               </View>
             ))}
             <Text style={[styles.rowMeta, { paddingTop: 6 }]}>
-              A cancelled link stops updating at once. You'll get a note if a link is used by a new calendar app, or checked far more often than usual.
+              A link that's turned off stops updating at once. You'll usually get a note if a link is used by a new calendar app, or checked far more often than usual.
             </Text>
           </View>
         ) : null}
@@ -263,5 +278,6 @@ const s = StyleSheet.create({
   appBlock: { borderBottomWidth: 1, borderBottomColor: colors.line },
   appHead: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 8 },
   appIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.fill, alignItems: "center", justifyContent: "center" },
+  linkText: { fontFamily: font.regular, fontSize: 13, color: colors.ink, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 10, padding: 10 },
   stepNum: { fontFamily: font.bold, fontSize: 14, color: colors.soft, width: 16 },
 });

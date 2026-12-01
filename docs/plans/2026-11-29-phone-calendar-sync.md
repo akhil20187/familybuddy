@@ -38,13 +38,16 @@ Google and Outlook can't send a password for a subscribed calendar, so the link 
 key. So:
 
 1. **One link per person**, all to the same family calendar. Cancel one, the rest keep working.
-2. **Can't be guessed:** 32 random bytes. HTTPS only in real use. Too many wrong links from one
-   address in 15 minutes and that address is turned away for a while.
-3. **Never logged:** the server doesn't write request addresses to its log.
+2. **Can't be guessed:** 32 random bytes. Links use https (`webcals://` for Apple, the https
+   address for Google), so they're never sent in the clear. Wrong links are slowed down per
+   address (20 in 15 minutes) and overall (200), but a real link is always answered, so guessing
+   can't block the family's calendar.
+3. **Never logged by Family Buddy:** the server doesn't write request addresses to its log.
+   The hosting's own request logs (Railway's) can, so those stay with the admin.
 4. **You can see it being used:** each link shows the calendar app that last checked it and when.
 5. **Cancel and replace:** each person can replace their own link; the admin can cancel anyone's.
-6. **A nudge** to the admin and the link's owner if a link is suddenly used by a different
-   calendar app, or far more often than a calendar app would.
+6. **A nudge** (best effort) to the admin and the link's owner if a link is suddenly used by a
+   different calendar app, or far more often than a calendar app would.
 7. **Details off by default**, so a leaked link shows only titles and times.
 8. Removing someone from the family removes their link.
 

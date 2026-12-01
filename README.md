@@ -219,7 +219,8 @@ Anyone in the family can see the family calendar in their phone's own calendar a
 - Every family event, school event, birthday and anniversary, from the last 3 months to a year ahead. Private events show only as "Busy". Places and addresses, and notes and class links, stay off phones unless the admin turns them on for everyone (**Show places and addresses**, **Show notes and class links**).
 - Times follow the family's time zone, from the admin's phone (or `TZ`, if set).
 - Google checks for changes every few hours; iPhone as often as you set it.
-- Each person has their own private link. Don't share it: anyone with it can see the calendar. You can replace your link, and the admin can see everyone's and cancel any of them; the admin and the link's owner get a note if a link is used by a new calendar app or far more often than usual.
+- Each person has their own private link. Don't share it: anyone with it can see the calendar. You can replace your link, and the admin can see everyone's and turn any of them off; the admin and the link's owner usually get a note if a link is used by a new calendar app or far more often than usual.
+- Family Buddy never writes the links into its own logs, but your hosting's request logs (Railway's HTTP logs, or a proxy in front of a home server) can record them. Keep access to those logs to the admin.
 - Phones fetch the calendar from your server, so it only works when Family Buddy is on the internet with `PUBLIC_URL` set (Railway is). It won't work while it only runs at home.
 
 ### Private and shared lists
