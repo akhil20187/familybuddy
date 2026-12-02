@@ -76,7 +76,7 @@ export function pollOutbox(pool: pg.Pool, config: Config, notifier?: Notifier): 
 }
 let outboxQueue: Promise<void> = Promise.resolve();
 
-/** Resolves once any collection already under way has finished (a restore waits for this). */
+/** Resolves once any collection already under way has finished (an erase or import waits for this). */
 export function outboxIdle(): Promise<void> {
   return outboxQueue;
 }
