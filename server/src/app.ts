@@ -13,7 +13,9 @@ import pg from "pg";
 import { ensureAdmin, hiddenEmail, makeAuth, migrateAuth, type Auth } from "./auth.js";
 import { aiForScreen, AiSettingsError, saveAi, syncAi, voiceKey } from "./ai.js";
 import { addLogin, changeLogin, LoginError, loginsForScreen, pushLogins, removeLogin, syncLogins } from "./logins.js";
-import { askBot, BotUnreachable, botGet, botPost, pollOutbox, syncAccounts, syncClock } from "./bot.js";
+import { askBot, BotUnreachable, botGet, botPost, outboxIdle, pollOutbox, syncAccounts, syncClock } from "./bot.js";
+import { BackupError, makeBackup, MAX_BACKUP_BYTES, restoreBackup } from "./backup.js";
+import { Readable } from "node:stream";
 import type { Config } from "./config.js";
 import { createTables, wipe } from "./db.js";
 import { calendarLinkRoutes } from "./calendarLinks.js";
@@ -67,8 +69,13 @@ export async function createServer(
   app.use("/api/photos/:key", async (c, next) =>
     isPhotoUpload(c.req.path) ? bodyLimit({ maxSize: 2_500_000, onError: tooBig })(c, next) : next(),
   );
+  // A family backup being restored (see backup.ts): the whole family's things, so it can be big.
+  const RESTORE = "/api/backup/restore";
+  app.use(RESTORE, bodyLimit({ maxSize: MAX_BACKUP_BYTES, onError: (c) => c.json({ error: "That file is too big to be a Family Buddy backup." }, 413) }));
   app.use("/api/*", async (c, next) =>
-    UPLOADS.includes(c.req.path) || isPhotoUpload(c.req.path) || isChatUpload(c.req.path) ? next() : bodyLimit({ maxSize: 100_000, onError: tooBig })(c, next),
+    UPLOADS.includes(c.req.path) || isPhotoUpload(c.req.path) || isChatUpload(c.req.path) || c.req.path === RESTORE
+      ? next()
+      : bodyLimit({ maxSize: 100_000, onError: tooBig })(c, next),
   );
 
   // Nobody signs up by themselves; accounts come only from /api/join.
@@ -330,6 +337,7 @@ export async function createServer(
 
   /** Collect Buddy's outbox straight away. If that fails, the regular check gets it later. */
   async function collectNow() {
+    if (restoring) return;
     await pollOutbox(pool, config, notifier).catch(() => {});
   }
 
@@ -1332,6 +1340,58 @@ export async function createServer(
     return c.json({ ok: true });
   });
 
+  // ---- Backup: download everything, or put a backup back (admin only, see backup.ts) ----
+  // While a restore runs, Buddy's outbox isn't collected, so nothing from before slips in.
+  let restoring = false;
+
+  app.get("/api/backup", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return needSignIn(c);
+    if (me.role !== "admin") return c.json({ error: "Only the family admin can download everything." }, 403);
+    let zipped;
+    try {
+      zipped = await makeBackup(pool, config);
+    } catch (problem) {
+      if (problem instanceof BackupError) return c.json({ error: problem.message }, problem.status);
+      throw problem;
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    return new Response(Readable.toWeb(zipped) as ReadableStream, {
+      headers: {
+        "content-type": "application/gzip",
+        "content-disposition": `attachment; filename="family-buddy-backup-${day}.tar.gz"`,
+        "cache-control": "no-store",
+      },
+    });
+  });
+
+  app.post(RESTORE, async (c) => {
+    const me = await whoIs(c);
+    if (!me) return needSignIn(c);
+    if (me.role !== "admin") return c.json({ error: "Only the family admin can restore a backup." }, 403);
+    if (restoring) return c.json({ error: "A backup is already being restored. Wait a minute." }, 409);
+    const file = Buffer.from(await c.req.arrayBuffer());
+    if (!file.length) return c.json({ error: "Choose a backup file first." }, 400);
+    restoring = true;
+    let done;
+    try {
+      await outboxIdle();
+      done = await restoreBackup(pool, config, file);
+    } catch (problem) {
+      if (problem instanceof BackupError) return c.json({ error: problem.message }, problem.status);
+      throw problem;
+    } finally {
+      restoring = false;
+    }
+    // The admin from this server's settings can always sign in, whoever was admin in the backup.
+    await ensureAdmin(auth, pool, config);
+    // Hand Buddy the restored family, AI choice and logins on the next round.
+    accountsSent.sent = "";
+    clockSent.sent = "";
+    void collect().catch(() => {});
+    return c.json({ ok: true, made: done.made, keysReadable: done.keysReadable });
+  });
+
   // ---- The family calendar on people's phones (see calendarLinks.ts) ----
   calendarLinkRoutes(app, { pool, config, whoIs, notifier, now: opts.now ?? (() => new Date()) });
 
@@ -1350,24 +1410,27 @@ export async function createServer(
     pool,
     auth,
     // Every few seconds: collect Buddy's outbox, and make sure Buddy knows the AI choice.
-    pollOutbox: async () => {
-      await syncAi(pool, config).catch(() => {});
-      await syncLogins(pool, config).catch(() => {});
-      await syncPapers(pool, config).catch(() => {});
-      await syncAccounts(pool, config, accountsSent).catch(() => {});
-      const tz = await familyTimeZone(pool).catch(() => undefined);
-      await syncClock(config, tz, clockSent).catch(() => {});
-      // Before the outbox, so these still happen while Buddy is down.
-      await notifier.sendWaiting().catch(() => {});
-      await warnAboutPapers(
-        pool,
-        (userId, text, key) => notifier.notify(userId, { kind: "papers", title: "Family papers", body: text, url: "/lists/papers", tag: key }),
-        (opts.now ?? (() => new Date()))(),
-        tz,
-      ).catch(() => {});
-      await pollOutbox(pool, config, notifier);
-    },
+    pollOutbox: () => collect(),
     notifier,
     close: () => pool.end(),
   };
+
+  async function collect() {
+    if (restoring) return;
+    await syncAi(pool, config).catch(() => {});
+    await syncLogins(pool, config).catch(() => {});
+    await syncPapers(pool, config).catch(() => {});
+    await syncAccounts(pool, config, accountsSent).catch(() => {});
+    const tz = await familyTimeZone(pool).catch(() => undefined);
+    await syncClock(config, tz, clockSent).catch(() => {});
+    // Before the outbox, so these still happen while Buddy is down.
+    await notifier.sendWaiting().catch(() => {});
+    await warnAboutPapers(
+      pool,
+      (userId, text, key) => notifier.notify(userId, { kind: "papers", title: "Family papers", body: text, url: "/lists/papers", tag: key }),
+      (opts.now ?? (() => new Date()))(),
+      tz,
+    ).catch(() => {});
+    await pollOutbox(pool, config, notifier);
+  }
 }

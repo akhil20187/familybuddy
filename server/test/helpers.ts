@@ -19,7 +19,12 @@ export type FakeBot = {
   always: Record<string, string[]>;
   received: { chat_id: string; name: string; user_id: string; text: string; thread?: string; kid?: boolean }[];
   /** How long the pretend Buddy takes to answer. */
-  options: { delayMs: number; duringTurn?: (msg: any) => void };
+  options: {
+    delayMs: number;
+    duringTurn?: (msg: any) => void;
+    /** Makes a backup or restore fail with this status and message. */
+    backupFails?: { status: number; error: string };
+  };
   /** The pretend Buddy's lists: list name -> items. */
   lists: Record<string, { name: string; by: string | null; added: string; done?: { by: string | null; at: string } | null; archived?: string | null }[]>;
   /** Private lists: name -> the account ids who see it (others get 404, or 409 when adding). */
@@ -45,6 +50,9 @@ export type FakeBot = {
   facts: any[];
   /** Every AI setting the server sent, newest last. */
   ai: any[];
+  /** Buddy's part of a backup (what GET /backup hands over), and every part the server handed back. */
+  backupPart: Buffer;
+  restored: Buffer[];
   close: () => Promise<void>;
 };
 
@@ -52,9 +60,11 @@ export type FakeBot = {
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
     outbox: [], received: [], privateLists: {}, shares: [], accounts: [], clocks: [], options: { delayMs: 0 }, lists: {}, facts: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [], logins: [], always: {}, files: {}, filesDone: [], papers: [],
+    backupPart: Buffer.from("buddy's lists and notes"), restored: [],
   };
   // Like the real outbox, each new number is above every one already in it, given when the
   // message goes in. (Tests that put a message in by hand use numbers like 900.)
+  let outboxAtBackup: FakeBot["outbox"] = [];
   const nextId = () => Math.max(0, ...bot.outbox.map((i) => i.id)) + 1;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
     res.writeHead(status, { "content-type": "application/json" });
@@ -137,6 +147,24 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       const from = url.searchParams.get("from") ?? "", to = url.searchParams.get("to") ?? "";
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return send(res, 400, { error: "from must be a date written YYYY-MM-DD" });
       return send(res, 200, { events: bot.events.filter((e) => e.date >= from && e.date <= to) });
+    }
+    if (url.pathname === "/backup" || url.pathname === "/restore") {
+      const fails = bot.options.backupFails;
+      if (fails) return send(res, fails.status, { error: fails.error });
+      if (req.method === "GET" && url.pathname === "/backup") {
+        // Like the real Buddy, its outbox is part of what's backed up and comes back on a restore.
+        outboxAtBackup = bot.outbox.map((i) => ({ ...i }));
+        res.writeHead(200, { "content-type": "application/gzip" });
+        return res.end(bot.backupPart);
+      }
+      const chunks: Buffer[] = [];
+      req.on("data", (c) => chunks.push(c));
+      req.on("end", () => {
+        bot.restored.push(Buffer.concat(chunks));
+        bot.outbox.splice(0, bot.outbox.length, ...outboxAtBackup);
+        send(res, 200, { restored: 1 });
+      });
+      return;
     }
     let body = "";
     req.on("data", (c) => (body += c));

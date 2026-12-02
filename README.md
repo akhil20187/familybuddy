@@ -298,7 +298,18 @@ Database changes are applied automatically: the server creates or updates its ta
 
 ## Backups
 
-Two things hold the family's data:
+**The easy way: in the app.** Sign in as the admin and open **Me → Backup**.
+
+- **Download everything** saves one file (`family-buddy-backup-<date>.tar.gz`) with all of the family's things: accounts, chats, photos, family papers, and Buddy's lists, notes, reminders and calendar. Keep it private: anyone with the file can read the family's chats and papers.
+- **Restore from a backup** puts a backup file back, replacing what's on the server now, and signs everyone out. Use it to undo a mistake, or to **move to another Family Buddy**: set up the new one (any option above), sign in there as its admin, and restore the file. The new server's own admin can always sign in afterwards.
+
+Good to know:
+- Saved AI keys and website logins stay scrambled in the file. If the new server has a different `DATA_KEY`, the app says so after restoring, and you type them in again. Copy `DATA_KEY` across too to avoid that.
+- If the web address changes, people add the app to their home screen again from the new address, and turn notifications and the phone calendar on again there.
+- The file is a normal `.tar.gz` that any unzip tool opens. If your computer unzipped it into a `.tar` by itself, that restores fine too.
+- Buddy keeps a copy of its files from just before the last restore, in a `before-restore-…` folder on its disk.
+
+**By hand.** Two things hold the family's data:
 - **Postgres**: accounts, chats, photos, papers.
   ```bash
   docker compose exec db pg_dump -U familybuddy familybuddy > backup.sql

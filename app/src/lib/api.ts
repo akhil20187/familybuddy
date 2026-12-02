@@ -329,6 +329,25 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, body?.error ?? "Buddy couldn't read that menu.", body);
     return body as { days: Record<string, FoodDay> };
   },
+  /** Admin only: the address that downloads everything as one backup file. */
+  backupUrl: () => `${BASE}/api/backup`,
+  /** Admin only: replace everything on this server with a backup file. Everyone is signed out after. */
+  restoreBackup: async (file: Blob) => {
+    let res: Response;
+    try {
+      res = await fetch(BASE + "/api/backup/restore", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/gzip" },
+        body: file,
+      });
+    } catch {
+      throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? "That backup couldn't be restored. Nothing was changed.", body);
+    return body as { made: string; keysReadable: boolean };
+  },
   /** The logins vault (admin only): never returns passwords. */
   logins: () => call<SavedLogin[]>("GET", "/api/logins"),
   addLogin: (login: { name: string; url: string; username: string; password: string }) => call("POST", "/api/logins", login),
