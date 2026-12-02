@@ -14,6 +14,7 @@ import backup
 import chatlog
 import deliver
 import family_clock
+import gateway
 import lists
 from tests.test_web_door import SECRET, door  # noqa: F401  (door is a fixture)
 
@@ -50,7 +51,7 @@ def test_every_data_file_in_the_code_is_in_backups():
     assert not missing, "add these to backup.KEPT so they are in backups: " + ", ".join(sorted(missing))
 
 
-def test_a_backup_holds_the_lists_chats_and_waiting_files_and_restores_them(here):
+def test_a_backup_holds_the_lists_chats_and_waiting_files_and_brings_them_back(here):
     lists.add_items("groceries", ["milk", "eggs"], by="Asha")
     db = chatlog.connect()
     with db:
@@ -66,26 +67,34 @@ def test_a_backup_holds_the_lists_chats_and_waiting_files_and_restores_them(here
     assert {"lists.json", "chats.db", "outbox_files/7"} <= set(names)
     assert "unrelated.txt" not in names
 
-    # Things change after the backup...
-    lists.add_items("groceries", ["bread"], by="Asha")
-    (here / "outbox_files" / "7").unlink()
-    # ...and restoring puts them back exactly as they were.
-    assert backup.restore(data) == len(names)
+    backup.erase()
+    assert not backup.has_family_data()
+    assert lists.load_all() == {}
+    assert not (here / "chats.db").exists() and not (here / "outbox_files").exists()
+    assert (here / "unrelated.txt").exists()  # only Buddy's own files are erased
+
+    assert backup.bring_in(data) == len(names)
     assert [i["name"] for i in lists.load_all()["groceries"]] == ["milk", "eggs"]
     assert "hello Buddy" in str(chatlog.lines_of("app:u1"))
     assert [i["id"] for i in deliver.outbox_since(0)] == [number]
     assert (here / "outbox_files" / "7").read_bytes() == b"%PDF-1.4 a waiting file"
-    # What Buddy had just before is kept aside, in case the restore was a mistake.
-    kept = glob.glob(str(here / "before-restore-*"))
-    assert len(kept) == 1 and "bread" in open(os.path.join(kept[0], "lists.json")).read()
-    assert (here / "unrelated.txt").exists()
+    assert not glob.glob(str(here / "*.part"))
 
 
-def test_files_not_in_the_backup_are_gone_after_restoring(here):
-    data = backup.make()  # nothing saved yet
+def test_files_buddy_wrote_by_itself_are_replaced_by_the_backup(here):
+    data = backup.make()  # nothing of the family's yet
+    (here / "accounts.json").write_text("[]")
+    backup.bring_in(data)
+    assert not (here / "accounts.json").exists()
+
+
+def test_buddy_is_empty_until_the_family_keeps_something(here):
+    assert not backup.has_family_data()
+    (here / "lists.json").write_text("{}")
+    (here / "accounts.json").write_text('[{"id": "a"}]')  # housekeeping doesn't count
+    assert not backup.has_family_data()
     lists.add_items("groceries", ["milk"], by="Asha")
-    backup.restore(data)
-    assert lists.load_all() == {}
+    assert backup.has_family_data()
 
 
 @pytest.mark.parametrize("files", [
@@ -101,7 +110,7 @@ def test_a_bad_or_strange_backup_changes_nothing(here, files):
     lists.add_items("groceries", ["milk"], by="Asha")
     before = sorted(os.listdir(here))
     with pytest.raises(backup.BadBackup):
-        backup.restore(packed(files))
+        backup.bring_in(packed(files))
     assert sorted(os.listdir(here)) == before
     assert [i["name"] for i in lists.load_all()["groceries"]] == ["milk"]
 
@@ -114,24 +123,18 @@ def test_a_link_in_the_backup_is_refused(here):
         info.linkname = "/etc/passwd"
         tar.addfile(info)
     with pytest.raises(backup.BadBackup):
-        backup.restore(out.getvalue())
+        backup.bring_in(out.getvalue())
 
 
 def test_not_a_backup_at_all_is_refused(here):
     with pytest.raises(backup.BadBackup):
-        backup.restore(b"hello")
+        backup.bring_in(b"hello")
 
 
-def test_only_the_newest_before_restore_folder_is_kept(here):
-    data = backup.make()
-    for _ in range(3):
-        backup.restore(data)
-    assert len(glob.glob(str(here / "before-restore-*"))) == 1
-
-
-def test_the_door_hands_over_a_backup_and_takes_one_back(here, door):  # noqa: F811
+def test_the_door_backs_up_erases_and_imports(here, door):  # noqa: F811
     lists.add_items("groceries", ["milk"], by="Asha")
     family_clock.apply("Asia/Kolkata")
+    gateway.conversations["app:u1"] = ["something said before"]
 
     def raw(method, path, data=None, secret=SECRET):
         request = urllib.request.Request(door.base + path, data=data, method=method)
@@ -143,14 +146,22 @@ def test_the_door_hands_over_a_backup_and_takes_one_back(here, door):  # noqa: F
             return problem.code, problem.read()
 
     assert raw("GET", "/backup", secret="wrong")[0] == 401
+    assert raw("POST", "/erase", b"", secret="wrong")[0] == 401
+    assert raw("POST", "/import", b"x", secret="wrong")[0] == 401
+    assert json.loads(raw("GET", "/backup/status")[1]) == {"empty": False}
     status, data = raw("GET", "/backup")
     assert status == 200 and "lists.json" in names_in(data)
 
-    lists.add_items("groceries", ["bread"], by="Asha")
-    status, body = raw("POST", "/restore", data)
-    assert status == 200 and json.loads(body)["restored"] >= 1
-    assert [i["name"] for i in lists.load_all()["groceries"]] == ["milk"]
+    assert raw("POST", "/erase", b"")[0] == 200
+    assert json.loads(raw("GET", "/backup/status")[1]) == {"empty": True}
+    assert lists.load_all() == {}
 
-    status, body = raw("POST", "/restore", b"not a backup")
+    gateway.conversations["app:u1"] = ["said after erasing"]
+    status, body = raw("POST", "/import", data)
+    assert status == 200 and json.loads(body)["imported"] >= 1
+    assert [i["name"] for i in lists.load_all()["groceries"]] == ["milk"]
+    # What Buddy held in memory is forgotten, so it reads the imported chats.
+    assert gateway.conversations == {}
+
+    status, body = raw("POST", "/import", b"not a backup")
     assert status == 400 and "can't be opened" in json.loads(body)["error"]
-    assert raw("POST", "/restore", data, secret="wrong")[0] == 401

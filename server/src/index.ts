@@ -6,7 +6,8 @@ import { readConfig } from "./config.js";
 const config = readConfig();
 const server = await createServer(config);
 
-serve({ fetch: server.app.fetch, port: config.port }, () => {
+// Up to an hour for one request: importing a big backup over a home connection takes a while.
+serve({ fetch: server.app.fetch, port: config.port, serverOptions: { requestTimeout: 60 * 60_000 } }, () => {
   console.log(`Family app server on ${config.publicUrl}`);
 });
 

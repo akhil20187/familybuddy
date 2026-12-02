@@ -331,23 +331,54 @@ export const api = {
   },
   /** Admin only: the address that downloads everything as one backup file. */
   backupUrl: () => `${BASE}/api/backup`,
-  /** Admin only: replace everything on this server with a backup file. Everyone is signed out after. */
-  restoreBackup: async (file: Blob) => {
+  /** Admin only: is this Family Buddy empty (so a backup can be imported), and when was everything last downloaded? */
+  backupStatus: () => call<{ empty: boolean; lastDownloaded: string | null }>("GET", "/api/backup/status"),
+  /** Admin only: delete everything except the admin. */
+  eraseEverything: () => call<{ ok: true }>("POST", "/api/backup/erase", { confirm: "ERASE" }),
+  /** Admin only: download everything into this device's memory and save it, before erasing. */
+  saveBackupCopy: async () => {
     let res: Response;
     try {
-      res = await fetch(BASE + "/api/backup/restore", {
-        method: "POST",
-        credentials: "include",
-        headers: { "content-type": "application/gzip" },
-        body: file,
-      });
+      res = await fetch(BASE + "/api/backup", { credentials: "include" });
     } catch {
       throw new ApiError(0, "Can't reach the family server. Check your internet and try again.", null);
     }
-    const body = await res.json().catch(() => null);
-    if (!res.ok) throw new ApiError(res.status, body?.error ?? "That backup couldn't be restored. Nothing was changed.", body);
-    return body as { made: string; keysReadable: boolean };
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new ApiError(res.status, body?.error ?? "The copy couldn't be downloaded, so nothing was erased.", body);
+    }
+    const blob = await res.blob();
+    const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "family-buddy-backup.tar.gz";
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   },
+  /** Admin only: import a backup into an empty Family Buddy. `onSent` says how much of the file has gone (0 to 1). */
+  importBackup: (file: Blob, onSent: (part: number) => void) =>
+    new Promise<{ made: string; keysReadable: boolean }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", BASE + "/api/backup/import");
+      xhr.withCredentials = true;
+      xhr.setRequestHeader("content-type", "application/gzip");
+      xhr.upload.onprogress = (e) => e.lengthComputable && onSent(e.loaded / e.total);
+      xhr.onerror = () => reject(new ApiError(0, "Can't reach the family server. Check your internet and try again.", null));
+      xhr.onload = () => {
+        let body: any = null;
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {
+          // not JSON: say it plainly below
+        }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(body);
+        else reject(new ApiError(xhr.status, body?.error ?? "That backup couldn't be imported. Nothing was changed.", body));
+      };
+      xhr.send(file);
+    }),
   /** The logins vault (admin only): never returns passwords. */
   logins: () => call<SavedLogin[]>("GET", "/api/logins"),
   addLogin: (login: { name: string; url: string; username: string; password: string }) => call("POST", "/api/logins", login),

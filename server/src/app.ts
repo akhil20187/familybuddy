@@ -14,10 +14,10 @@ import { ensureAdmin, hiddenEmail, makeAuth, migrateAuth, type Auth } from "./au
 import { aiForScreen, AiSettingsError, saveAi, syncAi, voiceKey } from "./ai.js";
 import { addLogin, changeLogin, LoginError, loginsForScreen, pushLogins, removeLogin, syncLogins } from "./logins.js";
 import { askBot, BotUnreachable, botGet, botPost, outboxIdle, pollOutbox, syncAccounts, syncClock } from "./bot.js";
-import { BackupError, makeBackup, MAX_BACKUP_BYTES, restoreBackup } from "./backup.js";
+import { BackupError, eraseEverything, importBackup, isEmpty, makeBackup, MAX_BACKUP_BYTES, NOT_EMPTY } from "./backup.js";
 import { Readable } from "node:stream";
 import type { Config } from "./config.js";
-import { createTables, wipe } from "./db.js";
+import { createTables, moveOldMessagesIntoThreads, wipe } from "./db.js";
 import { calendarLinkRoutes } from "./calendarLinks.js";
 import { familyTimeZone, isTimeZone, makeNotifier, prefsOf, pushKeys, savePrefs, shorten, type Notifier, type PushSender } from "./push.js";
 import { botThread, latestThread, listThreads, nameThreadIfNew, newThread, ownThread, type Thread } from "./threads.js";
@@ -38,6 +38,11 @@ export type Server = {
   close: () => Promise<void>;
 };
 
+/** A request body as Node Buffers, one piece at a time. */
+async function* asBuffers(stream: AsyncIterable<Uint8Array>): AsyncGenerator<Buffer> {
+  for await (const chunk of stream) yield Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+}
+
 export async function createServer(
   config: Config,
   opts: { wipe?: boolean; sendPush?: PushSender; now?: () => Date } = {},
@@ -52,6 +57,30 @@ export async function createServer(
   // The family's names last handed to Buddy (see syncAccounts).
   const accountsSent = { sent: "" };
   const clockSent = { sent: "" };
+  // While everything is erased or imported, or the moment for a backup is fixed: no outbox
+  // collecting, and (erase and import only) no chats. See pauseCollecting and pauseEverything.
+  let paused = false;
+  let collecting: Promise<void> = Promise.resolve();
+  const turns = new Set<Promise<void>>();
+  const SETTING_UP = "Family Buddy is being set up right now. Try again in a minute.";
+  /** Run `work` with Buddy's outbox not being collected, once any collection under way has finished. */
+  async function pauseCollecting<T>(work: () => Promise<T>): Promise<T> {
+    paused = true;
+    try {
+      await collecting;
+      await outboxIdle();
+      return await work();
+    } finally {
+      paused = false;
+    }
+  }
+  /** The same, and chats too: waits for chats already being answered, and new ones are turned away. */
+  function pauseEverything<T>(work: () => Promise<T>): Promise<T> {
+    return pauseCollecting(async () => {
+      await Promise.all([...turns]);
+      return work();
+    });
+  }
 
   const app = new Hono();
   app.use("/api/*", cors({ origin: [config.appOrigin, config.publicUrl], credentials: true }));
@@ -69,11 +98,11 @@ export async function createServer(
   app.use("/api/photos/:key", async (c, next) =>
     isPhotoUpload(c.req.path) ? bodyLimit({ maxSize: 2_500_000, onError: tooBig })(c, next) : next(),
   );
-  // A family backup being restored (see backup.ts): the whole family's things, so it can be big.
-  const RESTORE = "/api/backup/restore";
-  app.use(RESTORE, bodyLimit({ maxSize: MAX_BACKUP_BYTES, onError: (c) => c.json({ error: "That file is too big to be a Family Buddy backup." }, 413) }));
+  // A family backup being imported (see backup.ts): the whole family's things, so it can be big.
+  const IMPORT = "/api/backup/import";
+  app.use(IMPORT, bodyLimit({ maxSize: MAX_BACKUP_BYTES, onError: (c) => c.json({ error: "That file is too big to be a Family Buddy backup." }, 413) }));
   app.use("/api/*", async (c, next) =>
-    UPLOADS.includes(c.req.path) || isPhotoUpload(c.req.path) || isChatUpload(c.req.path) || c.req.path === RESTORE
+    UPLOADS.includes(c.req.path) || isPhotoUpload(c.req.path) || isChatUpload(c.req.path) || c.req.path === IMPORT
       ? next()
       : bodyLimit({ maxSize: 100_000, onError: tooBig })(c, next),
   );
@@ -337,7 +366,7 @@ export async function createServer(
 
   /** Collect Buddy's outbox straight away. If that fails, the regular check gets it later. */
   async function collectNow() {
-    if (restoring) return;
+    if (paused) return;
     await pollOutbox(pool, config, notifier).catch(() => {});
   }
 
@@ -350,6 +379,20 @@ export async function createServer(
 
   /** Save my message (with an uploaded file, if any), ask Buddy, and save Buddy's reply. */
   async function sendMessage(c: Context, me: Me, thread: Thread, text: string, upload?: { name: string; mime: string; bytes: Uint8Array }) {
+    // While everything is being erased or imported, chats wait (see pauseEverything).
+    if (paused) return c.json({ error: SETTING_UP }, 503);
+    let finished!: () => void;
+    const turn = new Promise<void>((done) => (finished = done));
+    turns.add(turn);
+    try {
+      return await chatTurn(c, me, thread, text, upload);
+    } finally {
+      turns.delete(turn);
+      finished();
+    }
+  }
+
+  async function chatTurn(c: Context, me: Me, thread: Thread, text: string, upload?: { name: string; mime: string; bytes: Uint8Array }) {
     const db = await pool.connect();
     let savedRow: any;
     try {
@@ -1340,17 +1383,37 @@ export async function createServer(
     return c.json({ ok: true });
   });
 
-  // ---- Backup: download everything, or put a backup back (admin only, see backup.ts) ----
-  // While a restore runs, Buddy's outbox isn't collected, so nothing from before slips in.
-  let restoring = false;
+  // ---- Backup: download everything, erase everything, import a backup (admin only, see backup.ts) ----
+
+  app.get("/api/backup/status", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return needSignIn(c);
+    if (me.role !== "admin") return c.json({ error: "Only the family admin can see this." }, 403);
+    const last = (await pool.query(`SELECT value FROM settings WHERE key = 'last_backup'`)).rows[0]?.value ?? null;
+    try {
+      return c.json({ empty: await isEmpty(pool, config), lastDownloaded: last });
+    } catch (problem) {
+      if (problem instanceof BackupError) return c.json({ error: problem.message, lastDownloaded: last }, problem.status);
+      throw problem;
+    }
+  });
 
   app.get("/api/backup", async (c) => {
     const me = await whoIs(c);
     if (!me) return needSignIn(c);
     if (me.role !== "admin") return c.json({ error: "Only the family admin can download everything." }, 403);
+    if (paused) return c.json({ error: SETTING_UP }, 409);
     let zipped;
     try {
-      zipped = await makeBackup(pool, config);
+      // Buddy's outbox waits while the moment is fixed, so nothing falls between the two halves.
+      zipped = await pauseCollecting(() =>
+        makeBackup(pool, config, () => {
+          pool.query(
+            `INSERT INTO settings (key, value) VALUES ('last_backup', $1) ON CONFLICT (key) DO UPDATE SET value = $1`,
+            [JSON.stringify(new Date().toISOString())],
+          ).catch(() => {});
+        }),
+      );
     } catch (problem) {
       if (problem instanceof BackupError) return c.json({ error: problem.message }, problem.status);
       throw problem;
@@ -1365,32 +1428,55 @@ export async function createServer(
     });
   });
 
-  app.post(RESTORE, async (c) => {
+  app.post("/api/backup/erase", async (c) => {
     const me = await whoIs(c);
     if (!me) return needSignIn(c);
-    if (me.role !== "admin") return c.json({ error: "Only the family admin can restore a backup." }, 403);
-    if (restoring) return c.json({ error: "A backup is already being restored. Wait a minute." }, 409);
-    const file = Buffer.from(await c.req.arrayBuffer());
-    if (!file.length) return c.json({ error: "Choose a backup file first." }, 400);
-    restoring = true;
-    let done;
+    if (me.role !== "admin") return c.json({ error: "Only the family admin can erase everything." }, 403);
+    if ((await c.req.json().catch(() => ({})))?.confirm !== "ERASE") return c.json({ error: "Type ERASE to confirm." }, 400);
+    if (paused) return c.json({ error: SETTING_UP }, 409);
     try {
-      await outboxIdle();
-      done = await restoreBackup(pool, config, file);
+      await pauseEverything(async () => {
+        const admin = await pool.query(`SELECT id FROM "user" WHERE username = $1`, [config.adminUsername]);
+        await eraseEverything(pool, config, [me.id, ...admin.rows.map((r) => r.id)]);
+      });
     } catch (problem) {
       if (problem instanceof BackupError) return c.json({ error: problem.message }, problem.status);
       throw problem;
-    } finally {
-      restoring = false;
     }
-    // The admin from this server's settings can always sign in, whoever was admin in the backup.
-    await ensureAdmin(auth, pool, config);
-    // Hand Buddy the restored family, AI choice and logins on the next round.
+    await afterStartingOver();
+    return c.json({ ok: true });
+  });
+
+  app.post(IMPORT, async (c) => {
+    const me = await whoIs(c);
+    if (!me) return needSignIn(c);
+    if (me.role !== "admin") return c.json({ error: "Only the family admin can import a backup." }, 403);
+    if (paused) return c.json({ error: SETTING_UP }, 409);
+    const body = c.req.raw.body;
+    if (!body) return c.json({ error: "Choose a backup file first." }, 400);
+    let done;
+    try {
+      done = await pauseEverything(async () => {
+        // Only into an empty Family Buddy, so nothing of value can be overwritten.
+        if (!(await isEmpty(pool, config))) throw new BackupError(409, NOT_EMPTY);
+        return importBackup(pool, config, asBuffers(Readable.fromWeb(body as never)));
+      });
+    } catch (problem) {
+      if (problem instanceof BackupError) return c.json({ error: problem.message }, problem.status);
+      throw problem;
+    }
+    await moveOldMessagesIntoThreads(pool).catch(() => {});
+    await afterStartingOver();
+    return c.json({ ok: true, made: done.made, keysReadable: done.keysReadable });
+  });
+
+  /** After erasing or importing: the admin from this server's settings can always sign in, and Buddy is told the family afresh. */
+  async function afterStartingOver() {
+    await ensureAdmin(auth, pool, config).catch((problem) => console.error("Couldn't set up the admin:", problem));
     accountsSent.sent = "";
     clockSent.sent = "";
     void collect().catch(() => {});
-    return c.json({ ok: true, made: done.made, keysReadable: done.keysReadable });
-  });
+  }
 
   // ---- The family calendar on people's phones (see calendarLinks.ts) ----
   calendarLinkRoutes(app, { pool, config, whoIs, notifier, now: opts.now ?? (() => new Date()) });
@@ -1416,7 +1502,13 @@ export async function createServer(
   };
 
   async function collect() {
-    if (restoring) return;
+    if (paused) return;
+    const run = collectAll();
+    collecting = run.catch(() => {});
+    await run;
+  }
+
+  async function collectAll() {
     await syncAi(pool, config).catch(() => {});
     await syncLogins(pool, config).catch(() => {});
     await syncPapers(pool, config).catch(() => {});

@@ -10,7 +10,9 @@ Only the app's server talks to it. It listens on this computer alone
                      A reply's chat_id names its thread ("app:<id>#7"); reminders and routines name only the person.
   GET  /health                                               ->  {"ok": true}
   GET  /backup                                               ->  every data file, as one .tar.gz (see backup.py)
-  POST /restore      the bytes of such a .tar.gz             ->  {"restored": <files>}  swaps them in
+  GET  /backup/status                                        ->  {"empty": true}  when Buddy holds nothing of the family's
+  POST /erase                                                ->  {"ok": true}  deletes every data file
+  POST /import       the bytes of such a .tar.gz             ->  {"imported": <files>}  puts them in place
 
 Run it alone with:  .venv/bin/python web_door.py     (gateway.py also opens it when WORKER_SECRET is set)
 """
@@ -64,7 +66,7 @@ MAX_BODY = 64_000
 # An uploaded file arrives as base64 inside JSON: 10 MB of file is about 13.4 MB of text.
 MAX_UPLOAD_BODY = 14_000_000
 # Buddy's part of a family backup (see backup.py).
-MAX_RESTORE_BODY = backup.MOST_BYTES
+MAX_IMPORT_BODY = backup.MOST_BYTES
 
 
 def uploaded_piece(file, text):
@@ -164,6 +166,8 @@ def make_server(port, secret, ask=None):
                 self.end_headers()
                 self.wfile.write(data)
                 return
+            if address.path == "/backup/status":
+                return self.send_json(200, {"empty": not backup.has_family_data()})
             if re.fullmatch(r"/outbox/\d+/file", address.path):
                 # A file waiting for the server (see chat_files.py). Its type was checked when it went in.
                 number = int(address.path.split("/")[2])
@@ -282,8 +286,13 @@ def make_server(port, secret, ask=None):
                 # The server has its own copy now, so Buddy forgets this one.
                 chat_files.forget(int(address.split("/")[2]))
                 return self.send_json(200, {"ok": True})
-            if address == "/restore":
-                return self.restore_backup()
+            if address == "/import":
+                return self.import_backup()
+            if address == "/erase":
+                with gateway.TURN_LOCK:
+                    backup.erase()
+                    gateway.conversations.clear()
+                return self.send_json(200, {"ok": True})
             if address == "/calendar/read":
                 return self.read_upload()
             if address == "/timetable/read":
@@ -368,25 +377,27 @@ def make_server(port, secret, ask=None):
             number = deliver.send_message(chatlog.log_name(chat_id, thread), answer, kind="reply") if answer else None
             self.send_json(200, {"reply": answer or "", "outbox_id": number})
 
-        def restore_backup(self):
-            """Swap in Buddy's part of a family backup. A bad backup changes nothing."""
+        def import_backup(self):
+            """Put Buddy's part of a family backup in place. A bad backup changes nothing."""
             try:
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 length = -1
-            if length <= 0 or length > MAX_RESTORE_BODY:
+            if length <= 0 or length > MAX_IMPORT_BODY:
                 return self.send_json(400, {"error": "Buddy's part of the backup is missing or too big."})
             data = self.rfile.read(length)
             try:
                 with gateway.TURN_LOCK:
-                    restored = backup.restore(data)
+                    imported = backup.bring_in(data)
+                    # Forget the conversations held in memory, so Buddy reads the imported ones.
+                    gateway.conversations.clear()
                     family_clock.load_saved()
             except backup.BadBackup as problem:
                 return self.send_json(400, {"error": str(problem)})
             except Exception as problem:
-                print("Could not restore the backup:", type(problem).__name__)
-                return self.send_json(500, {"error": "Buddy couldn't put its files back. Its files from before are kept in a before-restore folder."})
-            return self.send_json(200, {"restored": restored})
+                print("Could not import the backup:", type(problem).__name__)
+                return self.send_json(500, {"error": "Buddy couldn't put its files in place."})
+            return self.send_json(200, {"imported": imported})
 
         def change_facts(self, address):
             """A grown-up adds, changes or deletes one of Buddy's facts in the app (Me, About the family)."""

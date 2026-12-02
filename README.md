@@ -301,13 +301,15 @@ Database changes are applied automatically: the server creates or updates its ta
 **The easy way: in the app.** Sign in as the admin and open **Me → Backup**.
 
 - **Download everything** saves one file (`family-buddy-backup-<date>.tar.gz`) with all of the family's things: accounts, chats, photos, family papers, and Buddy's lists, notes, reminders and calendar. Keep it private: anyone with the file can read the family's chats and papers.
-- **Restore from a backup** puts a backup file back, replacing what's on the server now, and signs everyone out. Use it to undo a mistake, or to **move to another Family Buddy**: set up the new one (any option above), sign in there as its admin, and restore the file. The new server's own admin can always sign in afterwards.
+- **Erase everything…** (a small link at the bottom of Backup) deletes everything except the admin. It offers to download a copy first, and you type ERASE to confirm.
+- **Import from a backup…** (the same link, on a Family Buddy with nobody in it yet) brings a family in from a backup file. Everyone then signs in with their usual username and password.
+
+**Moving to another server:** download everything on the old one; set up the new one (any option above); sign in there as its admin; open Me → Backup → Import from a backup…, and pick the file. To go back to an older backup on the same server: download a copy of now, erase everything, then import the older file.
 
 Good to know:
-- Saved AI keys and website logins stay scrambled in the file. If the new server has a different `DATA_KEY`, the app says so after restoring, and you type them in again. Copy `DATA_KEY` across too to avoid that.
+- Saved AI keys and website logins stay scrambled in the file. If the new server has a different `DATA_KEY`, the app says so after importing, and you type them in again (if you already set an AI key on the new server, it's kept). Copy `DATA_KEY` across too to avoid that.
 - If the web address changes, people add the app to their home screen again from the new address, and turn notifications and the phone calendar on again there.
-- The file is a normal `.tar.gz` that any unzip tool opens. If your computer unzipped it into a `.tar` by itself, that restores fine too.
-- Buddy keeps a copy of its files from just before the last restore, in a `before-restore-…` folder on its disk.
+- The file is a normal `.tar.gz` that any unzip tool opens. If your computer unzipped it into a `.tar` by itself, that imports fine too.
 
 **By hand.** Two things hold the family's data:
 - **Postgres**: accounts, chats, photos, papers.

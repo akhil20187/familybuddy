@@ -1,17 +1,14 @@
 """Buddy's half of a family backup: every data file, packed into one .tar.gz, and back again.
 
 The family server asks for this when the admin taps "Download everything" (see
-server/src/backup.ts) and puts it inside the family's backup file. When the admin restores
-a backup, the server hands this part back and Buddy swaps it in for its current files.
+server/src/backup.ts) and puts it inside the family's backup file. "Erase everything" deletes
+Buddy's files, and "Import from a backup" (only on an empty Family Buddy) puts a backup's in.
 
 Only Buddy's own data files are packed (the list below), never its code or settings, so this
 works the same on a server (BUDDY_DATA_DIR) and on a laptop (files next to the code).
 
-A restore is careful:
-  - every file is checked before anything is touched (names, sizes, readable JSON, a real
-    chat database), so a bad or tampered file changes nothing;
-  - the files Buddy had just before are moved into a folder "before-restore-<date>" beside
-    them, so a mistaken restore can be undone by hand. Only the newest such folder is kept.
+Every file in a backup is checked before anything is touched (names, sizes, readable JSON, a
+real chat database), so a bad or tampered file changes nothing.
 """
 
 import io
@@ -35,7 +32,8 @@ KEPT = [
 ]
 FOLDERS = {"outbox_files"}
 CHATS = "chats.db"
-BEFORE = "before-restore-"
+# The chat database's own side files, which go with it.
+SIDE_FILES = [CHATS + "-wal", CHATS + "-shm", CHATS + "-journal"]
 # Far more than a family's lists and chats ever need; stops a strange file from filling the disk.
 MOST_BYTES = 2_000_000_000
 
@@ -143,43 +141,64 @@ def is_database(content):
             return False
 
 
-def restore(data, where=None):
-    """Swap Buddy's current data files for the ones in a backup. Hold gateway.TURN_LOCK while calling.
+def erase(where=None):
+    """Delete every one of Buddy's data files. Hold gateway.TURN_LOCK while calling."""
+    where = where or folder()
+    for name in KEPT + SIDE_FILES:
+        path = os.path.join(where, name)
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        elif os.path.lexists(path):
+            os.remove(path)
 
-    Returns how many files were restored. Raises BadBackup (and changes nothing) if the backup
-    can't be used.
+
+def bring_in(data, where=None):
+    """Put the files from a backup in place of Buddy's own. Hold gateway.TURN_LOCK while calling.
+
+    Only used on an empty Family Buddy (the server checks), so nothing of value is replaced.
+    Every file is checked first: a bad backup raises BadBackup and changes nothing. Returns how
+    many files came in.
     """
     where = where or folder()
     files = read(data)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    staging = os.path.join(where, ".restoring-" + stamp)
-    kept = os.path.join(where, BEFORE + stamp)
-    # Unpack beside the real files first, so swapping them in is quick and can't run out of room half-way.
-    os.makedirs(staging)
-    try:
-        for name, content in files.items():
-            target = os.path.join(staging, *name.split("/"))
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            with open(target, "wb") as f:
-                f.write(content)
-                f.flush()
-                os.fsync(f.fileno())
-        os.makedirs(kept)
-        # What Buddy had until now goes aside (with the chat database's side files)...
-        for name in KEPT + [CHATS + "-wal", CHATS + "-shm", CHATS + "-journal"]:
-            if os.path.lexists(os.path.join(where, name)):
-                os.replace(os.path.join(where, name), os.path.join(kept, name))
-        # ...and the backup's files take their place.
-        for name in os.listdir(staging):
-            os.replace(os.path.join(staging, name), os.path.join(where, name))
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
-    tidy_old_copies(where, keep=os.path.basename(kept))
-    return sum(1 for name in files)
+    erase(where)
+    for name, content in files.items():
+        target = os.path.join(where, *name.split("/"))
+        os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+        # Written beside the real name, then swapped in, so a file is never half-written.
+        with open(target + ".part", "wb") as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(target + ".part", target)
+    return len(files)
 
 
-def tidy_old_copies(where, keep):
-    """Only the newest "before-restore" folder is kept, so restores don't slowly fill the disk."""
-    for name in os.listdir(where):
-        if name.startswith(BEFORE) and name != keep and os.path.isdir(os.path.join(where, name)):
-            shutil.rmtree(os.path.join(where, name), ignore_errors=True)
+# What the family keeps in Buddy. Housekeeping files (the clock, who has an account, what was
+# already sent) don't count: Buddy writes those by itself on an empty Family Buddy too.
+FAMILY_FILES = ["lists.json", "memory.json", "calendar.json", "people.json", "reminders.json", "routines.json",
+                "timetables.json", "meals.json", "food.json"]
+
+
+def has_family_data(where=None):
+    """Does Buddy hold anything of the family's: a list, a note, an event, a reminder…?"""
+    where = where or folder()
+    for name in FAMILY_FILES:
+        try:
+            with open(os.path.join(where, name), encoding="utf-8") as f:
+                saved = json.load(f)
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            return True  # can't tell, so it isn't treated as empty
+        if has_anything(saved):
+            return True
+    return False
+
+
+def has_anything(saved):
+    if isinstance(saved, dict):
+        return any(has_anything(v) for v in saved.values())
+    if isinstance(saved, list):
+        return len(saved) > 0
+    return saved not in (None, "", 0, False)
