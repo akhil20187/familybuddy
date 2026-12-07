@@ -19,7 +19,12 @@ export type FakeBot = {
   always: Record<string, string[]>;
   received: { chat_id: string; name: string; user_id: string; text: string; thread?: string; kid?: boolean }[];
   /** How long the pretend Buddy takes to answer. */
-  options: { delayMs: number; duringTurn?: (msg: any) => void };
+  options: {
+    delayMs: number;
+    duringTurn?: (msg: any) => void;
+    /** Makes a backup, erase or import fail with this status and message. */
+    backupFails?: { status: number; error: string };
+  };
   /** The pretend Buddy's lists: list name -> items. */
   lists: Record<string, { name: string; by: string | null; added: string; done?: { by: string | null; at: string } | null; archived?: string | null }[]>;
   /** Private lists: name -> the account ids who see it (others get 404, or 409 when adding). */
@@ -45,6 +50,9 @@ export type FakeBot = {
   facts: any[];
   /** Every AI setting the server sent, newest last. */
   ai: any[];
+  /** Buddy's part of a backup (what GET /backup hands over), and every part the server handed back to import. */
+  backupPart: Buffer;
+  imported: Buffer[];
   close: () => Promise<void>;
 };
 
@@ -52,9 +60,11 @@ export type FakeBot = {
 export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
   const bot: Omit<FakeBot, "url" | "close"> = {
     outbox: [], received: [], privateLists: {}, shares: [], accounts: [], clocks: [], options: { delayMs: 0 }, lists: {}, facts: [], ai: [], archivedLists: [], people: [], events: [], readResult: [], uploads: [], timetables: {}, food: { days: {}, votes: {}, source: "" }, meals: {}, heard: [], taps: [], logins: [], always: {}, files: {}, filesDone: [], papers: [],
+    backupPart: Buffer.from("buddy's lists and notes"), imported: [],
   };
   // Like the real outbox, each new number is above every one already in it, given when the
   // message goes in. (Tests that put a message in by hand use numbers like 900.)
+  let atBackup: { outbox: FakeBot["outbox"]; lists: FakeBot["lists"] } = { outbox: [], lists: {} };
   const nextId = () => Math.max(0, ...bot.outbox.map((i) => i.id)) + 1;
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
     res.writeHead(status, { "content-type": "application/json" });
@@ -138,6 +148,29 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return send(res, 400, { error: "from must be a date written YYYY-MM-DD" });
       return send(res, 200, { events: bot.events.filter((e) => e.date >= from && e.date <= to) });
     }
+    if (["/backup", "/backup/status", "/erase", "/import"].includes(url.pathname)) {
+      const fails = bot.options.backupFails;
+      if (fails && url.pathname !== "/backup/status") return send(res, fails.status, { error: fails.error });
+      if (url.pathname === "/backup/status") return send(res, 200, { empty: Object.keys(bot.lists).length === 0 });
+      if (req.method === "GET" && url.pathname === "/backup") {
+        // Like the real Buddy, its outbox and lists are part of what's backed up.
+        atBackup = { outbox: bot.outbox.map((i) => ({ ...i })), lists: JSON.parse(JSON.stringify(bot.lists)) };
+        res.writeHead(200, { "content-type": "application/gzip" });
+        return res.end(bot.backupPart);
+      }
+      const chunks: Buffer[] = [];
+      req.on("data", (c) => chunks.push(c));
+      req.on("end", () => {
+        bot.imported.push(Buffer.concat(chunks));
+        const from = url.pathname === "/import" ? atBackup : { outbox: [], lists: {} };
+        if (url.pathname === "/erase") bot.imported.pop();
+        bot.outbox.splice(0, bot.outbox.length, ...from.outbox);
+        for (const name of Object.keys(bot.lists)) delete bot.lists[name];
+        Object.assign(bot.lists, JSON.parse(JSON.stringify(from.lists)));
+        send(res, 200, url.pathname === "/import" ? { imported: 1 } : { ok: true });
+      });
+      return;
+    }
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
@@ -194,6 +227,7 @@ export async function startFakeBot(secret = "worker-secret"): Promise<FakeBot> {
         if (how === "clear") for (const x of list) x.archived = "2026-11-23T10:00";
         if (how === "archive") bot.archivedLists.push(name);
         if (how === "unarchive") bot.archivedLists = bot.archivedLists.filter((n) => n !== name);
+        return send(res, 200, { ok: true, said: "ok", list: name });
       }
       const edit = /^\/lists\/([^/]+)\/edit$/.exec(url.pathname);
       if (req.method === "POST" && edit) {

@@ -76,6 +76,11 @@ export function pollOutbox(pool: pg.Pool, config: Config, notifier?: Notifier): 
 }
 let outboxQueue: Promise<void> = Promise.resolve();
 
+/** Resolves once any collection already under way has finished (an erase or import waits for this). */
+export function outboxIdle(): Promise<void> {
+  return outboxQueue;
+}
+
 async function collectOutbox(pool: pg.Pool, config: Config, notifier?: Notifier) {
   const cursor = await pool.query(`SELECT last_id FROM outbox_cursor WHERE id = 1`);
   const after = cursor.rows[0]?.last_id ?? 0;

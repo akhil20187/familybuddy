@@ -196,6 +196,15 @@ export default function Me() {
           </View>
         ) : null}
 
+        {admin ? (
+          <View style={{ gap: 4 }}>
+            <SectionHeading>Keeping it safe</SectionHeading>
+            <View>
+              <Row title="Backup" href="/backup" />
+            </View>
+          </View>
+        ) : null}
+
         <View style={{ gap: 4 }}>
           <SectionHeading>For me</SectionHeading>
           <View>
