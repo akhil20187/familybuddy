@@ -8,7 +8,7 @@ import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
 import { Button, ErrorText, Field, Page, styles } from "@/lib/ui";
 
-type Provider = "claude" | "sarvam" | "local";
+type Provider = "claude" | "openai" | "google" | "openrouter" | "sarvam" | "local";
 
 // Claude models to pick from. The first is the default (what Buddy uses when none is picked).
 const CLAUDE_MODELS = [
@@ -17,9 +17,13 @@ const CLAUDE_MODELS = [
   { id: "claude-opus-5-5", title: "Opus 5.5", about: "Smartest. Slowest and costs the most." },
 ];
 
-const CHOICES: { id: Provider; title: string; about: string; modelHint: string }[] = [
-  { id: "claude", title: "Claude (Anthropic)", about: "Fast and smart. Messages go to Anthropic to be answered.", modelHint: "claude-haiku-5-5" },
-  { id: "sarvam", title: "Sarvam", about: "Made in India, good with Indian languages. Messages go to Sarvam.", modelHint: "sarvam-m" },
+// keyFrom: where to get a key, shown under the key box.
+const CHOICES: { id: Provider; title: string; about: string; modelHint: string; keyFrom?: string }[] = [
+  { id: "claude", title: "Claude (Anthropic)", about: "Fast and smart. Messages go to Anthropic to be answered.", modelHint: "claude-haiku-5-5", keyFrom: "console.anthropic.com" },
+  { id: "openai", title: "ChatGPT models (OpenAI)", about: "Messages go to OpenAI to be answered.", modelHint: "gpt-5.4-mini", keyFrom: "platform.openai.com/api-keys" },
+  { id: "google", title: "Gemini (Google)", about: "Messages go to Google to be answered.", modelHint: "gemini-3.8-flash", keyFrom: "aistudio.google.com/apikey" },
+  { id: "openrouter", title: "OpenRouter", about: "One key for hundreds of models from many makers. Messages go to OpenRouter, then to the model's maker.", modelHint: "anthropic/claude-haiku-5.5", keyFrom: "openrouter.ai/keys" },
+  { id: "sarvam", title: "Sarvam", about: "Made in India, good with Indian languages. Messages go to Sarvam.", modelHint: "sarvam-m", keyFrom: "dashboard.sarvam.ai" },
   { id: "local", title: "Local model", about: "Runs on your own computer, so messages stay home. Slower.", modelHint: "qwen3.5:4b" },
 ];
 
@@ -69,7 +73,7 @@ export default function Ai() {
   }
 
   const choice = CHOICES.find((c) => c.id === provider)!;
-  const savedKey = provider === "local" ? null : current?.keys[provider];
+  const savedKey = provider === "local" ? null : current?.keys[provider] ?? null;
 
   return (
     <Page>
@@ -119,10 +123,18 @@ export default function Ai() {
               placeholder={savedKey ? "Leave empty to keep the saved key" : "Paste the key here"}
             />
           ) : null}
+          {choice.keyFrom && !savedKey ? <Text style={styles.rowMeta}>Get a key at {choice.keyFrom}</Text> : null}
           {provider === "claude" ? (
             <ModelPicker value={model} onChange={setModel} />
           ) : (
-            <Field label="Model name (optional)" value={model} onChangeText={setModel} placeholder={choice.modelHint} />
+            <View style={{ gap: 6 }}>
+              <Field label="Model name (optional)" value={model} onChangeText={setModel} placeholder={choice.modelHint} />
+              <Text style={styles.rowMeta}>
+                {provider === "openrouter"
+                  ? `Leave empty for ${choice.modelHint}. Any model listed at openrouter.ai/models works; pick one that can use tools.`
+                  : `Leave empty for ${choice.modelHint}.`}
+              </Text>
+            </View>
           )}
         </View>
 

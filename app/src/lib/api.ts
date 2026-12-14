@@ -62,12 +62,13 @@ export type ListItem = {
 export type Paper = { id: number; title: string; person: string; expires: string | null; filename: string; kind: "pdf" | "photo"; addedBy: string; addedAt: string };
 export type Person = { id: string; name: string; username: string; role: "admin" | "member"; joinedAt: string };
 export type AiChoice = {
-  provider: "claude" | "sarvam" | "local" | null;
+  provider: "claude" | "openai" | "google" | "openrouter" | "sarvam" | "local" | null;
   model: string;
   fileProvider: "same" | "claude";
   /** What turns the Speak button's audio into text. */
   voice: "browser" | "sarvam";
-  keys: { claude: string | null; sarvam: string | null };
+  /** The last letters of each saved key, never the key itself. */
+  keys: { claude: string | null; openai?: string | null; google?: string | null; openrouter?: string | null; sarvam: string | null };
   ready: boolean;
 };
 /** The kinds of fact Buddy keeps about a person, and how each is shown. */

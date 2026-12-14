@@ -99,7 +99,7 @@ You get a template code such as `AbC123`. Put it in the button in the main `READ
 >
 > **After deploying:**
 > 1. Open the server's public address and sign in as `admin` with the password you chose.
-> 2. Choose an AI model and paste its key (Claude, Sarvam, or your own).
+> 2. Choose an AI model and paste its key (Claude, OpenAI, Google Gemini, OpenRouter, Sarvam, or your own).
 > 3. Open **Invites** and send each family member their link. On a phone, open it and choose *Add to Home Screen*.
 >
 > Updates arrive automatically. Source and docs: https://github.com/akhil20187/familybuddy

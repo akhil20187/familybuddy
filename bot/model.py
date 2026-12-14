@@ -8,6 +8,8 @@ It holds three things that are the same whichever model answers:
 Each model has a file of its own that knows how to talk to it:
   claude_model.py   Claude
   sarvam_model.py   Sarvam (Gemma 4)
+  openai_style_model.py   OpenAI, Google Gemini and OpenRouter
+  local_model.py    a model on this laptop
 To add another model, write one more file of the same shape and add it to the switch.
 """
 
@@ -108,7 +110,8 @@ def ask_model(messages, tools=None):
     """Send the conversation so far to the chosen model and return its reply.
 
     This is the switch. MODEL_PROVIDER=sarvam in the .env file sends everything
-    to Sarvam, and MODEL_PROVIDER=local (or ollama) to a model on this laptop.
+    to Sarvam, openai, google or openrouter to those services, and
+    MODEL_PROVIDER=local (or ollama) to a model on this laptop.
     Leave it out, or set it to claude, for Claude.
     """
     # Read the .env file so the setting becomes available to this program.
@@ -121,6 +124,10 @@ def ask_model(messages, tools=None):
         # A model that runs on this laptop, through Ollama (see local_model.py).
         import local_model
         return local_model.ask(messages, tools=tools)
+    if provider in ("openai", "google", "openrouter"):
+        # Three services that take the same kind of request (see openai_style_model.py).
+        import openai_style_model
+        return openai_style_model.ask(provider, messages, tools=tools)
     if provider == "claude":
         import claude_model
         return claude_model.ask(messages, tools=tools)

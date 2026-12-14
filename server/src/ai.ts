@@ -4,9 +4,11 @@ import type pg from "pg";
 import type { Config } from "./config.js";
 import { lastFour, scramble, unscramble } from "./secrets.js";
 
-export const PROVIDERS = ["claude", "sarvam", "local"] as const;
+export const PROVIDERS = ["claude", "openai", "google", "openrouter", "sarvam", "local"] as const;
 export type Provider = (typeof PROVIDERS)[number];
-const NEEDS_KEY: Record<Provider, boolean> = { claude: true, sarvam: true, local: false };
+const NEEDS_KEY: Record<Provider, boolean> = { claude: true, openai: true, google: true, openrouter: true, sarvam: true, local: false };
+/** The services whose saved keys the AI screen shows (the last four letters only). */
+const KEYED = PROVIDERS.filter((p) => NEEDS_KEY[p]);
 
 type Stored = {
   version: string;
@@ -34,8 +36,8 @@ async function load(pool: pg.Pool): Promise<Stored | null> {
 /** What the admin's AI screen shows. Never the keys themselves. */
 export async function aiForScreen(pool: pg.Pool, config: Config) {
   const stored = await load(pool);
-  const keys: Record<string, string | null> = { claude: null, sarvam: null };
-  for (const p of ["claude", "sarvam"] as const) {
+  const keys: Record<string, string | null> = Object.fromEntries(KEYED.map((p) => [p, null]));
+  for (const p of KEYED) {
     const scrambled = stored?.keys[p];
     if (scrambled && config.dataKey) {
       try {
@@ -67,7 +69,7 @@ export async function saveAi(
     throw new AiSettingsError(503, "DATA_KEY is missing from the server's .env, so keys can't be stored safely.");
   }
   const provider = String(input.provider ?? "") as Provider;
-  if (!PROVIDERS.includes(provider)) throw new AiSettingsError(400, "Pick Claude, Sarvam or the local model.");
+  if (!PROVIDERS.includes(provider)) throw new AiSettingsError(400, "Pick Claude, OpenAI, Google Gemini, OpenRouter, Sarvam or the local model.");
   const model = String(input.model ?? "").trim().slice(0, 100);
   const key = String(input.key ?? "").trim();
   const stored = (await load(pool)) ?? { version: "", provider, model: "", keys: {} };

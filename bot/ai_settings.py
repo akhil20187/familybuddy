@@ -12,6 +12,9 @@ import os
 # For each choice: the switch value model.py understands, and where the key and model name go.
 PROVIDERS = {
     "claude": {"switch": "claude", "key": "ANTHROPIC_API_KEY", "model": "CLAUDE_MODEL"},
+    "openai": {"switch": "openai", "key": "OPENAI_API_KEY", "model": "OPENAI_MODEL"},
+    "google": {"switch": "google", "key": "GEMINI_API_KEY", "model": "GEMINI_MODEL"},
+    "openrouter": {"switch": "openrouter", "key": "OPENROUTER_API_KEY", "model": "OPENROUTER_MODEL"},
     "sarvam": {"switch": "sarvam", "key": "SARVAM_API_KEY", "model": "SARVAM_MODEL"},
     "local": {"switch": "local", "key": None, "model": "LOCAL_MODEL"},
 }
