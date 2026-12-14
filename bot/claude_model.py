@@ -49,6 +49,10 @@ def ask(messages, tools=None):
         # ...and this one covers the conversation, moving along as it grows.
         "cache_control": CACHE,
     }
+    # How hard Claude thinks before it answers, if the app picked a level (otherwise Claude's default).
+    effort = os.environ.get("AI_EFFORT", "").strip().lower()
+    if effort in ("low", "medium", "high"):
+        request["output_config"] = {"effort": effort}
     # Leave out the tools Claude does not need. This happens the same way on every
     # request, so the tools Claude sees never change and the caching above keeps working.
     tools = [tool for tool in tools or [] if tool.get("name") not in NOT_FOR_CLAUDE]

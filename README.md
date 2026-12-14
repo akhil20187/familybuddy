@@ -198,7 +198,7 @@ While you're changing screens, use `npx expo start --web` instead, and set `APP_
 ## First sign-in
 
 1. Open the app and sign in with `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
-2. Choose the AI model and paste its key in the app (Claude, Sarvam, or a local model). The key is stored scrambled with `DATA_KEY` and handed to the bot privately.
+2. Choose the AI model and paste its key in the app (Claude, OpenAI, Google Gemini, OpenRouter, Sarvam, or a local model). The key is stored scrambled with `DATA_KEY` and handed to the bot privately.
 3. Open **Invites** and send each family member their link.
 4. On a phone, open the link in Safari/Chrome and choose **Add to Home Screen**.
 5. Each person turns on notifications in **Me → Notifications**, on each phone or computer they want them on.
@@ -291,7 +291,7 @@ Database changes are applied automatically: the server creates or updates its ta
 | `WORKER_SECRET` | yes | Same as the server |
 | `BUDDY_DATA_DIR` | set in the image | Where Buddy keeps its files (`/data`) |
 | `FIRECRAWL_API_KEY` | no | Web search |
-| `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `SARVAM_API_KEY` | no | Only used until a model is chosen in the app |
+| `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `SARVAM_API_KEY`, `AI_EFFORT` | no | Only used until a model is chosen in the app. `MODEL_PROVIDER` is one of `claude`, `openai`, `google`, `openrouter`, `sarvam`, `local`. `AI_EFFORT` (how hard the model thinks) is `low`, `medium` or `high`; leave it out for the model's default. |
 | `TZ` | no | Same as the server's. Leave it as UTC to follow the admin's phone or computer. |
 
 ---

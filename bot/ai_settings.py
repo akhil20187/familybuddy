@@ -12,9 +12,17 @@ import os
 # For each choice: the switch value model.py understands, and where the key and model name go.
 PROVIDERS = {
     "claude": {"switch": "claude", "key": "ANTHROPIC_API_KEY", "model": "CLAUDE_MODEL"},
+    "openai": {"switch": "openai", "key": "OPENAI_API_KEY", "model": "OPENAI_MODEL"},
+    "google": {"switch": "google", "key": "GEMINI_API_KEY", "model": "GEMINI_MODEL"},
+    "openrouter": {"switch": "openrouter", "key": "OPENROUTER_API_KEY", "model": "OPENROUTER_MODEL"},
     "sarvam": {"switch": "sarvam", "key": "SARVAM_API_KEY", "model": "SARVAM_MODEL"},
     "local": {"switch": "local", "key": None, "model": "LOCAL_MODEL"},
 }
+
+# How hard the model thinks before answering, as picked in the app. Empty means the model's own default.
+EFFORTS = ("low", "medium", "high")
+# Sarvam names its levels differently.
+SARVAM_LEVEL = {"low": "low", "medium": "high", "high": "max"}
 
 version = None  # which settings from the server are in use; None until it sends some
 
@@ -35,6 +43,13 @@ def apply(settings):
         os.environ[where["model"]] = model_name
     else:
         os.environ.pop(where["model"], None)  # back to that model's default
+    effort = str(settings.get("effort") or "").strip().lower()
+    if effort in EFFORTS:
+        os.environ["AI_EFFORT"] = effort
+        os.environ["SARVAM_REASONING"] = SARVAM_LEVEL[effort]
+    else:
+        os.environ.pop("AI_EFFORT", None)
+        os.environ.pop("SARVAM_REASONING", None)
     # Reading uploaded files can use Claude even when chat stays on another model.
     if str(settings.get("file_provider") or "").lower() == "claude":
         os.environ["FILE_MODEL_PROVIDER"] = "claude"

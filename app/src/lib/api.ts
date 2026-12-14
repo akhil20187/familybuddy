@@ -61,13 +61,17 @@ export type ListItem = {
 /** A family paper (passport, insurance…) kept on the family server; the file opens with paperUrl. */
 export type Paper = { id: number; title: string; person: string; expires: string | null; filename: string; kind: "pdf" | "photo"; addedBy: string; addedAt: string };
 export type Person = { id: string; name: string; username: string; role: "admin" | "member"; joinedAt: string };
+export type Effort = "" | "low" | "medium" | "high";
 export type AiChoice = {
-  provider: "claude" | "sarvam" | "local" | null;
+  provider: "claude" | "openai" | "google" | "openrouter" | "sarvam" | "local" | null;
   model: string;
   fileProvider: "same" | "claude";
   /** What turns the Speak button's audio into text. */
   voice: "browser" | "sarvam";
-  keys: { claude: string | null; sarvam: string | null };
+  /** How hard the model thinks before answering; "" is the model's own default. */
+  effort: Effort;
+  /** The last letters of each saved key, never the key itself. */
+  keys: { claude: string | null; openai?: string | null; google?: string | null; openrouter?: string | null; sarvam: string | null };
   ready: boolean;
 };
 /** The kinds of fact Buddy keeps about a person, and how each is shown. */
@@ -204,8 +208,8 @@ export const api = {
   saveTimeZone: (tz: string) => call("POST", "/api/notifications/timezone", { tz }),
   renameGrownUp: (id: string, name: string) => call<{ name: string }>("POST", `/api/family/${encodeURIComponent(id)}/name`, { name }),
   ai: () => call<AiChoice>("GET", "/api/ai"),
-  saveAi: (provider: string, model: string, key: string, fileProvider: "same" | "claude", fileKey: string, voice: "browser" | "sarvam", voiceKey: string) =>
-    call<AiChoice>("PUT", "/api/ai", { provider, model, key, file_provider: fileProvider, file_key: fileKey, voice, voice_key: voiceKey }),
+  saveAi: (provider: string, model: string, key: string, fileProvider: "same" | "claude", fileKey: string, voice: "browser" | "sarvam", voiceKey: string, effort: Effort) =>
+    call<AiChoice>("PUT", "/api/ai", { provider, model, key, file_provider: fileProvider, file_key: fileKey, voice, voice_key: voiceKey, effort }),
   files: () => call<FamilyFile[]>("GET", "/api/files"),
   removeFile: (id: number) => call("POST", `/api/files/${id}/remove`, {}),
   /** Upload a file into one of my chats, with what I typed (if anything); Buddy is sent it too. */

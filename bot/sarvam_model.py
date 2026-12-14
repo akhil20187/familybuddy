@@ -106,11 +106,16 @@ def messages_for_sarvam(messages, can_search=False):
         words = "".join(part(piece, "text", "") for piece in content if part(piece, "type") == "text")
         if role == "assistant":
             said = {"role": "assistant", "content": words}
-            requests = [
-                {"id": part(piece, "id"), "type": "function", "function": {
+            requests = []
+            for piece in content:
+                if part(piece, "type") != "tool_use":
+                    continue
+                request = {"id": part(piece, "id"), "type": "function", "function": {
                     "name": part(piece, "name"), "arguments": json.dumps(part(piece, "input"))}}
-                for piece in content if part(piece, "type") == "tool_use"
-            ]
+                # Gemini's sealed note for this request (see openai_style_model.py) goes back with it.
+                if part(piece, "extra_content"):
+                    request["extra_content"] = part(piece, "extra_content")
+                requests.append(request)
             if requests:
                 said["tool_calls"] = requests
             rewritten.append(said)
