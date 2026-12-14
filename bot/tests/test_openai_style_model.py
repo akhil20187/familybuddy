@@ -102,3 +102,48 @@ def test_the_app_switches_buddy_to_openrouter(monkeypatch):
     assert response.content[0].text == "Hello from OpenRouter."
     assert sent[0][1]["model"] == "openai/gpt-5.4-mini"
     assert sent[0][2]["Authorization"] == "Bearer sk-or-1"
+
+
+@pytest.mark.parametrize("service, field", [
+    ("openai", {"reasoning_effort": "high"}),
+    ("google", {"reasoning_effort": "high"}),
+    ("openrouter", {"reasoning": {"effort": "high"}}),
+])
+def test_the_thinking_level_from_the_app_reaches_each_service(monkeypatch, service, field):
+    monkeypatch.setenv(openai_style_model.SERVICES[service]["key"], "k")
+    monkeypatch.setenv("AI_EFFORT", "high")
+    sent = pretend_service(monkeypatch, [service_reply("Hi.")])
+    openai_style_model.ask(service, [{"role": "user", "content": "hello"}])
+    for name, value in field.items():
+        assert sent[0][1][name] == value
+
+
+def test_no_thinking_level_means_the_model_decides(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "k")
+    monkeypatch.delenv("AI_EFFORT", raising=False)
+    monkeypatch.setattr(openai_style_model, "load_dotenv", lambda: None)
+    sent = pretend_service(monkeypatch, [service_reply("Hi.")])
+    openai_style_model.ask("openai", [{"role": "user", "content": "hello"}])
+    assert "reasoning_effort" not in sent[0][1] and "reasoning" not in sent[0][1]
+
+
+def test_the_app_sets_and_clears_the_thinking_level(monkeypatch):
+    for name in ("AI_EFFORT", "SARVAM_REASONING", "MODEL_PROVIDER", "CLAUDE_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    import os
+    ai_settings.apply({"version": "v1", "provider": "claude", "key": "sk-ant-1", "effort": "medium"})
+    assert os.environ["AI_EFFORT"] == "medium"
+    assert os.environ["SARVAM_REASONING"] == "high"
+    ai_settings.apply({"version": "v2", "provider": "claude", "effort": ""})
+    assert "AI_EFFORT" not in os.environ
+
+
+def test_claude_gets_the_thinking_level(monkeypatch):
+    import claude_model
+    sent = []
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setenv("AI_EFFORT", "low")
+    monkeypatch.setattr(claude_model.anthropic, "Anthropic", lambda: SimpleNamespace(
+        messages=SimpleNamespace(create=lambda **request: sent.append(request) or "reply")))
+    claude_model.ask([{"role": "user", "content": "hello"}])
+    assert sent[0]["output_config"] == {"effort": "low"}

@@ -18,9 +18,14 @@ type Stored = {
   fileProvider?: "same" | "claude";
   /** What turns the Speak button's audio into text: the browser's own, or Sarvam (needs its key). */
   voice?: "browser" | "sarvam";
+  /** How hard the model thinks before answering; "" means the model's own default. */
+  effort?: Effort;
   /** Scrambled keys, one per service. */
   keys: Partial<Record<Provider, string>>;
 };
+
+export const EFFORTS = ["", "low", "medium", "high"] as const;
+export type Effort = (typeof EFFORTS)[number];
 
 export class AiSettingsError extends Error {
   constructor(public status: 400 | 503, message: string) {
@@ -52,6 +57,7 @@ export async function aiForScreen(pool: pg.Pool, config: Config) {
     model: stored?.model ?? "",
     fileProvider: stored?.fileProvider ?? "same",
     voice: stored?.voice ?? "browser",
+    effort: stored?.effort ?? "",
     keys,
     ready: Boolean(config.dataKey),
   };
@@ -62,7 +68,7 @@ export async function saveAi(
   config: Config,
   input: {
     provider?: unknown; model?: unknown; key?: unknown; file_provider?: unknown; file_key?: unknown;
-    voice?: unknown; voice_key?: unknown;
+    voice?: unknown; voice_key?: unknown; effort?: unknown;
   },
 ) {
   if (!config.dataKey) {
@@ -90,7 +96,10 @@ export async function saveAi(
   if (voice === "sarvam" && !stored.keys.sarvam) {
     throw new AiSettingsError(400, "Paste your Sarvam key to use Sarvam for the Speak button.");
   }
-  const next: Stored = { version: randomUUID(), provider, model, fileProvider, voice, keys: stored.keys };
+  // Left out of the request means keep what was picked before.
+  const effort = input.effort === undefined ? (stored.effort ?? "") : String(input.effort) as Effort;
+  if (!EFFORTS.includes(effort)) throw new AiSettingsError(400, "Pick low, medium or high thinking, or the default.");
+  const next: Stored = { version: randomUUID(), provider, model, fileProvider, voice, effort, keys: stored.keys };
   await pool.query(
     `INSERT INTO settings (key, value) VALUES ('ai', $1) ON CONFLICT (key) DO UPDATE SET value = $1`,
     [JSON.stringify(next)],
@@ -112,6 +121,7 @@ async function pushToBot(pool: pg.Pool, config: Config) {
       version: stored.version,
       provider: stored.provider,
       model: stored.model,
+      effort: stored.effort ?? "",
       key: scrambled ? unscramble(scrambled, config.dataKey) : "",
       // Claude's key goes along only when Claude reads uploaded files.
       file_provider: stored.fileProvider ?? "same",

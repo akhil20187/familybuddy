@@ -291,7 +291,7 @@ Database changes are applied automatically: the server creates or updates its ta
 | `WORKER_SECRET` | yes | Same as the server |
 | `BUDDY_DATA_DIR` | set in the image | Where Buddy keeps its files (`/data`) |
 | `FIRECRAWL_API_KEY` | no | Web search |
-| `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `SARVAM_API_KEY` | no | Only used until a model is chosen in the app. `MODEL_PROVIDER` is one of `claude`, `openai`, `google`, `openrouter`, `sarvam`, `local`. |
+| `MODEL_PROVIDER`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `SARVAM_API_KEY`, `AI_EFFORT` | no | Only used until a model is chosen in the app. `MODEL_PROVIDER` is one of `claude`, `openai`, `google`, `openrouter`, `sarvam`, `local`. `AI_EFFORT` (how hard the model thinks) is `low`, `medium` or `high`; leave it out for the model's default. |
 | `TZ` | no | Same as the server's. Leave it as UTC to follow the admin's phone or computer. |
 
 ---

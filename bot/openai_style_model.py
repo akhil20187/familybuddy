@@ -14,6 +14,7 @@ the model name says which, like anthropic/claude-haiku-5.5.
 To use one, pick it in the app (AI model), or put MODEL_PROVIDER=openai (or google, or
 openrouter) and the key in the .env file. To pick another model, put a line like
 OPENAI_MODEL=gpt-5.4 (or GEMINI_MODEL=..., OPENROUTER_MODEL=...) in the .env file.
+How hard the model thinks before answering is picked in the app (AI_EFFORT=low, medium or high).
 
 Web search: like Sarvam, these get our search_web tool (see websearch.py).
 """
@@ -54,6 +55,13 @@ def chosen_model(service):
     load_dotenv()
     where = SERVICES[service]
     return os.environ.get(where["model"], "").strip() or where["default"]
+
+
+def chosen_effort():
+    """How hard the model should think, as picked in the app: low, medium or high. Empty means its default."""
+    load_dotenv()
+    effort = os.environ.get("AI_EFFORT", "").strip().lower()
+    return effort if effort in ("low", "medium", "high") else ""
 
 
 def reply_in_house_format(answer):
@@ -129,4 +137,12 @@ def ask(service, messages, tools=None):
     request = {"model": chosen_model(service), "messages": messages_for_sarvam(messages, can_search)}
     if rewritten_tools:
         request["tools"] = rewritten_tools
+    effort = chosen_effort()
+    if effort:
+        # OpenAI and Gemini take the level as it is. OpenRouter passes it on to whichever
+        # model it reaches, in a field of its own.
+        if service == "openrouter":
+            request["reasoning"] = {"effort": effort}
+        else:
+            request["reasoning_effort"] = effort
     return reply_in_house_format(send(service, request))

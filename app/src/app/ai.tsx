@@ -2,7 +2,7 @@
 import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { api, type AiChoice } from "@/lib/api";
+import { api, type AiChoice, type Effort } from "@/lib/api";
 import { BackLink } from "@/lib/BackLink";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
@@ -22,9 +22,17 @@ const CHOICES: { id: Provider; title: string; about: string; modelHint: string; 
   { id: "claude", title: "Claude (Anthropic)", about: "Fast and smart. Messages go to Anthropic to be answered.", modelHint: "claude-haiku-5-5", keyFrom: "console.anthropic.com" },
   { id: "openai", title: "ChatGPT models (OpenAI)", about: "Messages go to OpenAI to be answered.", modelHint: "gpt-5.4-mini", keyFrom: "platform.openai.com/api-keys" },
   { id: "google", title: "Gemini (Google)", about: "Messages go to Google to be answered.", modelHint: "gemini-3.8-flash", keyFrom: "aistudio.google.com/apikey" },
-  { id: "openrouter", title: "OpenRouter", about: "One key for hundreds of models from many makers. Messages go to OpenRouter, then to the model's maker.", modelHint: "anthropic/claude-haiku-5.5", keyFrom: "openrouter.ai/keys" },
+  { id: "openrouter", title: "OpenRouter", about: "One key for hundreds of models. Messages go to OpenRouter.", modelHint: "anthropic/claude-haiku-5.5", keyFrom: "openrouter.ai/keys" },
   { id: "sarvam", title: "Sarvam", about: "Made in India, good with Indian languages. Messages go to Sarvam.", modelHint: "sarvam-m", keyFrom: "dashboard.sarvam.ai" },
   { id: "local", title: "Local model", about: "Runs on your own computer, so messages stay home. Slower.", modelHint: "qwen3.5:4b" },
+];
+
+// How hard the model thinks before it answers. More thinking: better at tricky asks, slower, costs more.
+const EFFORT_CHOICES: { id: Effort; title: string; about: string }[] = [
+  { id: "", title: "Default", about: "The model decides how long to think. A good start." },
+  { id: "low", title: "Low", about: "Quickest and cheapest. Fine for everyday lists and reminders." },
+  { id: "medium", title: "Medium", about: "A balance of speed and care." },
+  { id: "high", title: "High", about: "Thinks longest. Best for tricky planning; slower and costs more." },
 ];
 
 export default function Ai() {
@@ -37,6 +45,8 @@ export default function Ai() {
   const [fileKey, setFileKey] = useState("");
   const [voice, setVoice] = useState<"browser" | "sarvam">("browser");
   const [voiceKey, setVoiceKey] = useState("");
+  const [effort, setEffort] = useState<Effort>("");
+  const [more, setMore] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -50,6 +60,7 @@ export default function Ai() {
         setModel(ai.model);
         setFileProvider(ai.fileProvider ?? "same");
         setVoice(ai.voice ?? "browser");
+        setEffort(ai.effort ?? "");
       })
       .catch((p) => setError((p as Error).message));
   }, []);
@@ -61,7 +72,7 @@ export default function Ai() {
     setError("");
     setSaved(false);
     try {
-      setCurrent(await api.saveAi(provider, model, key, fileProvider, fileKey, voice, voiceKey));
+      setCurrent(await api.saveAi(provider, model, key, fileProvider, fileKey, voice, voiceKey, effort));
       setKey("");
       setFileKey("");
       setSaved(true);
@@ -91,27 +102,16 @@ export default function Ai() {
           <ErrorText>The server's DATA_KEY setting is missing, so keys can't be saved safely yet.</ErrorText>
         ) : null}
 
-        <View style={s.card} accessibilityRole="radiogroup">
-          {CHOICES.map((c, i) => (
-            <Pressable
-              key={c.id}
-              accessibilityRole="radio"
-              aria-checked={provider === c.id}
-              onPress={() => {
-                setProvider(c.id);
-                setModel(c.id === current?.provider ? current.model : "");
-                setKey("");
-              }}
-              style={[s.choice, i > 0 && s.divider]}
-            >
-              <View style={[s.radio, provider === c.id && s.radioOn]}>{provider === c.id ? <View style={s.dot} /> : null}</View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={s.choiceTitle}>{c.title}</Text>
-                <Text style={s.choiceAbout}>{c.about}</Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
+        <Dropdown
+          label="Service"
+          options={CHOICES}
+          value={provider}
+          onChange={(id) => {
+            setProvider(id);
+            setModel(id === current?.provider ? current.model : "");
+            setKey("");
+          }}
+        />
 
         <View style={{ gap: 16 }}>
           {provider !== "local" ? (
@@ -138,6 +138,27 @@ export default function Ai() {
           )}
         </View>
 
+        {provider !== "local" ? (
+          <View style={{ gap: 6 }}>
+            <Text style={styles.label}>Thinking</Text>
+            <View style={s.segments} accessibilityRole="radiogroup">
+              {EFFORT_CHOICES.map((e) => (
+                <Pressable key={e.id || "default"} accessibilityRole="radio" aria-checked={effort === e.id} onPress={() => setEffort(e.id)} style={[s.segment, effort === e.id && s.segmentOn]}>
+                  <Text style={[s.segmentText, effort === e.id && s.segmentTextOn]}>{e.title}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={styles.rowMeta}>{EFFORT_CHOICES.find((e) => e.id === effort)?.about}</Text>
+          </View>
+        ) : null}
+
+        <Pressable accessibilityRole="button" aria-expanded={more} onPress={() => setMore(!more)} style={s.moreRow}>
+          <Text style={s.moreText}>More settings</Text>
+          <Text style={s.chevron}>{more ? "⌃" : "⌄"}</Text>
+        </Pressable>
+
+        {more ? (
+        <>
         <View style={{ gap: 8 }}>
           <Text style={styles.label}>Reading uploaded photos and PDFs</Text>
           <Text style={styles.rowMeta}>
@@ -198,6 +219,9 @@ export default function Ai() {
           ) : null}
         </View>
 
+        </>
+        ) : null}
+
         <View style={{ gap: 16 }}>
           <ErrorText>{error}</ErrorText>
           {saved ? <Text style={s.saved}>Saved ✓ Buddy will use this from the next message.</Text> : null}
@@ -205,6 +229,38 @@ export default function Ai() {
         </View>
       </ScrollView>
     </Page>
+  );
+}
+
+/** A drop-down: shows the choice picked, tap to see the others. */
+function Dropdown<T extends string>({ label, options, value, onChange }: {
+  label: string; options: { id: T; title: string; about: string }[]; value: T; onChange: (id: T) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const picked = options.find((o) => o.id === value) ?? options[0];
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={s.card}>
+        <Pressable accessibilityRole="button" aria-expanded={open} aria-label={`${label}: ${picked.title}`} onPress={() => setOpen(!open)} style={s.choice}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={s.choiceTitle}>{picked.title}</Text>
+            <Text style={s.choiceAbout}>{picked.about}</Text>
+          </View>
+          <Text style={s.chevron}>{open ? "⌃" : "⌄"}</Text>
+        </Pressable>
+        {open
+          ? options.filter((o) => o.id !== picked.id).map((o) => (
+              <Pressable key={o.id} accessibilityRole="menuitem" onPress={() => { onChange(o.id); setOpen(false); }} style={[s.choice, s.divider]}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={s.choiceTitle}>{o.title}</Text>
+                  <Text style={s.choiceAbout}>{o.about}</Text>
+                </View>
+              </Pressable>
+            ))
+          : null}
+      </View>
+    </View>
   );
 }
 
@@ -251,4 +307,11 @@ const s = StyleSheet.create({
   choiceTitle: { fontFamily: font.semibold, fontSize: 16, color: colors.ink },
   choiceAbout: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: colors.soft },
   saved: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
+  segments: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+  segment: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper },
+  segmentOn: { borderColor: colors.red, backgroundColor: colors.red },
+  segmentText: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
+  segmentTextOn: { color: colors.paper },
+  moreRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 6 },
+  moreText: { fontFamily: font.semibold, fontSize: 16, color: colors.ink },
 });

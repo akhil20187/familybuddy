@@ -155,6 +155,20 @@ test("OpenAI, Gemini and OpenRouter each keep a key of their own", async () => {
   expect(bot.ai.at(-1)).toMatchObject({ provider: "openai", key: "sk-openai-1111" });
 });
 
+test("the thinking level is kept and handed to Buddy", async () => {
+  const admin = await signInAdmin(server);
+  const r = await admin.call("PUT", "/api/ai", { provider: "openai", key: "sk-openai-5555", effort: "high" });
+  expect(r.status).toBe(200);
+  expect(r.body.effort).toBe("high");
+  expect(bot.ai.at(-1)).toMatchObject({ provider: "openai", effort: "high" });
+  // Not sent again: the earlier pick stays.
+  await admin.call("PUT", "/api/ai", { provider: "openai" });
+  expect(bot.ai.at(-1)).toMatchObject({ effort: "high" });
+  expect((await admin.call("PUT", "/api/ai", { provider: "openai", effort: "extreme" })).status).toBe(400);
+  await admin.call("PUT", "/api/ai", { provider: "openai", effort: "" });
+  expect(bot.ai.at(-1)).toMatchObject({ effort: "" });
+});
+
 test("if Buddy restarts, it gets the AI choice again", async () => {
   const admin = await signInAdmin(server);
   await admin.call("PUT", "/api/ai", { provider: "claude", key: "sk-ant-2222" });
