@@ -47,13 +47,13 @@ const MODELS: Record<Provider, ModelChoice[]> = {
   ],
 };
 
-// keyFrom: where to get a key, shown under the key box.
-const CHOICES: { id: Provider; title: string; about: string; keyFrom?: string }[] = [
-  { id: "claude", title: "Claude (Anthropic)", about: "Fast and smart. Messages go to Anthropic to be answered.", keyFrom: "console.anthropic.com" },
-  { id: "openai", title: "ChatGPT models (OpenAI)", about: "Messages go to OpenAI to be answered.", keyFrom: "platform.openai.com/api-keys" },
-  { id: "google", title: "Gemini (Google)", about: "Messages go to Google to be answered.", keyFrom: "aistudio.google.com/apikey" },
-  { id: "openrouter", title: "OpenRouter", about: "One key for hundreds of models. Messages go to OpenRouter.", keyFrom: "openrouter.ai/keys" },
-  { id: "sarvam", title: "Sarvam", about: "Made in India, good with Indian languages. Messages go to Sarvam.", keyFrom: "dashboard.sarvam.ai" },
+// keyName: what the key box is called. keyFrom: where to get a key, shown under the key box.
+const CHOICES: { id: Provider; title: string; about: string; keyName?: string; keyFrom?: string }[] = [
+  { id: "claude", title: "Claude (Anthropic)", about: "Fast and smart. Messages go to Anthropic to be answered.", keyName: "Anthropic key", keyFrom: "console.anthropic.com" },
+  { id: "openai", title: "ChatGPT models (OpenAI)", about: "Messages go to OpenAI to be answered.", keyName: "OpenAI key", keyFrom: "platform.openai.com/api-keys" },
+  { id: "google", title: "Gemini (Google)", about: "Messages go to Google to be answered.", keyName: "Google Gemini key", keyFrom: "aistudio.google.com/apikey" },
+  { id: "openrouter", title: "OpenRouter", about: "One key for hundreds of models. Messages go to OpenRouter.", keyName: "OpenRouter key", keyFrom: "openrouter.ai/keys" },
+  { id: "sarvam", title: "Sarvam", about: "Made in India, good with Indian languages. Messages go to Sarvam.", keyName: "Sarvam key", keyFrom: "dashboard.sarvam.ai" },
   { id: "local", title: "Local model", about: "Runs on your own computer, so messages stay home. Slower." },
 ];
 
@@ -134,7 +134,7 @@ export default function Ai() {
 
         <Dropdown
           label="Service"
-          options={CHOICES}
+          options={CHOICES.map((c) => ({ ...c, badge: c.id !== "local" && current?.keys[c.id] ? "Key saved" : undefined }))}
           value={provider}
           onChange={(id) => {
             setProvider(id);
@@ -145,15 +145,21 @@ export default function Ai() {
 
         <View style={{ gap: 16 }}>
           {provider !== "local" ? (
-            <Field
-              label={savedKey ? `Key (saved, ending ${savedKey.replace("…", "")}). Paste a new one to replace it` : "Key"}
-              value={key}
-              onChangeText={setKey}
-              secureTextEntry
-              placeholder={savedKey ? "Leave empty to keep the saved key" : "Paste the key here"}
-            />
+            <View style={{ gap: 6 }}>
+              <Field
+                label={choice.keyName ?? "Key"}
+                value={key}
+                onChangeText={setKey}
+                secureTextEntry
+                placeholder={savedKey ? "Saved. Paste a new key only to replace it" : `Paste your ${choice.keyName ?? "key"} here`}
+              />
+              <Text style={styles.rowMeta}>
+                {savedKey
+                  ? `✓ Saved (ends in ${savedKey.replace("…", "")}). Each service keeps its own key.`
+                  : `Get one at ${choice.keyFrom}. Each service keeps its own key.`}
+              </Text>
+            </View>
           ) : null}
-          {choice.keyFrom && !savedKey ? <Text style={styles.rowMeta}>Get a key at {choice.keyFrom}</Text> : null}
           <ModelPicker key={provider} models={MODELS[provider]} value={model} onChange={setModel}
             hint={provider === "openrouter" ? "Any model listed at openrouter.ai/models, like meta/muse-ember-1.1. Pick one that can use tools." : undefined} />
         </View>
@@ -254,7 +260,7 @@ export default function Ai() {
 
 /** A drop-down: shows the choice picked, tap to see the others. */
 function Dropdown<T extends string>({ label, options, value, onChange }: {
-  label: string; options: { id: T; title: string; about: string }[]; value: T; onChange: (id: T) => void;
+  label: string; options: { id: T; title: string; about: string; badge?: string }[]; value: T; onChange: (id: T) => void;
 }) {
   const [open, setOpen] = useState(false);
   const picked = options.find((o) => o.id === value) ?? options[0];
@@ -264,7 +270,7 @@ function Dropdown<T extends string>({ label, options, value, onChange }: {
       <View style={s.card}>
         <Pressable accessibilityRole="button" aria-expanded={open} aria-label={`${label}: ${picked.title}`} onPress={() => setOpen(!open)} style={s.choice}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={s.choiceTitle}>{picked.title}</Text>
+            <TitleWithBadge title={picked.title} badge={picked.badge} />
             <Text style={s.choiceAbout}>{picked.about}</Text>
           </View>
           <Text style={s.chevron}>{open ? "⌃" : "⌄"}</Text>
@@ -273,13 +279,23 @@ function Dropdown<T extends string>({ label, options, value, onChange }: {
           ? options.filter((o) => o.id !== picked.id).map((o) => (
               <Pressable key={o.id} accessibilityRole="menuitem" onPress={() => { onChange(o.id); setOpen(false); }} style={[s.choice, s.divider]}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={s.choiceTitle}>{o.title}</Text>
+                  <TitleWithBadge title={o.title} badge={o.badge} />
                   <Text style={s.choiceAbout}>{o.about}</Text>
                 </View>
               </Pressable>
             ))
           : null}
       </View>
+    </View>
+  );
+}
+
+/** A choice's title, with a small green tag beside it (like "Key saved") when there is one. */
+function TitleWithBadge({ title, badge }: { title: string; badge?: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <Text style={s.choiceTitle}>{title}</Text>
+      {badge ? <Text style={s.badge}>{badge}</Text> : null}
     </View>
   );
 }
@@ -349,6 +365,7 @@ const s = StyleSheet.create({
   segmentOn: { borderColor: colors.red, backgroundColor: colors.red },
   segmentText: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
   segmentTextOn: { color: colors.paper },
+  badge: { fontFamily: font.semibold, fontSize: 12, color: "#1E6B3A", backgroundColor: "#E3F3E8", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: "hidden" },
   moreRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 6 },
   moreText: { fontFamily: font.semibold, fontSize: 16, color: colors.ink },
 });
