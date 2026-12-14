@@ -10,21 +10,51 @@ import { Button, ErrorText, Field, Page, styles } from "@/lib/ui";
 
 type Provider = "claude" | "openai" | "google" | "openrouter" | "sarvam" | "local";
 
-// Claude models to pick from. The first is the default (what Buddy uses when none is picked).
-const CLAUDE_MODELS = [
-  { id: "claude-haiku-5-5", title: "Haiku 5.5", about: "Fastest and cheapest. Good for everyday family chat." },
-  { id: "claude-sonnet-5-5", title: "Sonnet 5.5", about: "Smarter, a little slower and costs more." },
-  { id: "claude-opus-5-5", title: "Opus 5.5", about: "Smartest. Slowest and costs the most." },
-];
+type ModelChoice = { id: string; title: string; about: string };
+// Models to pick from, per service. The first is the default (what Buddy uses when none is picked).
+// Any other model can still be typed by name with "Another model".
+const MODELS: Record<Provider, ModelChoice[]> = {
+  claude: [
+    { id: "claude-haiku-5-5", title: "Haiku 5.5", about: "Fastest and cheapest. Good for everyday family chat." },
+    { id: "claude-sonnet-5-5", title: "Sonnet 5.5", about: "Smarter, a little slower and costs more." },
+    { id: "claude-opus-5-5", title: "Opus 5.5", about: "Smartest. Slowest and costs the most." },
+  ],
+  openai: [
+    { id: "gpt-6-luna", title: "GPT-6 Luna", about: "Fast and cheap. Good for everyday family chat." },
+    { id: "gpt-6.2-sol", title: "GPT-6.2 Sol", about: "Smarter, a little slower and costs more." },
+    { id: "gpt-6.3-astra", title: "GPT-6.3 Astra", about: "Smartest. Slowest and costs the most." },
+  ],
+  google: [
+    { id: "gemini-3.8-flash", title: "Gemini 3.8 Flash", about: "Fast and cheap. Good for everyday family chat." },
+    { id: "gemini-4-hydrogen", title: "Gemini 4 Hydrogen", about: "Smarter, a little slower and costs more." },
+    { id: "gemini-4-neon", title: "Gemini 4 Neon", about: "Smartest of these. Costs the most." },
+  ],
+  openrouter: [
+    { id: "anthropic/claude-haiku-5.5", title: "Claude Haiku 5.5", about: "By Anthropic. Fast and cheap." },
+    { id: "openai/gpt-6-luna", title: "GPT-6 Luna", about: "By OpenAI. Fast and cheap." },
+    { id: "google/gemini-3.8-flash", title: "Gemini 3.8 Flash", about: "By Google. Fast and cheap." },
+    { id: "deepseek/deepseek-v4.1-flash", title: "DeepSeek V4.1 Flash", about: "By DeepSeek. Very cheap." },
+    { id: "anthropic/claude-opus-5.5", title: "Claude Opus 5.5", about: "By Anthropic. Smartest here; costs the most." },
+  ],
+  sarvam: [
+    { id: "gemma4", title: "Gemma 4", about: "Quick, and reliably looks things up." },
+    { id: "sarvam-105b", title: "Sarvam 105B", about: "Sarvam's own big model. Slower." },
+  ],
+  local: [
+    { id: "lfm3", title: "LFM3", about: "Small and quick (about 1 GB). Can't see pictures." },
+    { id: "qwen3.5:4b", title: "Qwen 3.5 4B", about: "A bit cleverer, slower. Fetch it first with Ollama." },
+    { id: "gemma3", title: "Gemma 3", about: "Can see pictures. Fetch it first with Ollama." },
+  ],
+};
 
 // keyFrom: where to get a key, shown under the key box.
-const CHOICES: { id: Provider; title: string; about: string; modelHint: string; keyFrom?: string }[] = [
-  { id: "claude", title: "Claude (Anthropic)", about: "Fast and smart. Messages go to Anthropic to be answered.", modelHint: "claude-haiku-5-5", keyFrom: "console.anthropic.com" },
-  { id: "openai", title: "ChatGPT models (OpenAI)", about: "Messages go to OpenAI to be answered.", modelHint: "gpt-5.4-mini", keyFrom: "platform.openai.com/api-keys" },
-  { id: "google", title: "Gemini (Google)", about: "Messages go to Google to be answered.", modelHint: "gemini-3.8-flash", keyFrom: "aistudio.google.com/apikey" },
-  { id: "openrouter", title: "OpenRouter", about: "One key for hundreds of models. Messages go to OpenRouter.", modelHint: "anthropic/claude-haiku-5.5", keyFrom: "openrouter.ai/keys" },
-  { id: "sarvam", title: "Sarvam", about: "Made in India, good with Indian languages. Messages go to Sarvam.", modelHint: "sarvam-m", keyFrom: "dashboard.sarvam.ai" },
-  { id: "local", title: "Local model", about: "Runs on your own computer, so messages stay home. Slower.", modelHint: "qwen3.5:4b" },
+const CHOICES: { id: Provider; title: string; about: string; keyFrom?: string }[] = [
+  { id: "claude", title: "Claude (Anthropic)", about: "Fast and smart. Messages go to Anthropic to be answered.", keyFrom: "console.anthropic.com" },
+  { id: "openai", title: "ChatGPT models (OpenAI)", about: "Messages go to OpenAI to be answered.", keyFrom: "platform.openai.com/api-keys" },
+  { id: "google", title: "Gemini (Google)", about: "Messages go to Google to be answered.", keyFrom: "aistudio.google.com/apikey" },
+  { id: "openrouter", title: "OpenRouter", about: "One key for hundreds of models. Messages go to OpenRouter.", keyFrom: "openrouter.ai/keys" },
+  { id: "sarvam", title: "Sarvam", about: "Made in India, good with Indian languages. Messages go to Sarvam.", keyFrom: "dashboard.sarvam.ai" },
+  { id: "local", title: "Local model", about: "Runs on your own computer, so messages stay home. Slower." },
 ];
 
 // How hard the model thinks before it answers. More thinking: better at tricky asks, slower, costs more.
@@ -124,18 +154,8 @@ export default function Ai() {
             />
           ) : null}
           {choice.keyFrom && !savedKey ? <Text style={styles.rowMeta}>Get a key at {choice.keyFrom}</Text> : null}
-          {provider === "claude" ? (
-            <ModelPicker value={model} onChange={setModel} />
-          ) : (
-            <View style={{ gap: 6 }}>
-              <Field label="Model name (optional)" value={model} onChangeText={setModel} placeholder={choice.modelHint} />
-              <Text style={styles.rowMeta}>
-                {provider === "openrouter"
-                  ? `Leave empty for ${choice.modelHint}. Any model listed at openrouter.ai/models works; pick one that can use tools.`
-                  : `Leave empty for ${choice.modelHint}.`}
-              </Text>
-            </View>
-          )}
+          <ModelPicker key={provider} models={MODELS[provider]} value={model} onChange={setModel}
+            hint={provider === "openrouter" ? "Any model listed at openrouter.ai/models, like meta/muse-ember-1.1. Pick one that can use tools." : undefined} />
         </View>
 
         {provider !== "local" ? (
@@ -264,34 +284,51 @@ function Dropdown<T extends string>({ label, options, value, onChange }: {
   );
 }
 
-/** A drop-down of Claude models: shows the one picked, tap to see the others. */
-function ModelPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+const ANOTHER = "\u0000another";
+
+/** A drop-down of the service's models, plus "Another model" to type any name. Empty value means the first (default). */
+function ModelPicker({ models, value, onChange, hint }: {
+  models: ModelChoice[]; value: string; onChange: (id: string) => void; hint?: string;
+}) {
   const [open, setOpen] = useState(false);
-  const known = CLAUDE_MODELS.find((m) => m.id === value);
-  const picked = known ?? (value ? { id: value, title: value, about: "Set earlier by name." } : CLAUDE_MODELS[0]);
-  const options = known || !value ? CLAUDE_MODELS : [...CLAUDE_MODELS, picked];
+  const known = !value ? models[0] : models.find((m) => m.id === value);
+  const [typing, setTyping] = useState(!known);
+  const another: ModelChoice = { id: ANOTHER, title: "Another model", about: "Type the name of any other model." };
+  const picked = typing ? another : known!;
+  const options = [...models, another];
+  const titleOf = (m: ModelChoice) => m.title + (m.id === models[0].id ? " (default)" : "");
   return (
     <View style={{ gap: 6 }}>
       <Text style={styles.label}>Model</Text>
       <View style={s.card}>
         <Pressable accessibilityRole="button" aria-expanded={open} aria-label={`Model: ${picked.title}`} onPress={() => setOpen(!open)} style={s.choice}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={s.choiceTitle}>{picked.title}{picked.id === CLAUDE_MODELS[0].id ? " (default)" : ""}</Text>
+            <Text style={s.choiceTitle}>{titleOf(picked)}</Text>
             <Text style={s.choiceAbout}>{picked.about}</Text>
           </View>
           <Text style={s.chevron}>{open ? "⌃" : "⌄"}</Text>
         </Pressable>
         {open
           ? options.filter((m) => m.id !== picked.id).map((m) => (
-              <Pressable key={m.id} accessibilityRole="menuitem" onPress={() => { onChange(m.id); setOpen(false); }} style={[s.choice, s.divider]}>
+              <Pressable key={m.id} accessibilityRole="menuitem" onPress={() => {
+                setOpen(false);
+                if (m.id === ANOTHER) { setTyping(true); onChange(""); }
+                else { setTyping(false); onChange(m.id === models[0].id ? "" : m.id); }
+              }} style={[s.choice, s.divider]}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={s.choiceTitle}>{m.title}{m.id === CLAUDE_MODELS[0].id ? " (default)" : ""}</Text>
+                  <Text style={s.choiceTitle}>{titleOf(m)}</Text>
                   <Text style={s.choiceAbout}>{m.about}</Text>
                 </View>
               </Pressable>
             ))
           : null}
       </View>
+      {typing ? (
+        <>
+          <Field label="Model name" value={value} onChangeText={onChange} placeholder={models[0].id} />
+          {hint ? <Text style={styles.rowMeta}>{hint}</Text> : null}
+        </>
+      ) : null}
     </View>
   );
 }

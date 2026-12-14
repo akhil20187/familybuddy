@@ -13,7 +13,7 @@ the model name says which, like anthropic/claude-haiku-5.5.
 
 To use one, pick it in the app (AI model), or put MODEL_PROVIDER=openai (or google, or
 openrouter) and the key in the .env file. To pick another model, put a line like
-OPENAI_MODEL=gpt-5.4 (or GEMINI_MODEL=..., OPENROUTER_MODEL=...) in the .env file.
+OPENAI_MODEL=gpt-6.2-sol (or GEMINI_MODEL=..., OPENROUTER_MODEL=...) in the .env file.
 How hard the model thinks before answering is picked in the app (AI_EFFORT=low, medium or high).
 
 Web search: like Sarvam, these get our search_web tool (see websearch.py).
@@ -33,7 +33,7 @@ from sarvam_model import messages_for_sarvam, tools_for_sarvam
 SERVICES = {
     "openai": {
         "address": "https://api.openai.com/v1/chat/completions",
-        "key": "OPENAI_API_KEY", "model": "OPENAI_MODEL", "default": "gpt-5.4-mini", "name": "OpenAI",
+        "key": "OPENAI_API_KEY", "model": "OPENAI_MODEL", "default": "gpt-6-luna", "name": "OpenAI",
     },
     "google": {
         "address": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
