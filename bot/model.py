@@ -137,6 +137,19 @@ def ask_model(messages, tools=None):
                        "choice. Use claude, sarvam or local (ollama also means local).")
 
 
+# What the family sees when the AI service turns Buddy's key away. Without this they
+# only saw "Something went wrong", with no hint that a new key would fix it.
+KEY_REFUSED = ("I can't answer right now: the AI service I use says my key isn't working "
+               "(it may have been cancelled, replaced or run out of credit). The family admin can "
+               "paste a new key in Me \u2192 AI model, and I'll be back straight away.")
+
+
+def key_refused(problem):
+    """True when a model call failed because the service would not accept the key (401 or 403).
+    Claude, Sarvam and openai_style_model.py all put the service's status code on the error."""
+    return getattr(problem, "status_code", None) in (401, 403)
+
+
 def ask_for_files(messages, tools=None):
     """Like ask_model, for reading uploaded files. FILE_MODEL_PROVIDER=claude sends them to
     Claude (when a key is set) even if chat uses another model; otherwise the chat model reads them."""
