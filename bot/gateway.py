@@ -24,7 +24,7 @@ import list_alerts
 import compaction
 from agent import TOOLS, reply
 from tools import KID_TOOLS
-from model import ask_model
+from model import KEY_REFUSED, ask_model, key_refused
 from reminders import send_due_reminders, send_summary_if_due
 from review import check_in_if_due
 from routines import run_due
@@ -427,7 +427,7 @@ def main():
                     answer = handle_message(message, bot_username=bot_username)
                 except Exception as problem:
                     print("Something went wrong:", type(problem).__name__, problem)
-                    answer = "Something went wrong on my side. Please try again."
+                    answer = KEY_REFUSED if key_refused(problem) else "Something went wrong on my side. Please try again."
                 if answer:
                     try:
                         send_message(message["chat"]["id"], answer)

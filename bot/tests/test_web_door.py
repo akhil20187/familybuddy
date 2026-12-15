@@ -226,3 +226,50 @@ def test_a_kid_on_the_family_ipad_is_marked_as_a_child_for_buddy(door):
 def test_a_grown_up_is_not_marked_as_a_child(door):
     door("POST", "/message", message())
     assert "a child" not in str(chatlog.lines_of("app:u1"))
+
+
+def test_a_key_the_ai_service_turns_away_is_explained_in_the_chat(tmp_list):
+    """A cancelled or wrong key used to show only 'Something went wrong'. Now the family is told what to do."""
+    import anthropic
+    import httpx
+    import model
+
+    def refuses(messages, tools=None):
+        answer = httpx.Response(401, request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"))
+        raise anthropic.AuthenticationError("invalid x-api-key", response=answer, body=None)
+
+    gateway.conversations.clear()
+    server = web_door.make_server(0, SECRET, ask=refuses)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        request = urllib.request.Request("http://127.0.0.1:" + str(server.server_address[1]) + "/message",
+                                         data=json.dumps(message()).encode(), method="POST")
+        request.add_header("X-Worker-Secret", SECRET)
+        request.add_header("Content-Type", "application/json")
+        with urllib.request.urlopen(request, timeout=10) as answer:
+            status, body = answer.status, json.loads(answer.read())
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert status == 200 and body["reply"] == model.KEY_REFUSED and "AI model" in body["reply"]
+    assert body["outbox_id"] is None
+
+
+def test_other_problems_still_say_something_went_wrong(tmp_list):
+    def breaks(messages, tools=None):
+        raise ValueError("boom")
+
+    gateway.conversations.clear()
+    server = web_door.make_server(0, SECRET, ask=breaks)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        request = urllib.request.Request("http://127.0.0.1:" + str(server.server_address[1]) + "/message",
+                                         data=json.dumps(message()).encode(), method="POST")
+        request.add_header("X-Worker-Secret", SECRET)
+        request.add_header("Content-Type", "application/json")
+        with pytest.raises(urllib.error.HTTPError) as problem:
+            urllib.request.urlopen(request, timeout=10)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert problem.value.code == 500

@@ -52,7 +52,7 @@ import list_alerts
 import lists
 import sharing
 import memory
-from model import ask_for_files, ask_model
+from model import KEY_REFUSED, ask_for_files, ask_model, key_refused
 
 PORT = 8787
 MAX_TEXT = 4000
@@ -370,6 +370,11 @@ def make_server(port, secret, ask=None):
                                              piece=piece, note=note, kid=kid)
             except Exception as problem:
                 print("The door could not answer:", type(problem).__name__)
+                if key_refused(problem):
+                    # Said in the chat, so the family knows what to do. Not kept in the outbox
+                    # or the conversation: it isn't part of what Buddy and the family talked about.
+                    print("The AI service turned the key away. Paste a new one in the app: Me -> AI model.")
+                    return self.send_json(200, {"reply": KEY_REFUSED, "outbox_id": None})
                 return self.send_json(500, {"error": "Something went wrong on my side. Please try again."})
             # The reply also waits in the outbox. If the server stopped waiting because this took
             # long, it still collects the reply from there; the number stops it being added twice.

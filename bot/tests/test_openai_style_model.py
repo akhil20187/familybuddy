@@ -147,3 +147,14 @@ def test_claude_gets_the_thinking_level(monkeypatch):
         messages=SimpleNamespace(create=lambda **request: sent.append(request) or "reply")))
     claude_model.ask([{"role": "user", "content": "hello"}])
     assert sent[0]["output_config"] == {"effort": "low"}
+
+
+def test_a_refused_key_is_marked_so_the_family_is_told(monkeypatch):
+    import model
+    monkeypatch.setattr(openai_style_model, "load_dotenv", lambda: None)
+    monkeypatch.setenv("OPENAI_API_KEY", "old-key")
+    monkeypatch.setattr(openai_style_model.requests, "post",
+                        lambda *a, **k: SimpleNamespace(status_code=401, text="Incorrect API key"))
+    with pytest.raises(RuntimeError) as problem:
+        openai_style_model.ask("openai", [{"role": "user", "content": "hi"}])
+    assert model.key_refused(problem.value)

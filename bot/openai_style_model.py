@@ -123,8 +123,10 @@ def send(service, request):
         raise RuntimeError(where["name"] + " could not be reached. Check the internet connection.")
     if response.status_code != 200:
         # The service's own words say what went wrong (a wrong key, an unknown model...).
-        raise RuntimeError(where["name"] + " would not answer (" + str(response.status_code) + ": "
-                           + response.text[:300] + ")")
+        problem = RuntimeError(where["name"] + " would not answer (" + str(response.status_code) + ": "
+                               + response.text[:300] + ")")
+        problem.status_code = response.status_code  # lets model.key_refused spot a bad key
+        raise problem
     return response.json()
 
 
