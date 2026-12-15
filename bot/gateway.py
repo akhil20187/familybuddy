@@ -167,6 +167,11 @@ def _answer_text(chat_id, name, sender_id, text, ask, piece, note, thread=None, 
     # Add the message to this thread's conversation, with the speaker's name,
     # then run the agent loop exactly as the terminal chat does.
     messages = conversation_for(log)
+    # Where the conversation stood before this message. If the turn fails (a refused key, the
+    # service is down...), everything it added is taken back out, so the chat still works the
+    # next time. Left in, a failed message sat there with no reply after it, and the AI service
+    # refused every later message in that chat (only a new chat worked).
+    before = len(messages)
     # The chat record keeps the words and a short note, never the file itself.
     said = (name + ": " + text + " " + note).strip()
     if piece:
@@ -180,7 +185,11 @@ def _answer_text(chat_id, name, sender_id, text, ask, piece, note, thread=None, 
     if kid:
         context["kid"] = True
         only["tools"] = [t for t in TOOLS if t["name"] in KID_TOOLS]
-    answer = reply(messages, ask=ask, stats=stats, context=context, **only)
+    try:
+        answer = reply(messages, ask=ask, stats=stats, context=context, **only)
+    except BaseException:
+        del messages[before:]
+        raise
     print("Replied in {:.1f}s: {} round trip(s) to the model, {:,} tokens sent on the last one, {:,} of them from the cache.".format(
         time.time() - started, stats["rounds"], stats["sent"], stats["from_cache"]))
     # Write the exchange down, so it is still there after a restart.
