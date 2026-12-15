@@ -193,3 +193,30 @@ def test_a_kid_is_never_shown_the_family_notes(tmp_list, monkeypatch):
     assert "bank PIN" not in seen[0]
     gateway.answer_text("app:u1", "Asha", "u1", "hello", ask=ask)
     assert "bank PIN" in seen[1]
+
+
+def test_a_failed_message_is_taken_back_out_so_the_chat_keeps_working(tmp_list):
+    """A refused key used to leave the message in the chat with no reply after it, and every
+    later message in that chat was then refused by the AI service. Only a new chat worked."""
+    import pytest
+
+    gateway.conversations.clear()
+    gateway.answer_text("app:u1", "Asha", "u1", "first", ask=scripted([text("Hi.")]))
+    before = list(gateway.conversations["app:u1"])
+
+    def refuses(messages, tools=None):
+        raise RuntimeError("key refused")
+
+    with pytest.raises(RuntimeError):
+        gateway.answer_text("app:u1", "Asha", "u1", "lost", ask=refuses)
+    assert gateway.conversations["app:u1"] == before
+
+    seen = []
+
+    def remembers(messages, tools=None):
+        seen.append([dict(m) if isinstance(m, dict) else m for m in messages])
+        return text("Back again.")
+
+    assert gateway.answer_text("app:u1", "Asha", "u1", "again", ask=remembers) == "Back again."
+    users = [m["content"] for m in seen[0] if m.get("role") == "user"]
+    assert users == ["Asha: first", "Asha: again"]
