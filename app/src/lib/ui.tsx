@@ -102,14 +102,14 @@ export function SectionHeading({ children }: { children: ReactNode }) {
 }
 
 const s = StyleSheet.create({
-  family: { fontFamily: font.heavy, color: colors.ink, letterSpacing: -0.8 },
-  buddy: { fontFamily: font.semibold, color: colors.soft, letterSpacing: -0.4 },
+  family: { fontFamily: font.logo, color: colors.ink, letterSpacing: -1 },
+  buddy: { fontFamily: font.logo, color: colors.ink, letterSpacing: -1 },
 });
 
 export const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.cream },
   column: { flex: 1, width: "100%", maxWidth: 560, alignSelf: "center", paddingHorizontal: 20 },
-  title: { fontFamily: font.heavy, fontSize: 34, lineHeight: 38, color: colors.ink, letterSpacing: -1 },
+  title: { fontFamily: font.display, fontSize: 34, lineHeight: 38, color: colors.ink, letterSpacing: -1 },
   body: { fontFamily: font.regular, fontSize: 16, color: colors.meta, lineHeight: 23 },
   label: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
   section: { fontFamily: font.semibold, fontSize: 13, color: colors.soft },

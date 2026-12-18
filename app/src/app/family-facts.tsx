@@ -204,7 +204,7 @@ export default function FamilyFacts() {
 
 const s = StyleSheet.create({
   card: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 16, gap: 10 },
-  person: { fontFamily: font.heavy, fontSize: 18, color: colors.ink },
+  person: { fontFamily: font.display, fontSize: 18, color: colors.ink },
   kind: { fontFamily: font.semibold, fontSize: 12, letterSpacing: 0.6, textTransform: "uppercase", color: colors.meta },
   fact: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
   factText: { flex: 1, fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: colors.ink },
@@ -216,5 +216,5 @@ const s = StyleSheet.create({
   chipTextOn: { color: colors.paper },
   scrim: { flex: 1, backgroundColor: "rgba(26,26,26,0.35)" },
   sheet: { maxHeight: "85%", backgroundColor: colors.cream, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
-  sheetTitle: { fontFamily: font.heavy, fontSize: 22, color: colors.ink },
+  sheetTitle: { fontFamily: font.display, fontSize: 22, color: colors.ink },
 });

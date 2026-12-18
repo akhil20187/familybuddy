@@ -143,7 +143,7 @@ export default function KidTimetable() {
 const s = StyleSheet.create({
   page: { padding: 28, paddingTop: 32, gap: 18, maxWidth: 900 },
   head: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" },
-  title: { fontFamily: font.heavy, fontSize: 44, lineHeight: 48, letterSpacing: -1.2, color: colors.ink },
+  title: { fontFamily: font.display, fontSize: 44, lineHeight: 48, letterSpacing: -1.2, color: colors.ink },
   meta: { fontFamily: font.regular, fontSize: 15, color: colors.meta },
   small: { fontFamily: font.regular, fontSize: 13, color: colors.meta },
   section: { fontFamily: font.semibold, fontSize: 15, color: colors.soft, paddingTop: 6 },

@@ -112,7 +112,7 @@ const s = StyleSheet.create({
   // On the iPad, the list is a fixed column beside the open chat.
   listPane: { flexGrow: 0, flexShrink: 0, flexBasis: 280, width: 280, borderRightWidth: 1, borderRightColor: colors.line },
   listHead: { paddingHorizontal: 20, paddingBottom: 12, gap: 8 },
-  title: { fontFamily: font.heavy, fontSize: 34, letterSpacing: -1, color: colors.ink },
+  title: { fontFamily: font.display, fontSize: 34, letterSpacing: -1, color: colors.ink },
   newChat: { alignSelf: "flex-start", backgroundColor: colors.red, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
   newChatText: { fontFamily: font.bold, fontSize: 15, color: colors.paper },
   row: { paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.line, gap: 2 },

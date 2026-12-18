@@ -260,7 +260,7 @@ const s = StyleSheet.create({
   note: { fontFamily: font.regular, fontSize: 13, color: colors.redDark, paddingHorizontal: 8 },
   scrim: { flex: 1, backgroundColor: "rgba(26,26,26,0.35)" },
   sheet: { backgroundColor: colors.cream, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 32, gap: 4 },
-  sheetTitle: { fontFamily: font.heavy, fontSize: 20, color: colors.ink, paddingBottom: 8 },
+  sheetTitle: { fontFamily: font.display, fontSize: 20, color: colors.ink, paddingBottom: 8 },
   option: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
   optionIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.fill, alignItems: "center", justifyContent: "center" },
   optionTitle: { fontFamily: font.semibold, fontSize: 16, color: colors.ink },

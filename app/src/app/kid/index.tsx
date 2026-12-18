@@ -207,7 +207,7 @@ export default function KidToday() {
 const s = StyleSheet.create({
   page: { padding: 28, paddingTop: 32, gap: 24, maxWidth: 1100 },
   head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" },
-  title: { fontFamily: font.heavy, fontSize: 44, lineHeight: 48, letterSpacing: -1.2, color: colors.ink },
+  title: { fontFamily: font.display, fontSize: 44, lineHeight: 48, letterSpacing: -1.2, color: colors.ink },
   section: { fontFamily: font.semibold, fontSize: 15, color: colors.soft },
   big: { fontFamily: font.bold, fontSize: 20, color: colors.ink },
   meta: { fontFamily: font.regular, fontSize: 15, color: colors.meta },

@@ -87,7 +87,7 @@ export default function KidGroceries() {
 
 const s = StyleSheet.create({
   page: { padding: 28, paddingTop: 32, gap: 16, maxWidth: 760 },
-  title: { fontFamily: font.heavy, fontSize: 44, lineHeight: 48, letterSpacing: -1.2, color: colors.ink },
+  title: { fontFamily: font.display, fontSize: 44, lineHeight: 48, letterSpacing: -1.2, color: colors.ink },
   meta: { fontFamily: font.regular, fontSize: 16, color: colors.meta },
   addRow: { flexDirection: "row", gap: 10 },
   input: { flex: 1, fontFamily: font.regular, fontSize: 17, color: colors.ink, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14 },

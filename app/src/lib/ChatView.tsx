@@ -292,7 +292,7 @@ const s = StyleSheet.create({
   },
   headerTitle: { fontFamily: font.bold, fontSize: 17, color: colors.ink },
   headerSub: { fontFamily: font.regular, fontSize: 12, color: colors.meta },
-  emptyTitle: { fontFamily: font.heavy, fontSize: 24, color: colors.ink },
+  emptyTitle: { fontFamily: font.display, fontSize: 24, color: colors.ink },
   emptyBody: { fontFamily: font.regular, fontSize: 16, color: colors.meta, lineHeight: 23 },
   day: { alignSelf: "center", fontFamily: font.semibold, fontSize: 12, color: colors.meta, paddingVertical: 4 },
   bubble: { borderRadius: 16, paddingHorizontal: 12, paddingVertical: 9 },

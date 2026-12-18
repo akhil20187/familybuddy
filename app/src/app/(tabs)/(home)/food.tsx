@@ -241,7 +241,7 @@ const s = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: "rgba(26,26,26,0.35)" },
   sheet: { backgroundColor: colors.cream, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 32, gap: 12 },
   sheetScroll: { maxHeight: "85%", backgroundColor: colors.cream, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
-  sheetTitle: { fontFamily: font.heavy, fontSize: 22, color: colors.ink },
+  sheetTitle: { fontFamily: font.display, fontSize: 22, color: colors.ink },
   input: { fontFamily: font.regular, fontSize: 16, color: colors.ink, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
   chip: { height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper, justifyContent: "center" },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
