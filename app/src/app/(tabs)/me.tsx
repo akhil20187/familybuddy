@@ -281,7 +281,7 @@ const s = StyleSheet.create({
   },
   edit: { backgroundColor: colors.fill, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8, alignSelf: "flex-start" },
   editText: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
-  profileName: { fontFamily: font.heavy, fontSize: 20, color: colors.ink },
+  profileName: { fontFamily: font.display, fontSize: 20, color: colors.ink },
   profileRole: { fontFamily: font.regular, fontSize: 14, color: colors.meta },
   profileSub: { fontFamily: font.regular, fontSize: 13, color: colors.meta },
   personName: { fontFamily: font.semibold, fontSize: 16, color: colors.ink },

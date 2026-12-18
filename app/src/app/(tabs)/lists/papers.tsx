@@ -262,6 +262,6 @@ const s = StyleSheet.create({
   open: { fontFamily: font.semibold, fontSize: 15, color: colors.redText },
   scrim: { flex: 1, backgroundColor: "rgba(26,26,26,0.35)" },
   sheet: { maxHeight: "85%", backgroundColor: colors.cream, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20 },
-  sheetTitle: { fontFamily: font.heavy, fontSize: 22, color: colors.ink },
+  sheetTitle: { fontFamily: font.display, fontSize: 22, color: colors.ink },
   pick: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, backgroundColor: colors.paper, borderWidth: 1, borderColor: "#C9C3B6", borderStyle: "dashed", borderRadius: 12 },
 });

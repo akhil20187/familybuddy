@@ -12,7 +12,7 @@ import { RichText } from "@/lib/RichText";
 import { takeSaid } from "@/lib/pendingSay";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
-import { DoorwayIcon } from "@/lib/ui";
+import { BuddyIcon } from "@/lib/ui";
 
 const CHECK_EVERY_MS = 15_000;
 
@@ -220,7 +220,7 @@ export function ChatView({ chat, kid }: {
     <View style={{ flex: 1 }}>
       <View style={s.header}>
         {kid ? null : <BackLink label="Chats" fallback="/chats" />}
-        <DoorwayIcon size={38} />
+        <BuddyIcon size={38} />
         <View style={{ gap: 1, flex: 1 }}>
           <Text style={s.headerTitle} numberOfLines={1}>{title ?? "New chat"}</Text>
           <Text style={s.headerSub}>{kid ? "You and Buddy" : "Private · only you see this"}</Text>
@@ -292,7 +292,7 @@ const s = StyleSheet.create({
   },
   headerTitle: { fontFamily: font.bold, fontSize: 17, color: colors.ink },
   headerSub: { fontFamily: font.regular, fontSize: 12, color: colors.meta },
-  emptyTitle: { fontFamily: font.heavy, fontSize: 24, color: colors.ink },
+  emptyTitle: { fontFamily: font.display, fontSize: 24, color: colors.ink },
   emptyBody: { fontFamily: font.regular, fontSize: 16, color: colors.meta, lineHeight: 23 },
   day: { alignSelf: "center", fontFamily: font.semibold, fontSize: 12, color: colors.meta, paddingVertical: 4 },
   bubble: { borderRadius: 16, paddingHorizontal: 12, paddingVertical: 9 },

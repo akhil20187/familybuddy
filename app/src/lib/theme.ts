@@ -1,4 +1,4 @@
-// Look F colours and type, from the design canvas (see docs/design-audit-2026-11-23.md).
+// Colours from Look F (see docs/design-audit-2026-11-23.md); type from the Family Buddy website: Gabarito for headings and the logo, Onest for everything else.
 export const colors = {
   cream: "#FBF9F4",
   paper: "#FFFFFF",
@@ -25,11 +25,15 @@ export const colors = {
 };
 
 export const font = {
-  regular: "InterTight_400Regular",
-  medium: "InterTight_500Medium",
-  semibold: "InterTight_600SemiBold",
-  bold: "InterTight_700Bold",
-  heavy: "InterTight_800ExtraBold",
+  regular: "Onest_400Regular",
+  medium: "Onest_500Medium",
+  semibold: "Onest_600SemiBold",
+  bold: "Onest_700Bold",
+  heavy: "Onest_800ExtraBold",
+  /** Headings, as on the Family Buddy website. */
+  display: "Gabarito_800ExtraBold",
+  /** The logo lettering, as on the website. */
+  logo: "Gabarito_700Bold",
 };
 
 // Each person gets their own colour for their initial and name, as in the designs.

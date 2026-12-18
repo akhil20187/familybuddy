@@ -14,5 +14,5 @@ export default function KidFiles() {
 
 const s = StyleSheet.create({
   page: { padding: 24, gap: 16, maxWidth: 760, width: "100%" },
-  title: { fontFamily: font.heavy, fontSize: 44, lineHeight: 48, letterSpacing: -1.2, color: colors.ink },
+  title: { fontFamily: font.display, fontSize: 44, lineHeight: 48, letterSpacing: -1.2, color: colors.ink },
 });

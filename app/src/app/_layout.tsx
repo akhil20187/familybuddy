@@ -1,12 +1,7 @@
 // The frame around every screen: fonts, who is using the app, and where each of them goes.
-import {
-  InterTight_400Regular,
-  InterTight_500Medium,
-  InterTight_600SemiBold,
-  InterTight_700Bold,
-  InterTight_800ExtraBold,
-  useFonts,
-} from "@expo-google-fonts/inter-tight";
+import { Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, Onest_800ExtraBold } from "@expo-google-fonts/onest";
+import { Gabarito_700Bold, Gabarito_800ExtraBold } from "@expo-google-fonts/gabarito";
+import { useFonts } from "expo-font";
 import { Redirect, Stack, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
@@ -56,7 +51,7 @@ function Guard() {
 }
 
 export default function Layout() {
-  const [loaded] = useFonts({ InterTight_400Regular, InterTight_500Medium, InterTight_600SemiBold, InterTight_700Bold, InterTight_800ExtraBold });
+  const [loaded] = useFonts({ Gabarito_700Bold, Gabarito_800ExtraBold, Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, Onest_800ExtraBold });
   if (!loaded) return null;
   return (
     <SafeAreaProvider>

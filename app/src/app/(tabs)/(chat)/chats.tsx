@@ -8,7 +8,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { api, ApiError, type ChatThread } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
-import { DoorwayIcon, ErrorText, Page, SectionHeading, styles } from "@/lib/ui";
+import { BuddyIcon, ErrorText, Page, SectionHeading, styles } from "@/lib/ui";
 
 const CHECK_EVERY_MS = 15_000;
 
@@ -94,7 +94,7 @@ export default function Chats() {
                   onPress={() => router.push({ pathname: "/chat/[id]", params: { id: String(chat.id) } })}
                   style={[styles.row, s.row]}
                 >
-                  <DoorwayIcon size={48} />
+                  <BuddyIcon size={48} />
                   <View style={{ flex: 1, gap: 2 }}>
                     <View style={s.line}>
                       <Text style={s.name} numberOfLines={1}>{chat.title ?? "New chat"}</Text>

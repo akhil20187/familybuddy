@@ -109,7 +109,7 @@ export default function KidFood() {
 const s = StyleSheet.create({
   page: { padding: 28, paddingTop: 32, gap: 16, maxWidth: 1000 },
   head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 16 },
-  title: { fontFamily: font.heavy, fontSize: 44, lineHeight: 48, letterSpacing: -1.2, color: colors.ink },
+  title: { fontFamily: font.display, fontSize: 44, lineHeight: 48, letterSpacing: -1.2, color: colors.ink },
   meta: { fontFamily: font.regular, fontSize: 16, color: colors.meta },
   arrow: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.fill, alignItems: "center", justifyContent: "center" },
   arrowText: { fontFamily: font.semibold, fontSize: 22, color: colors.ink },

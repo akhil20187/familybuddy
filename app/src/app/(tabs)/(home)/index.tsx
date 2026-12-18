@@ -14,7 +14,7 @@ import { nextFoodDay, shortMenu } from "@/lib/food";
 import { bringList, holidayOn, periodsOn, schoolSummary, useTimetables } from "@/lib/school";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
-import { DoorwayIcon, ErrorText, Page, SectionHeading, styles } from "@/lib/ui";
+import { BuddyIcon, ErrorText, Page, SectionHeading, styles } from "@/lib/ui";
 
 export default function Today() {
   const { me } = useSession();
@@ -83,7 +83,7 @@ export default function Today() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 20, gap: 20 }} keyboardShouldPersistTaps="handled">
           <View style={s.brand}>
-            <DoorwayIcon size={26} />
+            <BuddyIcon size={26} />
             <Text style={s.brandName}>{brand(familyName)}</Text>
             <Pressable
               accessibilityRole="link"
@@ -241,7 +241,7 @@ export default function Today() {
 
 const s = StyleSheet.create({
   brand: { flexDirection: "row", alignItems: "center", gap: 8 },
-  brandName: { fontFamily: font.bold, fontSize: 17, color: colors.ink },
+  brandName: { fontFamily: font.logo, fontSize: 17, color: colors.ink },
   hiRow: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 8 },
   hi: { fontFamily: font.regular, fontSize: 15, color: colors.meta },
   date: { fontFamily: font.medium, fontSize: 19, color: colors.meta },

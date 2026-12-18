@@ -189,6 +189,6 @@ const s = StyleSheet.create({
   mealText: { flex: 1, fontFamily: font.semibold, fontSize: 15, color: colors.ink },
   scrim: { flex: 1, backgroundColor: "rgba(26,26,26,0.35)" },
   sheet: { maxHeight: "85%", backgroundColor: colors.cream, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
-  sheetTitle: { fontFamily: font.heavy, fontSize: 22, color: colors.ink },
+  sheetTitle: { fontFamily: font.display, fontSize: 22, color: colors.ink },
   input: { fontFamily: font.regular, fontSize: 16, color: colors.ink, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
 });

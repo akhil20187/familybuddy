@@ -186,5 +186,5 @@ const s = StyleSheet.create({
   name: { fontFamily: font.semibold, fontSize: 16, color: colors.ink },
   scrim: { flex: 1, backgroundColor: "rgba(26,26,26,0.35)" },
   sheet: { maxHeight: "85%", backgroundColor: colors.cream, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
-  sheetTitle: { fontFamily: font.heavy, fontSize: 22, color: colors.ink },
+  sheetTitle: { fontFamily: font.display, fontSize: 22, color: colors.ink },
 });

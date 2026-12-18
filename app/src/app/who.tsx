@@ -9,7 +9,7 @@ import { brand, useFamilyName } from "@/lib/familyName";
 import { reloadPhotos } from "@/lib/photos";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
-import { DoorwayIcon, ErrorText } from "@/lib/ui";
+import { BuddyIcon, ErrorText } from "@/lib/ui";
 
 export default function Who() {
   const { setDevice } = useSession();
@@ -41,7 +41,7 @@ export default function Who() {
   return (
     <ScrollView style={{ backgroundColor: colors.cream }} contentContainerStyle={s.page}>
       <View style={s.brand}>
-        <DoorwayIcon size={30} />
+        <BuddyIcon size={30} />
         <Text style={s.brandName}>{brand(familyName)}</Text>
       </View>
       <Text style={s.title}>Who's using?</Text>
@@ -69,12 +69,12 @@ export default function Who() {
 const s = StyleSheet.create({
   page: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 24 },
   brand: { flexDirection: "row", alignItems: "center", gap: 10 },
-  brandName: { fontFamily: font.bold, fontSize: 20, color: colors.ink },
-  title: { fontFamily: font.heavy, fontSize: 44, letterSpacing: -1.2, color: colors.ink },
+  brandName: { fontFamily: font.logo, fontSize: 20, color: colors.ink },
+  title: { fontFamily: font.display, fontSize: 44, letterSpacing: -1.2, color: colors.ink },
   empty: { fontFamily: font.regular, fontSize: 17, color: colors.meta, textAlign: "center" },
   grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 40 },
   kid: { alignItems: "center", gap: 10, padding: 8 },
-  kidName: { fontFamily: font.heavy, fontSize: 24, color: colors.ink },
+  kidName: { fontFamily: font.display, fontSize: 24, color: colors.ink },
   kidClass: { fontFamily: font.regular, fontSize: 15, color: colors.meta },
   grownUp: { fontFamily: font.semibold, fontSize: 15, color: colors.meta, textDecorationLine: "underline" },
 });
