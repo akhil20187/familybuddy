@@ -9,7 +9,7 @@ import { brand, useFamilyName } from "@/lib/familyName";
 import { reloadPhotos } from "@/lib/photos";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
-import { DoorwayIcon, ErrorText } from "@/lib/ui";
+import { BuddyIcon, ErrorText } from "@/lib/ui";
 
 export default function Who() {
   const { setDevice } = useSession();
@@ -41,7 +41,7 @@ export default function Who() {
   return (
     <ScrollView style={{ backgroundColor: colors.cream }} contentContainerStyle={s.page}>
       <View style={s.brand}>
-        <DoorwayIcon size={30} />
+        <BuddyIcon size={30} />
         <Text style={s.brandName}>{brand(familyName)}</Text>
       </View>
       <Text style={s.title}>Who's using?</Text>

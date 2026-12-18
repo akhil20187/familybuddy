@@ -1,35 +1,51 @@
 // Small shared pieces: the logo, form fields, buttons and the page frame.
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Svg, { Circle, Path, Rect } from "react-native-svg";
+import Svg, { Circle, Defs, Ellipse, Path, RadialGradient, Stop } from "react-native-svg";
 import { colors, font } from "./theme";
 
-/** The Doorway icon from Logo-Final. The eyes are dropped when it is small, so the door stays crisp. */
-export function DoorwayIcon({ size = 38 }: { size?: number }) {
+/**
+ * Buddy, the little coral friend from the Family Buddy website. When it is small the shine and
+ * the pink cheeks are dropped, so the face stays clear.
+ */
+export function BuddyIcon({ size = 38 }: { size?: number }) {
+  const id = `buddy${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const detail = size >= 28;
   return (
-    <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityElementsHidden importantForAccessibility="no">
-      <Rect width={100} height={100} rx={24} fill={colors.red} />
-      <Path d="M30 80 V48 a20 20 0 0 1 40 0 V80 Z" fill={colors.cream} />
-      {size >= 32 ? (
+    <Svg width={size} height={size} viewBox="-6 -2 112 104" accessibilityElementsHidden importantForAccessibility="no">
+      <Defs>
+        <RadialGradient id={id} cx="34%" cy="28%" r="85%">
+          <Stop offset="0" stopColor="#FF8A6B" />
+          <Stop offset="0.55" stopColor="#E5402C" />
+          <Stop offset="1" stopColor="#BF2C1A" />
+        </RadialGradient>
+      </Defs>
+      <Path d="M51 16C49 9 53 4 60 4.5C56 7 55 11 56.5 16.5" fill="#BF2C1A" />
+      <Path d="M50 15C73 15 88 31 88 55C88 77 72 91 50 91C28 91 12 77 12 55C12 31 27 15 50 15Z" fill={`url(#${id})`} />
+      {detail ? <Ellipse cx={36} cy={29} rx={11} ry={5.5} transform="rotate(-24 36 29)" fill="#FFFFFF" opacity={0.35} /> : null}
+      <Ellipse cx={38} cy={53} rx={5.2} ry={7} fill="#1A1720" />
+      <Circle cx={39.8} cy={50.4} r={2} fill="#FFFFFF" />
+      <Ellipse cx={62} cy={53} rx={5.2} ry={7} fill="#1A1720" />
+      <Circle cx={63.8} cy={50.4} r={2} fill="#FFFFFF" />
+      {detail ? (
         <>
-          <Circle cx={43} cy={56} r={3.6} fill={colors.ink} />
-          <Circle cx={57} cy={56} r={3.6} fill={colors.ink} />
+          <Ellipse cx={28} cy={64} rx={6} ry={3.4} fill="#FFB3C1" opacity={0.85} />
+          <Ellipse cx={72} cy={64} rx={6} ry={3.4} fill="#FFB3C1" opacity={0.85} />
         </>
       ) : null}
+      <Path d="M44.5 63.5Q50 70.5 55.5 63.5Q50 66 44.5 63.5Z" fill="#1A1720" stroke="#1A1720" strokeWidth={2.4} strokeLinejoin="round" />
     </Svg>
   );
 }
 
-/** Logo-Final lettering: [family name, heavy] • buddy (lighter, grey). No family name is set yet. */
+/** The website lettering: Buddy, then [family name, heavy] buddy (lighter, grey). */
 export function Wordmark({ size = 28, family }: { size?: number; family?: string }) {
-  const dot = Math.max(5, Math.round(size * 0.27));
   return (
     <View accessibilityRole="header" aria-label={family ? `${family} buddy` : "buddy"} style={{ flexDirection: "row", alignItems: "center", gap: size * 0.32 }}>
-      <DoorwayIcon size={Math.round(size * 1.3)} />
+      <BuddyIcon size={Math.round(size * 1.3)} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: size * 0.23 }}>
         {family ? <Text style={[s.family, { fontSize: size }]}>{family.toLowerCase()}</Text> : null}
-        <View style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: colors.red }} />
         <Text style={[s.buddy, { fontSize: size }]}>buddy</Text>
       </View>
     </View>
