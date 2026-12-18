@@ -275,6 +275,7 @@ Database changes are applied automatically: the server creates or updates its ta
 |----------|--------|--------------|
 | `DATABASE_URL` | yes | Postgres connection string |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | yes | The admin sign-in. Change the password and restart to change it. |
+| `ADMIN_SETUP_CODE` | no | Instead of `ADMIN_PASSWORD`: a long random code (`openssl rand -hex 32`). The admin opens `PUBLIC_URL/setup/<code>` once and picks their own name and password; after that the link stops working. Used by the hosted sign-up (`signup/`). If `ADMIN_PASSWORD` is set as well, it still wins on every restart. |
 | `AUTH_SECRET` | yes | Signs sign-in sessions |
 | `WORKER_SECRET` | yes | Shared with the bot; only the server can talk to the bot |
 | `DATA_KEY` | recommended | 64 hex characters; scrambles AI keys in the database. Losing it means re-entering keys. |
@@ -325,6 +326,12 @@ Also keep a copy of your `.env` (especially `DATA_KEY`) somewhere safe. On Railw
 
 ---
 
+## Hosted sign-up (pilot)
+
+`signup/` is a small separate service for **"we host it for you"**: a family fills in a form, we approve them by hand, and their own Family Buddy is made for them in a Railway workspace kept only for families. Their admin gets an email with a one-time sign-in link. See [`signup/README.md`](signup/README.md).
+
+---
+
 ## Checks
 
 ```bash
@@ -337,6 +344,10 @@ cd server && npm test
 
 ```bash
 cd app && npm run typecheck
+```
+
+```bash
+cd signup && npm test
 ```
 
 ## Licence

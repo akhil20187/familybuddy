@@ -12,6 +12,7 @@ Notes for coding agents (Claude Code, Codex, Cursor…) working in this reposito
 | `bot/` | Buddy (Python) | `cd bot && .venv/bin/python -m pytest -q` |
 | `server/` | Sign-in, chats, API, serves the web app (TypeScript) | `cd server && npm test` |
 | `app/` | The screens (Expo / React Native web) | `cd app && npm run typecheck` |
+| `signup/` | The hosted sign-up: makes a Family Buddy per family (TypeScript) | `cd signup && npm test && npm run typecheck` |
 
 Run the checks for every folder you changed before saying the work is done.
 

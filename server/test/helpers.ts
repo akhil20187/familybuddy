@@ -377,6 +377,7 @@ export function testConfig(botUrl: string): Config {
     databaseUrl: process.env.TEST_DATABASE_URL ?? "postgres://localhost/familybuddy_test",
     adminUsername: "admin",
     adminPassword: "admin-password-1",
+    adminSetupCode: undefined,
     authSecret: "test-auth-secret-that-is-long-enough-123",
     botUrl,
     workerSecret: "worker-secret",

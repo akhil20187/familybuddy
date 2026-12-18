@@ -1,0 +1,199 @@
+// The hosted sign-up: a family asks, we approve by hand, and their own Family Buddy is made for
+// them on the host (Railway for the pilot). Their admin gets an email with a one-time sign-in link.
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import pg from "pg";
+import type { Config } from "./config.js";
+import { createTables, getFamily, updateFamily, type Family } from "./db.js";
+import type { Host } from "./hosts/types.js";
+import { declinedEmail, readyEmail, type Mailer } from "./mail.js";
+import { operatorPage, signUpPage, thanksPage } from "./pages.js";
+
+export type SignUp = {
+  app: Hono;
+  pool: pg.Pool;
+  /** Builds under way, so the checks can wait for them. */
+  building: Set<Promise<void>>;
+  close: () => Promise<void>;
+};
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SIGNUPS_PER_HOUR = 5;
+
+/** A short name for the family's box and web address: letters from their name, and four random ones. */
+export function slugFor(familyName: string) {
+  const words = familyName.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const start = words.replace(/^the-/, "").slice(0, 20).replace(/-$/, "") || "family";
+  return `${start}-${randomBytes(2).toString("hex")}`;
+}
+
+/** Does the family's Family Buddy answer, with the sign-in link still unused? */
+export async function setupLinkWorks(url: string, code: string) {
+  const res = await fetch(`${url}/api/setup/${code}`, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) return false;
+  const body = (await res.json().catch(() => ({}))) as { valid?: boolean };
+  return body.valid === true;
+}
+
+export async function createSignUp(
+  config: Config,
+  deps: { host: Host; mailer: Mailer; ready?: (url: string, code: string) => Promise<boolean> },
+): Promise<SignUp> {
+  const pool = new pg.Pool({ connectionString: config.databaseUrl });
+  await createTables(pool);
+  const ready = deps.ready ?? setupLinkWorks;
+  const building = new Set<Promise<void>>();
+  const app = new Hono();
+  app.use("*", bodyLimit({ maxSize: 20_000, onError: (c) => c.text("That's too much to send.", 413) }));
+
+  // ---- The form families fill in ----
+  app.get("/", (c) => c.html(signUpPage()));
+
+  const tries = new Map<string, number[]>();
+  app.post("/signup", async (c) => {
+    const form = await c.req.parseBody();
+    const email = String(form.email ?? "").trim().toLowerCase();
+    const family = String(form.family ?? "").trim().replace(/\s+/g, " ");
+    const note = String(form.note ?? "").trim().slice(0, 1000);
+    // Filled in only by robots.
+    if (String(form.website ?? "")) return c.html(thanksPage());
+    if (!EMAIL.test(email) || email.length > 200) return c.html(signUpPage("Please type your email address.", { email, family, note }), 400);
+    if (!family || family.length > 60) return c.html(signUpPage("Please type your family's name.", { email, family, note }), 400);
+    const address = (c.req.header("x-forwarded-for") ?? "").split(",")[0].trim();
+    const now = Date.now();
+    const recent = (tries.get(address) ?? []).filter((t) => now - t < 60 * 60_000);
+    if (recent.length >= SIGNUPS_PER_HOUR) return c.html(signUpPage("Too many sign-ups from here. Try again in an hour.", { email, family, note }), 429);
+    tries.set(address, [...recent, now]);
+    // Already asked (and not declined or removed): nothing new to do.
+    const open = await pool.query(
+      `SELECT 1 FROM families WHERE lower(email) = $1 AND status NOT IN ('declined', 'removed')`,
+      [email],
+    );
+    if (!open.rowCount) {
+      await pool.query(`INSERT INTO families (email, family_name, note, slug) VALUES ($1, $2, $3, $4)`, [email, family, note, slugFor(family)]);
+      if (config.operatorEmail) {
+        await deps.mailer
+          .send({
+            to: config.operatorEmail,
+            subject: `New Family Buddy sign-up: ${family}`,
+            text: `${family} (${email}) asked for a Family Buddy.\n\n${note ? `They wrote: ${note}\n\n` : ""}Approve it at ${config.publicUrl}/admin`,
+          })
+          .catch((problem) => console.error("Couldn't email the operator:", problem));
+      }
+    }
+    return c.html(thanksPage());
+  });
+
+  // ---- The operator page: approve, decline, remove ----
+  const expected = Buffer.from(`Basic ${Buffer.from(`admin:${config.operatorPassword}`).toString("base64")}`);
+  const isOperator = (c: Context) => {
+    const given = Buffer.from(c.req.header("authorization") ?? "");
+    return given.length === expected.length && timingSafeEqual(given, expected);
+  };
+  app.use("/admin/*", async (c, next) => {
+    if (!isOperator(c)) {
+      return c.text("Sign in as admin with the operator password.", 401, { "www-authenticate": 'Basic realm="Family Buddy sign-ups"' });
+    }
+    // The browser sends the password by itself, so only accept changes made from this page.
+    if (c.req.method === "POST") {
+      const from = c.req.header("origin") ?? c.req.header("referer") ?? "";
+      if (!from.startsWith(config.publicUrl)) return c.text("Changes can only be made from the sign-ups page.", 403);
+    }
+    await next();
+  });
+  app.get("/admin", (c) => c.redirect("/admin/"));
+  app.get("/admin/", async (c) => {
+    const { rows } = await pool.query(`SELECT * FROM families ORDER BY created_at DESC LIMIT 500`);
+    return c.html(operatorPage(rows, deps.host.name));
+  });
+
+  const withFamily = (work: (f: Family, c: Context) => Promise<Response | void>) => async (c: Context) => {
+    const f = await getFamily(pool, Number(c.req.param("id")));
+    if (!f) return c.text("No such sign-up.", 404);
+    return (await work(f, c)) ?? c.redirect("/admin/", 303);
+  };
+
+  app.post(
+    "/admin/families/:id/approve",
+    withFamily(async (f, c) => {
+      if (f.status !== "waiting" && f.status !== "failed") return c.text(`It's ${f.status} already.`, 409);
+      await updateFamily(pool, f.id, { status: "building", error: null });
+      const job = build(f).finally(() => building.delete(job));
+      building.add(job);
+    }),
+  );
+
+  app.post(
+    "/admin/families/:id/decline",
+    withFamily(async (f, c) => {
+      if (f.status !== "waiting") return c.text(`It's ${f.status} already.`, 409);
+      await updateFamily(pool, f.id, { status: "declined" });
+      await deps.mailer.send(declinedEmail(f.email)).catch((problem) => console.error("Couldn't send the email:", problem));
+    }),
+  );
+
+  app.post(
+    "/admin/families/:id/resend",
+    withFamily(async (f, c) => {
+      if (f.status !== "ready" || !f.setup_link || !f.url) return c.text("There's no Family Buddy to send.", 409);
+      try {
+        await deps.mailer.send(readyEmail(f.email, f.family_name, f.setup_link, f.url));
+        await updateFamily(pool, f.id, { error: null });
+      } catch (problem) {
+        await updateFamily(pool, f.id, { error: `Couldn't send the email: ${(problem as Error).message}` });
+      }
+    }),
+  );
+
+  app.post(
+    "/admin/families/:id/remove",
+    withFamily(async (f, c) => {
+      if (f.status === "building") return c.text("Wait until it's made, then remove it.", 409);
+      if (!f.ref) return c.text("There's nothing to remove.", 409);
+      try {
+        await deps.host.remove(f.ref, f.slug);
+        await updateFamily(pool, f.id, { status: "removed", ref: null, setup_link: null, error: null });
+      } catch (problem) {
+        await updateFamily(pool, f.id, { error: `Couldn't remove it: ${(problem as Error).message}` });
+      }
+    }),
+  );
+
+  /** Make the family's Family Buddy, then email their admin the one-time sign-in link. */
+  async function build(f: Family) {
+    try {
+      // A half-made one from an earlier try goes first.
+      if (f.ref) {
+        await deps.host.remove(f.ref, f.slug);
+        await updateFamily(pool, f.id, { ref: null });
+      }
+      const code = randomBytes(32).toString("hex");
+      const made = await deps.host.create(
+        { slug: f.slug, familyName: f.family_name, serverSettings: { ADMIN_SETUP_CODE: code } },
+        (ref) => updateFamily(pool, f.id, { ref }),
+        (url) => ready(url, code),
+      );
+      const link = `${made.url}/setup/${code}`;
+      await updateFamily(pool, f.id, { status: "ready", ref: made.ref, url: made.url, setup_link: link });
+      try {
+        await deps.mailer.send(readyEmail(f.email, f.family_name, link, made.url));
+      } catch (problem) {
+        await updateFamily(pool, f.id, { error: `It's ready, but the email didn't send: ${(problem as Error).message}` });
+      }
+    } catch (problem) {
+      console.error(`Couldn't make ${f.slug}:`, problem);
+      await updateFamily(pool, f.id, { status: "failed", error: (problem as Error).message || "Something went wrong." });
+    }
+  }
+
+  return {
+    app,
+    pool,
+    building,
+    close: async () => {
+      await Promise.all([...building]);
+      await pool.end();
+    },
+  };
+}

@@ -1,0 +1,68 @@
+# Family Buddy hosted sign-up (pilot)
+
+For families who don't want to run anything themselves. A family fills in a form, you approve them by hand, and their **own** Family Buddy (server, Buddy, database and disk) is made for them. Their admin gets an email with a one-time link to pick their password. Nothing is shared between families.
+
+```
+ family fills in the form ──► waiting ──► you press "Approve and make it" on /admin
+                                                   │
+                     Railway API: deploy the Family Buddy template into the families' workspace
+                     with a fresh ADMIN_SETUP_CODE (every other secret is made by the template)
+                                                   │
+                     (optional) add name.fambuddy.app and its DNS records on Vercel
+                                                   │
+                     wait until the family's Family Buddy answers, then email the admin
+                     https://<their address>/setup/<code>   (works once)
+```
+
+- **No payments yet.** Approving by hand stands in for that during the pilot.
+- **The sign-up holds no family data.** Only the email, family name, status and address. Each family's lists, chats and keys live only in their own Family Buddy.
+- **Swappable host.** Everything host-specific is in `src/hosts/`. Railway is `src/hosts/railway.ts`; another host (such as agent37) only has to make a Family Buddy, give back its address, and remove it (`src/hosts/types.ts`).
+
+## Pages
+
+| Address | Who | What |
+|---------|-----|------|
+| `/` | families | The sign-up form |
+| `/admin/` | you (username `admin`, password `OPERATOR_PASSWORD`) | Every sign-up: approve, decline, try again, send the email again, remove |
+
+## Setting it up on Railway
+
+1. **A workspace only for families.** Railway → New workspace (Hobby allows 50 projects, Pro 100). Note its id, and make a **workspace token** for it (Workspace settings → Tokens).
+2. **The template.** Publish the Family Buddy template as in [`docs/railway-template.md`](../docs/railway-template.md), including the `ADMIN_SETUP_CODE` variable, and note its code.
+3. **The sign-up itself.** In *your own* workspace (not the families' one), make a project with a Postgres database and a service from this repo with Dockerfile path `signup/Dockerfile`. Fill in the settings from [`.env.example`](.env.example). Give it a domain (like `fambuddy.app`) and set `PUBLIC_URL` to it.
+4. **Email.** Make a [Resend](https://resend.com) account, verify the domain you send from, and set `RESEND_API_KEY` and `MAIL_FROM`. Until then, emails are printed in the service's log.
+5. **Family addresses (optional).** To give families `name.fambuddy.app`, set `FAMILY_DOMAIN=fambuddy.app` and a `VERCEL_TOKEN` that can edit that domain's DNS. If a family's address doesn't come up within 15 minutes, their Railway address is used instead, so nobody is stuck.
+
+## Settings
+
+| Variable | Needed | What it does |
+|----------|--------|--------------|
+| `DATABASE_URL` | yes | The sign-up's own Postgres |
+| `PUBLIC_URL` | yes on a server | Where the form is opened; changes on `/admin` are only accepted from here |
+| `OPERATOR_PASSWORD` | yes | Password for `/admin` (username `admin`), at least 12 characters |
+| `OPERATOR_EMAIL` | no | Gets an email for each new sign-up |
+| `RAILWAY_TOKEN` | yes | Workspace token for the families' workspace |
+| `RAILWAY_WORKSPACE_ID` | yes | The families' workspace |
+| `RAILWAY_TEMPLATE_CODE` | yes | The published Family Buddy template |
+| `FAMILY_DOMAIN` | no | Gives families `name.<domain>` |
+| `VERCEL_TOKEN`, `VERCEL_TEAM_ID` | with `FAMILY_DOMAIN` | To add each family's DNS records on Vercel |
+| `RESEND_API_KEY`, `MAIL_FROM` | for real email | Without the key, emails are printed in the log |
+| `PORT` | no | Default `3100` |
+
+## Running it on a laptop
+
+```bash
+cd signup && npm install && cp .env.example .env
+```
+
+```bash
+npm run dev
+```
+
+## Checks
+
+```bash
+cd signup && npm test && npm run typecheck
+```
+
+The checks use a local Postgres database called `familybuddy_signup_test` (or `TEST_DATABASE_URL`). They never call Railway, Vercel or Resend.
