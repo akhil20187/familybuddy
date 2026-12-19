@@ -21,6 +21,11 @@ function page(title: string, body: string) {
   button.quiet { background: #EFE5D8; color: #2B2420; }
   .error { color: #B3261E; font-weight: 600; }
   .trap { position: absolute; left: -10000px; }
+  .address { display: flex; align-items: center; gap: .4rem; }
+  .address span { font-weight: 600; color: #6B5E55; white-space: nowrap; }
+  .says { font-size: .92rem; color: #6B5E55; margin: .4rem 0 0; min-height: 1.4em; }
+  .says.free { color: #2E7D32; font-weight: 600; }
+  .says.taken { color: #B3261E; font-weight: 600; }
   table { width: 100%; border-collapse: collapse; font-size: .95rem; }
   th, td { text-align: left; padding: .6rem .5rem; border-bottom: 1px solid #E6DACB; vertical-align: top; }
   .status { font-weight: 700; }
@@ -30,7 +35,12 @@ function page(title: string, body: string) {
 <body>${body}</body></html>`;
 }
 
-export function signUpPage(error = "", typed: { email?: string; family?: string; note?: string } = {}) {
+export function signUpPage(
+  familyDomain: string | undefined,
+  error = "",
+  typed: { email?: string; family?: string; note?: string; address?: string } = {},
+) {
+  const suffix = familyDomain ? `.${familyDomain}` : "";
   return page(
     "Get your own Family Buddy",
     `<main>
@@ -43,12 +53,41 @@ export function signUpPage(error = "", typed: { email?: string; family?: string;
     <input id="email" name="email" type="email" required maxlength="200" autocomplete="email" value="${esc(typed.email)}">
     <label for="family">Your family's name</label>
     <input id="family" name="family" required maxlength="60" placeholder="The Raos" value="${esc(typed.family)}">
+    <label for="address">${familyDomain ? "Your family's address" : "A short name for your Family Buddy"}</label>
+    <div class="address"><input id="address" name="address" required minlength="3" maxlength="30" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="raos" value="${esc(typed.address)}">${suffix ? `<span>${esc(suffix)}</span>` : ""}</div>
+    <p id="address-says" class="says" aria-live="polite">${familyDomain ? `Where your family will open Family Buddy. Letters, numbers and dashes.` : "Letters, numbers and dashes."}</p>
     <label for="note">Anything you'd like us to know? (optional)</label>
     <textarea id="note" name="note" rows="3" maxlength="1000">${esc(typed.note)}</textarea>
     <div class="trap" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
     <button type="submit">Ask for my Family Buddy</button>
   </form>
-</main>`,
+</main>
+<script>
+{
+  // Suggest an address from the family's name, and say while they type whether it's free.
+  const family = document.getElementById("family"), address = document.getElementById("address"), says = document.getElementById("address-says");
+  const suffix = ${JSON.stringify(suffix)};
+  let touched = address.value !== "", timer = 0, asked = 0;
+  const suggest = (name) => name.toLowerCase().normalize("NFKD").replace(/\\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").replace(/^the-/, "").slice(0, 30).replace(/-$/, "");
+  const check = () => {
+    clearTimeout(timer);
+    const name = address.value.trim();
+    if (!name) { says.textContent = ""; says.className = "says"; return; }
+    timer = setTimeout(async () => {
+      const mine = ++asked;
+      try {
+        const r = await (await fetch("/check-address?name=" + encodeURIComponent(name))).json();
+        if (mine !== asked) return;
+        says.textContent = r.ok ? r.name + suffix + " is free." : r.why;
+        says.className = "says " + (r.ok ? "free" : "taken");
+      } catch { says.textContent = ""; }
+    }, 300);
+  };
+  family.addEventListener("input", () => { if (!touched) { address.value = suggest(family.value); check(); } });
+  address.addEventListener("input", () => { touched = address.value !== ""; check(); });
+  if (address.value) check();
+}
+</script>`,
   );
 }
 
@@ -93,7 +132,7 @@ export function operatorPage(families: Family[], hostName: string) {
     <td><strong>${esc(f.family_name)}</strong><br><small>${esc(f.email)}</small>${f.note ? `<br><small>“${esc(f.note)}”</small>` : ""}</td>
     <td><small>${esc(f.created_at.toISOString().slice(0, 16).replace("T", " "))}</small></td>
     <td><span class="status">${STATUS_WORDS[f.status]}</span>${f.error ? `<br><span class="error">${esc(f.error)}</span>` : ""}</td>
-    <td>${f.url ? `<a href="${esc(f.url)}">${esc(f.url.replace(/^https:\/\//, ""))}</a>` : ""}</td>
+    <td>${f.url ? `<a href="${esc(f.url)}">${esc(f.url.replace(/^https:\/\//, ""))}</a>` : `<small>Picked: ${esc(f.slug)}</small>`}</td>
     <td>${actions(f)}</td>
   </tr>`,
     )

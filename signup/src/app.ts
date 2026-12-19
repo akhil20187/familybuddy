@@ -5,6 +5,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import pg from "pg";
 import type { Config } from "./config.js";
+import { checkAddress } from "./address.js";
 import { createTables, getFamily, updateFamily, type Family } from "./db.js";
 import type { Host } from "./hosts/types.js";
 import { declinedEmail, readyEmail, type Mailer } from "./mail.js";
@@ -20,13 +21,6 @@ export type SignUp = {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SIGNUPS_PER_HOUR = 5;
-
-/** A short name for the family's box and web address: letters from their name, and four random ones. */
-export function slugFor(familyName: string) {
-  const words = familyName.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const start = words.replace(/^the-/, "").slice(0, 20).replace(/-$/, "") || "family";
-  return `${start}-${randomBytes(2).toString("hex")}`;
-}
 
 /** Does the family's Family Buddy answer, with the sign-in link still unused? */
 export async function setupLinkWorks(url: string, code: string) {
@@ -48,7 +42,11 @@ export async function createSignUp(
   app.use("*", bodyLimit({ maxSize: 20_000, onError: (c) => c.text("That's too much to send.", 413) }));
 
   // ---- The form families fill in ----
-  app.get("/", (c) => c.html(signUpPage()));
+  const domain = config.familyDomain;
+  app.get("/", (c) => c.html(signUpPage(domain)));
+
+  // The form asks while the family types: is this address free?
+  app.get("/check-address", async (c) => c.json(await checkAddress(pool, c.req.query("name") ?? "", domain)));
 
   const tries = new Map<string, number[]>();
   app.post("/signup", async (c) => {
@@ -56,22 +54,33 @@ export async function createSignUp(
     const email = String(form.email ?? "").trim().toLowerCase();
     const family = String(form.family ?? "").trim().replace(/\s+/g, " ");
     const note = String(form.note ?? "").trim().slice(0, 1000);
+    const address = String(form.address ?? "");
+    const typed = { email, family, note, address };
+    const again = (error: string, status: 400 | 409 | 429) => c.html(signUpPage(domain, error, typed), status);
     // Filled in only by robots.
     if (String(form.website ?? "")) return c.html(thanksPage());
-    if (!EMAIL.test(email) || email.length > 200) return c.html(signUpPage("Please type your email address.", { email, family, note }), 400);
-    if (!family || family.length > 60) return c.html(signUpPage("Please type your family's name.", { email, family, note }), 400);
-    const address = (c.req.header("x-forwarded-for") ?? "").split(",")[0].trim();
+    if (!EMAIL.test(email) || email.length > 200) return again("Please type your email address.", 400);
+    if (!family || family.length > 60) return again("Please type your family's name.", 400);
+    const from = (c.req.header("x-forwarded-for") ?? "").split(",")[0].trim();
     const now = Date.now();
-    const recent = (tries.get(address) ?? []).filter((t) => now - t < 60 * 60_000);
-    if (recent.length >= SIGNUPS_PER_HOUR) return c.html(signUpPage("Too many sign-ups from here. Try again in an hour.", { email, family, note }), 429);
-    tries.set(address, [...recent, now]);
+    const recent = (tries.get(from) ?? []).filter((t) => now - t < 60 * 60_000);
+    if (recent.length >= SIGNUPS_PER_HOUR) return again("Too many sign-ups from here. Try again in an hour.", 429);
     // Already asked (and not declined or removed): nothing new to do.
     const open = await pool.query(
       `SELECT 1 FROM families WHERE lower(email) = $1 AND status NOT IN ('declined', 'removed')`,
       [email],
     );
     if (!open.rowCount) {
-      await pool.query(`INSERT INTO families (email, family_name, note, slug) VALUES ($1, $2, $3, $4)`, [email, family, note, slugFor(family)]);
+      const picked = await checkAddress(pool, address, domain);
+      if (!picked.ok) return again(`${picked.name ? `"${picked.name}": ` : ""}${picked.why}`, 409);
+      try {
+        await pool.query(`INSERT INTO families (email, family_name, note, slug) VALUES ($1, $2, $3, $4)`, [email, family, note, picked.name]);
+      } catch (problem) {
+        // Another family picked the same address a moment ago.
+        if ((problem as { code?: string }).code === "23505") return again(`"${picked.name}": Another family just took that one. Try another.`, 409);
+        throw problem;
+      }
+      tries.set(from, [...recent, now]);
       if (config.operatorEmail) {
         await deps.mailer
           .send({

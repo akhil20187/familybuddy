@@ -9,6 +9,7 @@ export type Family = {
   email: string;
   family_name: string;
   note: string;
+  /** The address they picked: "raos" for raos.fambuddy.app. Also names their box on the host. */
   slug: string;
   status: Status;
   ref: string | null;
@@ -27,7 +28,7 @@ export async function createTables(pool: pg.Pool) {
       email        text NOT NULL,
       family_name  text NOT NULL,
       note         text NOT NULL DEFAULT '',
-      slug         text UNIQUE NOT NULL,
+      slug         text NOT NULL,
       status       text NOT NULL DEFAULT 'waiting',
       ref          text,
       url          text,
@@ -37,6 +38,9 @@ export async function createTables(pool: pg.Pool) {
       updated_at   timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS families_by_email ON families (lower(email));
+    -- An address is free again once its family is declined or removed; otherwise only one family has it.
+    ALTER TABLE families DROP CONSTRAINT IF EXISTS families_slug_key;
+    CREATE UNIQUE INDEX IF NOT EXISTS families_address_in_use ON families (slug) WHERE status NOT IN ('declined', 'removed');
   `);
   // A build cut short by a restart won't finish by itself.
   await pool.query(

@@ -3,7 +3,7 @@
 For families who don't want to run anything themselves. A family fills in a form, you approve them by hand, and their **own** Family Buddy (server, Buddy, database and disk) is made for them. Their admin gets an email with a one-time link to pick their password. Nothing is shared between families.
 
 ```
- family fills in the form ──► waiting ──► you press "Approve and make it" on /admin
+ family fills in the form, picking their address ──► waiting ──► you press "Approve and make it" on /admin
                                                    │
                      Railway API: deploy the Family Buddy template into the families' workspace
                      with a fresh ADMIN_SETUP_CODE (every other secret is made by the template)
@@ -22,7 +22,8 @@ For families who don't want to run anything themselves. A family fills in a form
 
 | Address | Who | What |
 |---------|-----|------|
-| `/` | families | The sign-up form |
+| `/` | families | The sign-up form. The family picks their address (`raos` → `raos.fambuddy.app`), and the form says as they type whether it's free. |
+| `/check-address?name=` | the form | Whether an address is free: well formed, not kept for us (like `www` or `admin`), and not held by a family that's waiting, being made or ready |
 | `/admin/` | you (username `admin`, password `OPERATOR_PASSWORD`) | Every sign-up: approve, decline, try again, send the email again, remove |
 
 ## Setting it up on Railway
