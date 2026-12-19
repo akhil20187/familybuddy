@@ -65,9 +65,9 @@ Staging families pick up a new `:staging` build when they're redeployed (Railway
 | `PUBLIC_URL` | yes on a server | Where the form is opened; changes on `/admin` are only accepted from here |
 | `OPERATOR_PASSWORD` | yes | Password for `/admin` (username `admin`), at least 12 characters |
 | `OPERATOR_EMAIL` | no | Gets an email for each new sign-up |
-| `RAILWAY_TOKEN` | yes | Workspace token for the families' workspace |
-| `RAILWAY_WORKSPACE_ID` | yes | The families' workspace |
-| `RAILWAY_TEMPLATE_CODE` | yes | The published Family Buddy template |
+| `RAILWAY_TOKEN` | to make families | Workspace token for the families' workspace. Without it the sign-up still collects sign-ups, but approving one says Railway isn't connected yet |
+| `RAILWAY_WORKSPACE_ID` | with the token | The families' workspace |
+| `RAILWAY_TEMPLATE_CODE` | with the token | The published Family Buddy template |
 | `FAMILY_IMAGE_TAG` | staging only | Run families on this image tag, like `staging` (the newest build from the `staging` branch), instead of the released version |
 | `FAMILY_PROJECT_PREFIX` | staging only | Put in front of each family's Railway project name, like `staging-` |
 | `FAMILY_DOMAIN` | no | Gives families `name.<domain>` |
