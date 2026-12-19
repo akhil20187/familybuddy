@@ -85,3 +85,27 @@ test("settings: ADMIN_PASSWORD may be left out only when ADMIN_SETUP_CODE is set
   expect(readConfig({ ...base, ADMIN_SETUP_CODE: CODE })).toMatchObject({ adminPassword: undefined, adminSetupCode: CODE });
   expect(() => readConfig({ ...base, ADMIN_SETUP_CODE: "short" })).toThrow(/ADMIN_SETUP_CODE/);
 });
+
+test("a new code opens a new link, for when the admin forgets their password", async () => {
+  await client(server).call("POST", "/api/setup", { code: CODE, name: "Asha", password: "family-pass-1" });
+  const NEW = "beef01".repeat(8);
+  await server.close();
+  server = await createServer({ ...testConfig(bot.url), adminPassword: undefined, adminSetupCode: NEW });
+  expect((await client(server).call("GET", "/api/setup/" + CODE)).body).toEqual({ valid: false });
+  expect((await client(server).call("GET", "/api/setup/" + NEW)).body).toEqual({ valid: true });
+  const r = await client(server).call("POST", "/api/setup", { code: NEW, name: "Asha Rao", password: "fresh-pass-2" });
+  expect(r.status).toBe(201);
+  expect((await signIn("fresh-pass-2")).status).toBe(200);
+  expect((await signIn("family-pass-1")).status).not.toBe(200);
+  expect((await client(server).call("GET", "/api/setup/" + NEW)).body).toEqual({ valid: false });
+});
+
+test("a link used on an older version stays closed after updating", async () => {
+  await client(server).call("POST", "/api/setup", { code: CODE, name: "Asha", password: "family-pass-1" });
+  // How older versions noted it: only the time it was used.
+  await server.pool.query(`UPDATE settings SET value = to_jsonb(now()) WHERE key = 'admin_setup_done'`);
+  await server.close();
+  server = await createServer({ ...testConfig(bot.url), adminPassword: undefined, adminSetupCode: CODE });
+  expect((await client(server).call("GET", "/api/setup/" + CODE)).body).toEqual({ valid: false });
+  expect((await signIn("family-pass-1")).status).toBe(200);
+});

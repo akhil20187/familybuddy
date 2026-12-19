@@ -167,6 +167,11 @@ export const api = {
   /** The admin's one-time sign-in link (a Family Buddy made by the hosted sign-up). */
   checkSetup: (code: string) => call<{ valid: boolean }>("GET", `/api/setup/${encodeURIComponent(code)}`),
   setup: (code: string, name: string, password: string) => call<{ me: Me }>("POST", "/api/setup", { code, name, password }),
+  makeResetLink: (userId: string) =>
+    call<{ link: string; expiresAt: string }>("POST", `/api/family/${encodeURIComponent(userId)}/reset-link`),
+  checkReset: (code: string) =>
+    call<{ valid: boolean; name?: string; username?: string }>("GET", `/api/reset/${encodeURIComponent(code)}`),
+  reset: (code: string, password: string) => call<{ me: Me }>("POST", "/api/reset", { code, password }),
   chats: () => call<ChatThread[]>("GET", "/api/chats"),
   newChat: () => call<ChatThread>("POST", "/api/chats"),
   chat: (id: number) => call<{ id: number; title: string | null }>("GET", `/api/chats/${id}`),

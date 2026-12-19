@@ -26,6 +26,11 @@ export interface Host {
    * If it fails part-way, `onRef` has already been told the ref, so it can be removed.
    */
   create(family: NewFamily, onRef: (ref: string) => Promise<void>, ready: (url: string) => Promise<boolean>): Promise<MadeFamily>;
+  /**
+   * Change one of the family's server settings (such as a new ADMIN_SETUP_CODE when their admin
+   * forgot their password), restart it, and resolve once `ready(url)` says it answers again.
+   */
+  changeServerSetting(ref: string, url: string, key: string, value: string, ready: (url: string) => Promise<boolean>): Promise<void>;
   /** Remove a family's Family Buddy and everything in it, for good. */
   remove(ref: string, slug: string): Promise<void>;
 }

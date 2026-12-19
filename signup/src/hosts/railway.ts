@@ -219,6 +219,13 @@ export function railwayHost(opts: RailwayOptions): Host & {
       return { ref: projectId, url: fallback };
     },
 
+    async changeServerSetting(ref, url, key, value, ready) {
+      const ids = { projectId: ref, ...(await serverOf(ref)) };
+      // Railway restarts the server with the new setting by itself.
+      await gql(`mutation ($input: VariableUpsertInput!) { variableUpsert(input: $input) }`, { input: { ...ids, name: key, value } });
+      if (!(await answers(url, ready, waits.readyMs))) throw new RailwayError("The setting was changed, but it isn't answering yet.");
+    },
+
     async remove(ref, slug) {
       await gql(`mutation ($id: String!) { projectDelete(id: $id) }`, { id: ref });
       if (opts.familyDomain && opts.dns) await opts.dns.removeAll([slug, `_railway-verify.${slug}`]);

@@ -9,7 +9,7 @@ import type { Config } from "./config.js";
 import { checkAddress } from "./address.js";
 import { createTables, getFamily, updateFamily, type Family } from "./db.js";
 import type { Host } from "./hosts/types.js";
-import { declinedEmail, readyEmail, type Mailer } from "./mail.js";
+import { declinedEmail, newLinkEmail, readyEmail, type Mailer } from "./mail.js";
 import { operatorPage, signUpPage, thanksPage } from "./pages.js";
 
 export type SignUp = {
@@ -161,6 +161,16 @@ export async function createSignUp(
   );
 
   app.post(
+    "/admin/families/:id/new-link",
+    withFamily(async (f, c) => {
+      if (f.status !== "ready" || !f.ref || !f.url) return c.text("There's no Family Buddy to send a link for.", 409);
+      await updateFamily(pool, f.id, { error: "Making a new sign-in link… (takes a minute or two)" });
+      const job = newLink(f).finally(() => building.delete(job));
+      building.add(job);
+    }),
+  );
+
+  app.post(
     "/admin/families/:id/remove",
     withFamily(async (f, c) => {
       if (f.status === "building") return c.text("Wait until it's made, then remove it.", 409);
@@ -198,6 +208,24 @@ export async function createSignUp(
     } catch (problem) {
       console.error(`Couldn't make ${f.slug}:`, problem);
       await updateFamily(pool, f.id, { status: "failed", error: (problem as Error).message || "Something went wrong." });
+    }
+  }
+
+  /** The family's admin forgot their password: give their server a new code and email the new link. */
+  async function newLink(f: Family) {
+    try {
+      const code = randomBytes(32).toString("hex");
+      await deps.host.changeServerSetting(f.ref!, f.url!, "ADMIN_SETUP_CODE", code, (url) => ready(url, code));
+      const link = `${f.url}/setup/${code}`;
+      await updateFamily(pool, f.id, { setup_link: link, error: null });
+      try {
+        await deps.mailer.send(newLinkEmail(f.email, link, f.url!));
+      } catch (problem) {
+        await updateFamily(pool, f.id, { error: `The new link works, but the email didn't send: ${(problem as Error).message}` });
+      }
+    } catch (problem) {
+      console.error(`Couldn't make a new link for ${f.slug}:`, problem);
+      await updateFamily(pool, f.id, { error: `Couldn't make a new sign-in link: ${(problem as Error).message}` });
     }
   }
 

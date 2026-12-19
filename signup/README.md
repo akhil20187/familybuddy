@@ -25,7 +25,7 @@ For families who don't want to run anything themselves. A family fills in a form
 | `/` | everyone | The Family Buddy website (`public/landing.html`). Its buttons go to `/signup`. |
 | `/signup` | families | The sign-up form. The family picks their address (`raos` → `raos.fambuddy.app`), and the form says as they type whether it's free. |
 | `/check-address?name=` | the form | Whether an address is free: well formed, not kept for us (like `www` or `admin`), and not held by a family that's waiting, being made or ready |
-| `/admin/` | you (username `admin`, password `OPERATOR_PASSWORD`) | Every sign-up: approve, decline, try again, send the email again, remove |
+| `/admin/` | you (username `admin`, password `OPERATOR_PASSWORD`) | Every sign-up: approve, decline, try again, send the email again, remove, and "New sign-in link" (emails the family's admin a fresh one-time link when they've forgotten their password) |
 
 ## Setting it up on Railway
 
