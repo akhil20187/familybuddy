@@ -22,7 +22,7 @@ How it's shipped: `server/Dockerfile` and `bot/Dockerfile` (built from the repo 
 
 People run Family Buddy from the Docker images on GHCR. Installs from the Railway template **only update when a new version tag appears**; pushes to `main` alone don't reach them. So every change that should reach people needs a version tag.
 
-**When:** after your change is merged into `main` (or pushed there, when the user asked for that), and it changes what people run: anything under `bot/`, `server/` or `app/`, or the Dockerfiles. Docs-only or CI-only changes don't need a tag.
+**When:** after your change is merged into `main` (or pushed there, when the user asked for that), and it changes what people run: anything under `bot/`, `server/`, `app/` or `signup/`, or the Dockerfiles. Docs-only or CI-only changes don't need a tag.
 
 **Which number** (we use [semantic versioning](https://semver.org), `vMAJOR.MINOR.PATCH`):
 
@@ -44,7 +44,7 @@ git push origin v1.5.0
 ```
 
 - Tag the commit on `main`, never a feature branch, and never move or delete a tag that's already pushed: make a new one instead.
-- The tag starts `Publish images`, which builds `familybuddy-server` and `familybuddy-bot` with tags `1.5.0` and `1.5`. Check the run went green (GitHub → Actions) and tell the user the new version number.
+- The tag starts `Publish images`, which builds `familybuddy-server`, `familybuddy-bot` and `familybuddy-signup` with tags `1.5.0` and `1.5`. Check the run went green (GitHub → Actions) and tell the user the new version number.
 - If you can't push tags in your environment, give the user the commands above with the right number filled in.
 
 ## House style

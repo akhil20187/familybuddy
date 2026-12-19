@@ -1,6 +1,7 @@
 # Builds the two Docker images and publishes them to GitHub's container registry (GHCR):
 #   ghcr.io/<owner>/familybuddy-server   the app server + the web app it serves
 #   ghcr.io/<owner>/familybuddy-bot      Buddy itself
+#   ghcr.io/<owner>/familybuddy-signup   the hosted sign-up (only we run it; families never get it)
 #
 # Runs on every push to main (tagged :latest and :sha-xxxxxxx), on version tags like v1.2.0
 # (tagged :1.2.0 and :1.2), and by hand from the Actions tab.
@@ -31,6 +32,9 @@ jobs:
         include:
           - name: server
             dockerfile: server/Dockerfile
+            platforms: linux/amd64,linux/arm64
+          - name: signup
+            dockerfile: signup/Dockerfile
             platforms: linux/amd64,linux/arm64
           - name: bot
             dockerfile: bot/Dockerfile

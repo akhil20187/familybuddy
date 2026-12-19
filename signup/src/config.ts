@@ -11,7 +11,7 @@ export type Config = {
   operatorEmail: string | undefined;
   resendApiKey: string | undefined;
   mailFrom: string;
-  railway: { token: string; workspaceId: string; templateCode: string } | undefined;
+  railway: { token: string; workspaceId: string; templateCode: string; imageTag?: string; projectPrefix?: string } | undefined;
   /** Give each family name.<familyDomain>. Optional: without it they get a *.up.railway.app address. */
   familyDomain: string | undefined;
   vercel: { token: string; teamId: string | undefined } | undefined;
@@ -42,7 +42,13 @@ export function readConfig(env = process.env): Config {
     resendApiKey: optional(env, "RESEND_API_KEY"),
     mailFrom: optional(env, "MAIL_FROM") ?? "Family Buddy <hello@fambuddy.app>",
     railway: token
-      ? { token, workspaceId: need(env, "RAILWAY_WORKSPACE_ID"), templateCode: need(env, "RAILWAY_TEMPLATE_CODE") }
+      ? {
+          token,
+          workspaceId: need(env, "RAILWAY_WORKSPACE_ID"),
+          templateCode: need(env, "RAILWAY_TEMPLATE_CODE"),
+          imageTag: optional(env, "FAMILY_IMAGE_TAG"),
+          projectPrefix: optional(env, "FAMILY_PROJECT_PREFIX"),
+        }
       : undefined,
     familyDomain,
     vercel: vercelToken ? { token: vercelToken, teamId: optional(env, "VERCEL_TEAM_ID") } : undefined,

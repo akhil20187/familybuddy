@@ -12,6 +12,13 @@ export type RailwayOptions = {
   templateCode: string;
   /** Optional: give each family name.<familyDomain> instead of a *.up.railway.app address. */
   familyDomain?: string;
+  /**
+   * Staging only: run families on this image tag (like "latest", the newest build from main)
+   * instead of the released version the template names.
+   */
+  imageTag?: string;
+  /** Put in front of each Railway project's name, like "staging-" (so: staging-family-raos). */
+  projectPrefix?: string;
   dns?: Dns;
   apiUrl?: string;
   /** How long to wait for steps; shorter in the checks. */
@@ -20,7 +27,7 @@ export type RailwayOptions = {
 
 /** Each server setting the template asks for, as Railway's template config holds it. */
 type TemplateVariable = { defaultValue?: string; value?: string; description?: string; isOptional?: boolean };
-type TemplateService = { name?: string; variables?: Record<string, TemplateVariable | null> };
+type TemplateService = { name?: string; source?: { image?: string }; variables?: Record<string, TemplateVariable | null> };
 type TemplateConfig = { services?: Record<string, TemplateService> } & Record<string, unknown>;
 
 export class RailwayError extends Error {}
@@ -58,6 +65,13 @@ export function railwayHost(opts: RailwayOptions): Host & {
     if (!server) throw new RailwayError("The template has no service called server.");
     server.variables ??= {};
     delete server.variables.ADMIN_PASSWORD;
+    // Staging: the Family Buddy images (server and bot) on another tag, such as the newest build.
+    if (opts.imageTag) {
+      for (const service of services) {
+        const image = service.source?.image;
+        if (image && /\/familybuddy-(server|bot)(:|$)/.test(image)) service.source!.image = image.replace(/(:[^/:]*)?$/, `:${opts.imageTag}`);
+      }
+    }
     const settings = { ...family.serverSettings, ...(publicUrl ? { PUBLIC_URL: publicUrl } : {}) };
     for (const [key, value] of Object.entries(settings)) {
       server.variables[key] = { ...(server.variables[key] ?? { isOptional: true }), value };
@@ -174,7 +188,7 @@ export function railwayHost(opts: RailwayOptions): Host & {
       if (templateDeployV2.workflowId) await waitForWorkflow(templateDeployV2.workflowId);
       await gql(`mutation ($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { id } }`, {
         id: projectId,
-        input: { name: `family-${family.slug}` },
+        input: { name: `${opts.projectPrefix ?? ""}family-${family.slug}` },
       });
       const ids = { projectId, ...(await serverOf(projectId)) };
       const fallback = `https://${await railwayDomain(projectId, ids.environmentId, ids.serviceId)}`;

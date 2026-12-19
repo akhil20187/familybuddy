@@ -35,6 +35,28 @@ For families who don't want to run anything themselves. A family fills in a form
 4. **Email.** Make a [Resend](https://resend.com) account, verify the domain you send from, and set `RESEND_API_KEY` and `MAIL_FROM`. Until then, emails are printed in the service's log.
 5. **Family addresses (optional).** To give families `name.fambuddy.app`, set `FAMILY_DOMAIN=fambuddy.app` and a `VERCEL_TOKEN` that can edit that domain's DNS. If a family's address doesn't come up within 15 minutes, their Railway address is used instead, so nobody is stuck.
 
+## Staging and production
+
+Two copies of the sign-up, as two **environments** of the same Railway project (Railway → project → Environments → New environment). Each has its own database, settings and address, so test sign-ups never mix with real families.
+
+| | Staging | Production |
+|---|---|---|
+| Sign-up address | `staging.fambuddy.app` | `fambuddy.app` |
+| Sign-up runs | the newest code on `main` (service source: this GitHub repo, branch `main`, Dockerfile `signup/Dockerfile`) | the released image `ghcr.io/akhil20187/familybuddy-signup:<version>`, auto-updating to new minor versions |
+| Families it makes | test families only (yours), on the newest build: `FAMILY_IMAGE_TAG=latest`, `FAMILY_PROJECT_PREFIX=staging-` | real families, on the released version the template names |
+| Family addresses | Railway's own (leave `FAMILY_DOMAIN` empty) | `name.fambuddy.app` |
+| Email | log only, or Resend with a test sender | Resend |
+
+**How a change reaches families:**
+
+```
+ merge to main ──► images :latest built ──► staging sign-up redeploys; redeploy your staging family to try it
+        │
+   it works? ──► tag v1.x.y ──► images :1.x.y built ──► production sign-up and every real family update themselves
+```
+
+Staging families pick up a new `:latest` build when they're redeployed (Railway → the family's project → Redeploy). Real families only ever get tagged versions.
+
 ## Settings
 
 | Variable | Needed | What it does |
@@ -46,6 +68,8 @@ For families who don't want to run anything themselves. A family fills in a form
 | `RAILWAY_TOKEN` | yes | Workspace token for the families' workspace |
 | `RAILWAY_WORKSPACE_ID` | yes | The families' workspace |
 | `RAILWAY_TEMPLATE_CODE` | yes | The published Family Buddy template |
+| `FAMILY_IMAGE_TAG` | staging only | Run families on this image tag, like `latest` (the newest build from `main`), instead of the released version |
+| `FAMILY_PROJECT_PREFIX` | staging only | Put in front of each family's Railway project name, like `staging-` |
 | `FAMILY_DOMAIN` | no | Gives families `name.<domain>` |
 | `VERCEL_TOKEN`, `VERCEL_TEAM_ID` | with `FAMILY_DOMAIN` | To add each family's DNS records on Vercel |
 | `RESEND_API_KEY`, `MAIL_FROM` | for real email | Without the key, emails are printed in the log |

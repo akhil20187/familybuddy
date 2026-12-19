@@ -9,6 +9,7 @@ const TEMPLATE = {
   services: {
     s1: {
       name: "server",
+      source: { image: "ghcr.io/akhil20187/familybuddy-server:1.0.0" },
       variables: {
         ADMIN_USERNAME: { defaultValue: "admin", isOptional: false },
         ADMIN_PASSWORD: { defaultValue: "", isOptional: false, description: "The password you'll sign in with" },
@@ -16,7 +17,7 @@ const TEMPLATE = {
         PUBLIC_URL: { defaultValue: "https://${{RAILWAY_PUBLIC_DOMAIN}}" },
       },
     },
-    s2: { name: "bot", variables: { FIRECRAWL_API_KEY: { defaultValue: "", isOptional: true }, PORT: { defaultValue: "8787" } } },
+    s2: { name: "bot", source: { image: "ghcr.io/akhil20187/familybuddy-bot:1.0.0" }, variables: { FIRECRAWL_API_KEY: { defaultValue: "", isOptional: true }, PORT: { defaultValue: "8787" } } },
     s3: { name: "Postgres", variables: {} },
   },
 };
@@ -141,4 +142,18 @@ test("removing deletes the project and the family's DNS records", async () => {
   await railwayHost({ ...opts(), familyDomain: "fambuddy.app", dns }).remove("proj-1", "raos-1a2b");
   expect(calls.find((c) => c.query.includes("projectDelete"))!.variables).toEqual({ id: "proj-1" });
   expect(dns.removed).toEqual([["raos-1a2b", "_railway-verify.raos-1a2b"]]);
+});
+
+test("staging: families run the newest build and their projects are marked staging", async () => {
+  const host = railwayHost({ ...opts(), imageTag: "latest", projectPrefix: "staging-" });
+  const config = host.prepareConfig(TEMPLATE, FAMILY) as any;
+  expect(config.services.s1.source.image).toBe("ghcr.io/akhil20187/familybuddy-server:latest");
+  expect(config.services.s2.source.image).toBe("ghcr.io/akhil20187/familybuddy-bot:latest");
+  await host.create(FAMILY, async () => {}, async () => true);
+  expect(calls.find((c) => c.query.includes("projectUpdate"))!.variables.input).toEqual({ name: "staging-family-raos-1a2b" });
+});
+
+test("production: families keep the released version the template names", () => {
+  const config = railwayHost(opts()).prepareConfig(TEMPLATE, FAMILY) as any;
+  expect(config.services.s1.source.image).toBe("ghcr.io/akhil20187/familybuddy-server:1.0.0");
 });
