@@ -15,7 +15,7 @@ import { colors } from "@/lib/theme";
 function Guard() {
   const { me, device, loading } = useSession();
   const [first] = useSegments();
-  const open = first === "sign-in" || first === "join" || first === "setup";
+  const open = first === "sign-in" || first === "join" || first === "setup" || first === "reset";
   // A grown-up opened the app: this device's time zone, and its notifications, are theirs.
   useEffect(() => {
     if (me) checkThisDevice();

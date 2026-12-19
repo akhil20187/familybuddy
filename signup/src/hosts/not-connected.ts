@@ -10,6 +10,9 @@ export function notConnectedHost(): Host {
     async create() {
       throw new Error(MISSING);
     },
+    async changeServerSetting() {
+      throw new Error(MISSING);
+    },
     async remove() {
       throw new Error(MISSING);
     },

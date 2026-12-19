@@ -5,6 +5,14 @@ import { createCalendarLinkTables } from "./calendarLinks.js";
 
 export async function createTables(pool: pg.Pool) {
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS password_resets (
+      code        text PRIMARY KEY,
+      user_id     text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      created_by  text NOT NULL,
+      created_at  timestamptz NOT NULL DEFAULT now(),
+      expires_at  timestamptz NOT NULL,
+      used_at     timestamptz
+    );
     CREATE TABLE IF NOT EXISTS invites (
       code        text PRIMARY KEY,
       created_by  text NOT NULL,
@@ -130,5 +138,5 @@ export async function moveOldMessagesIntoThreads(pool: pg.Pool) {
 
 /** Empty every table. Only for the automatic checks. */
 export async function wipe(pool: pg.Pool) {
-  await pool.query(`TRUNCATE calendar_links, calendar_links_gone, invites, messages, group_deliveries, push_devices, notify_prefs, push_waiting, threads, photos, papers, logins, kid_sessions, devices, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
+  await pool.query(`TRUNCATE calendar_links, calendar_links_gone, password_resets, invites, messages, group_deliveries, push_devices, notify_prefs, push_waiting, threads, photos, papers, logins, kid_sessions, devices, outbox_cursor, settings, session, account, verification, "user" CASCADE`);
 }

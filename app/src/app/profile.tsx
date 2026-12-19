@@ -1,5 +1,6 @@
 // Someone's profile: their name, photo, and a kid's class. The admin can change anyone's;
 // grown-ups can change their own photo. Opened from Me with ?key=user:<id> or ?key=person:<id>.
+import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -24,6 +25,8 @@ export default function Profile() {
   const [busy, setBusy] = useState<"" | "photo" | "remove" | "class" | "name">("");
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
+  const [reset, setReset] = useState<{ link: string; copied: boolean } | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
 
   const [kind, id] = key.split(":");
   const admin = me?.role === "admin";
@@ -50,6 +53,25 @@ export default function Profile() {
   useEffect(() => {
     load();
   }, [load]);
+
+  async function makeResetLink() {
+    setError("");
+    setResetBusy(true);
+    try {
+      const { link } = await api.makeResetLink(id);
+      setReset({ link, copied: false });
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
+  async function copyResetLink() {
+    if (!reset || !who) return;
+    await Clipboard.setStringAsync(`Pick a new Family Buddy password here: ${reset.link}`);
+    setReset({ ...reset, copied: true });
+  }
 
   async function changePhoto() {
     setError("");
@@ -147,6 +169,22 @@ export default function Profile() {
               </View>
             ) : null}
 
+            {admin && !who.kid && id !== me?.id ? (
+              <View style={{ gap: 10 }}>
+                <Text style={styles.rowText}>Forgot their password?</Text>
+                <Text style={styles.rowMeta}>
+                  Make a link and send it to {who.name}. They open it, pick a new password, and are signed out everywhere else. It works once and lasts 24 hours.
+                </Text>
+                {reset ? (
+                  <View style={{ gap: 8 }}>
+                    <Text style={s.link} selectable>{reset.link}</Text>
+                    <Button title={reset.copied ? "Copied ✓" : "Copy link"} onPress={copyResetLink} kind="quiet" />
+                  </View>
+                ) : null}
+                <Button title={reset ? "Make a new link" : "Make a reset link"} kind="outline" onPress={makeResetLink} busy={resetBusy} />
+              </View>
+            ) : null}
+
             {who.kid && admin ? (
               <View style={{ gap: 10 }}>
                 <Field label="Class" value={className} onChangeText={setClassName} autoCapitalize="characters" placeholder="3B" />
@@ -179,5 +217,6 @@ export default function Profile() {
 const s = StyleSheet.create({
   head: { alignItems: "center", gap: 8, paddingTop: 8 },
   about: { fontFamily: font.regular, fontSize: 15, color: colors.meta },
+  link: { fontFamily: font.regular, fontSize: 14, color: colors.soft, textAlign: "center" },
   done: { fontFamily: font.semibold, fontSize: 14, color: "#1E6B3C", backgroundColor: "#E3F1E8", borderRadius: 10, padding: 12, overflow: "hidden" },
 });

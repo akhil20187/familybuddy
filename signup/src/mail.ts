@@ -52,6 +52,26 @@ The Family Buddy team`,
   };
 }
 
+export function newLinkEmail(to: string, link: string, address: string): Email {
+  return {
+    to,
+    subject: "A new sign-in link for your Family Buddy",
+    text: `Hello,
+
+Here's a new link to get back into your family's Family Buddy as the admin.
+
+${link}
+
+It works once: you'll pick a new password, and you'll be signed in. Your family's chats, lists and everything else stay as they were. Your username is still admin.
+
+After that, sign in at ${address} with your username and new password.
+
+If you didn't ask for this, you can ignore this email: nothing changes until the link is used.
+
+The Family Buddy team`,
+  };
+}
+
 export function declinedEmail(to: string): Email {
   return {
     to,

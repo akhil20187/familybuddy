@@ -119,7 +119,11 @@ function actions(f: Family) {
     case "failed":
       return button("approve", "Try again") + (f.ref ? button("remove", "Remove", true, `Remove ${f.family_name}'s Family Buddy and everything in it?`) : "");
     case "ready":
-      return button("resend", "Send the email again", true) + button("remove", "Remove", true, `Remove ${f.family_name}'s Family Buddy and everything in it? This can't be undone.`);
+      return (
+        button("resend", "Send the email again", true) +
+        button("new-link", "New sign-in link", true, `Email ${f.family_name}'s admin a new one-time sign-in link? Use this when they've forgotten their password.`) +
+        button("remove", "Remove", true, `Remove ${f.family_name}'s Family Buddy and everything in it? This can't be undone.`)
+      );
     default:
       return "";
   }

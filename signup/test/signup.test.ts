@@ -18,12 +18,13 @@ const config: Config = {
   vercel: undefined,
 };
 
-type FakeHost = Host & { made: NewFamily[]; removed: string[]; failNext?: string };
+type FakeHost = Host & { made: NewFamily[]; removed: string[]; changed: { ref: string; key: string; value: string }[]; failNext?: string };
 function fakeHost(): FakeHost {
   const host: FakeHost = {
     name: "Pretend host",
     made: [],
     removed: [],
+    changed: [],
     async create(family, onRef, ready) {
       const ref = "proj-" + family.slug;
       await onRef(ref);
@@ -36,6 +37,15 @@ function fakeHost(): FakeHost {
       const url = `https://${family.slug}.example.app`;
       if (!(await ready(url))) throw new Error("not answering");
       return { ref, url };
+    },
+    async changeServerSetting(ref, url, key, value, ready) {
+      if (host.failNext) {
+        const why = host.failNext;
+        host.failNext = undefined;
+        throw new Error(why);
+      }
+      host.changed.push({ ref, key, value });
+      if (!(await ready(url))) throw new Error("not answering");
     },
     async remove(ref) {
       host.removed.push(ref);
@@ -146,6 +156,46 @@ test("approving makes the family's Family Buddy and emails the one-time sign-in 
   expect(mail[0].to).toBe("asha@example.com");
   expect(mail[0].subject).toBe("Your Family Buddy is ready");
   expect(mail[0].text).toContain(f.setup_link);
+});
+
+test("a family's admin who forgot their password gets a new one-time link", async () => {
+  await form({ email: "asha@example.com", family: "The Raos", address: "raos" });
+  await operator("POST", "/admin/families/1/approve");
+  await settle();
+  const [before] = await families();
+  mail.length = 0;
+  expect((await operator("POST", "/admin/families/1/new-link")).status).toBe(303);
+  await settle();
+  const [f] = await families();
+  expect(host.changed).toHaveLength(1);
+  expect(host.changed[0]).toMatchObject({ ref: f.ref, key: "ADMIN_SETUP_CODE" });
+  const code = host.changed[0].value;
+  expect(code).toMatch(/^[0-9a-f]{64}$/);
+  expect(code).not.toBe(host.made[0].serverSettings.ADMIN_SETUP_CODE);
+  expect(f.setup_link).toBe(`${f.url}/setup/${code}`);
+  expect(f.setup_link).not.toBe(before.setup_link);
+  expect(f.status).toBe("ready");
+  expect(f.error).toBeNull();
+  expect(mail).toHaveLength(1);
+  expect(mail[0].to).toBe("asha@example.com");
+  expect(mail[0].subject).toBe("A new sign-in link for your Family Buddy");
+  expect(mail[0].text).toContain(f.setup_link);
+});
+
+test("a new link can't be made before the family is ready, and a failure is shown", async () => {
+  await form({ email: "asha@example.com", family: "The Raos", address: "raos" });
+  expect((await operator("POST", "/admin/families/1/new-link")).status).toBe(409);
+  await operator("POST", "/admin/families/1/approve");
+  await settle();
+  const [before] = await families();
+  host.failNext = "Railway said: no";
+  mail.length = 0;
+  await operator("POST", "/admin/families/1/new-link");
+  await settle();
+  const [f] = await families();
+  expect(f.error).toContain("Railway said: no");
+  expect(f.setup_link).toBe(before.setup_link);
+  expect(mail).toHaveLength(0);
 });
 
 test("each family gets its own sign-in code", async () => {
