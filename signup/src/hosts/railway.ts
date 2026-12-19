@@ -88,7 +88,12 @@ export function railwayHost(opts: RailwayOptions): Host & {
         else if (!variable.isOptional) missing.push(`${service.name}.${key}`);
       }
     }
-    if (missing.length) throw new RailwayError(`The template needs a value for ${missing.join(", ")}.`);
+    if (missing.length) {
+      // Field names only (never values), to see how this template stores its settings.
+      const shapes = services.map((s) => `${s.name}: ${Object.entries(s.variables ?? {}).map(([k, v]) => `${k}{${Object.keys(v ?? {}).join(",")}}`).join(" ")}`);
+      console.error("Template settings without values. Fields seen:", shapes.join(" | "));
+      throw new RailwayError(`The template needs a value for ${missing.join(", ")}.`);
+    }
     return copy;
   }
 
