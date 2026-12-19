@@ -86,6 +86,12 @@ test("the family's settings go in, and ADMIN_PASSWORD is taken out", () => {
   expect((TEMPLATE.services.s1.variables as any).ADMIN_SETUP_CODE).toBeUndefined();
 });
 
+test("every setting the template is missing is named at once", () => {
+  const broken = JSON.parse(JSON.stringify(TEMPLATE));
+  broken.services.s3 = { name: "Postgres", variables: { PGDATA: { isOptional: false }, PGPORT: { isOptional: false } } };
+  expect(() => railwayHost(opts()).prepareConfig(broken, FAMILY)).toThrow("Postgres.PGDATA, Postgres.PGPORT");
+});
+
 test("a template that isn't published yet can be named by its id", async () => {
   const host = railwayHost({ ...opts(), templateCode: "0ce5867b-1f6e-409b-aba0-942e12136a57" });
   await host.create({ slug: "raos", familyName: "Raos", serverSettings: {} }, async () => {}, async () => true);

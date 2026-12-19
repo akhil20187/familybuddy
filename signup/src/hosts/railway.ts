@@ -80,13 +80,15 @@ export function railwayHost(opts: RailwayOptions): Host & {
       server.variables[key] = { ...(server.variables[key] ?? { isOptional: true }), value };
     }
     // Like Railway's own CLI: every other setting takes the template's default value.
+    const missing: string[] = [];
     for (const service of services) {
       for (const [key, variable] of Object.entries(service.variables ?? {})) {
         if (!variable || variable.value !== undefined) continue;
         if (variable.defaultValue) variable.value = variable.defaultValue;
-        else if (!variable.isOptional) throw new RailwayError(`The template needs a value for ${service.name}.${key}.`);
+        else if (!variable.isOptional) missing.push(`${service.name}.${key}`);
       }
     }
+    if (missing.length) throw new RailwayError(`The template needs a value for ${missing.join(", ")}.`);
     return copy;
   }
 
