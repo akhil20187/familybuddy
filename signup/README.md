@@ -25,7 +25,7 @@ For families who don't want to run anything themselves. A family fills in a form
 | `/` | everyone | The Family Buddy website (`public/landing.html`). Its buttons go to `/signup`. |
 | `/signup` | families | The sign-up form. The family picks their address (`raos` → `raos.fambuddy.app`), and the form says as they type whether it's free. |
 | `/check-address?name=` | the form | Whether an address is free: well formed, not kept for us (like `www` or `admin`), and not held by a family that's waiting, being made or ready |
-| `/admin/` | you (username `admin`, password `OPERATOR_PASSWORD`) | Every sign-up: approve, decline, try again, send the email again, remove, and "New sign-in link" (emails the family's admin a fresh one-time link when they've forgotten their password) |
+| `/admin/` | you (sign in with `OPERATOR_PASSWORD`; there's a Sign out button) | Totals at the top (waiting, families live, people, active this week, messages this week), then every sign-up with its number of people and when it was last used (counts only, never names or chats), and buttons to approve, decline, try again, send the email again, remove, and "New sign-in link" (emails the family's admin a fresh one-time link when they've forgotten their password) |
 
 ## Setting it up on Railway
 
@@ -63,7 +63,7 @@ Staging families pick up a new `:staging` build when they're redeployed (Railway
 |----------|--------|--------------|
 | `DATABASE_URL` | yes | The sign-up's own Postgres |
 | `PUBLIC_URL` | yes on a server | Where the form is opened; changes on `/admin` are only accepted from here |
-| `OPERATOR_PASSWORD` | yes | Password for `/admin` (username `admin`), at least 12 characters |
+| `OPERATOR_PASSWORD` | yes | Password for `/admin`, at least 12 characters. Changing it signs everyone out |
 | `OPERATOR_EMAIL` | no | Gets an email for each new sign-up |
 | `RAILWAY_TOKEN` | to make families | Workspace token for the families' workspace. Without it the sign-up still collects sign-ups, but approving one says Railway isn't connected yet |
 | `RAILWAY_WORKSPACE_ID` | with the token | The families' workspace |

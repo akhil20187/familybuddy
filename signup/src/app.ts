@@ -1,8 +1,9 @@
 // The hosted sign-up: a family asks, we approve by hand, and their own Family Buddy is made for
 // them on the host (Railway for the pilot). Their admin gets an email with a one-time sign-in link.
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { Hono, type Context } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { bodyLimit } from "hono/body-limit";
 import pg from "pg";
 import type { Config } from "./config.js";
@@ -10,7 +11,8 @@ import { checkAddress } from "./address.js";
 import { createTables, getFamily, updateFamily, type Family } from "./db.js";
 import type { Host } from "./hosts/types.js";
 import { declinedEmail, newLinkEmail, readyEmail, type Mailer } from "./mail.js";
-import { operatorPage, signUpPage, thanksPage } from "./pages.js";
+import { COOKIE, fetchStats, newSession, rightPassword, validSession, wrongTries, type FamilyStats } from "./operator.js";
+import { operatorPage, operatorSignInPage, signUpPage, thanksPage } from "./pages.js";
 
 export type SignUp = {
   app: Hono;
@@ -33,7 +35,12 @@ export async function setupLinkWorks(url: string, code: string) {
 
 export async function createSignUp(
   config: Config,
-  deps: { host: Host; mailer: Mailer; ready?: (url: string, code: string) => Promise<boolean> },
+  deps: {
+    host: Host;
+    mailer: Mailer;
+    ready?: (url: string, code: string) => Promise<boolean>;
+    stats?: (url: string, code: string) => Promise<FamilyStats | null>;
+  },
 ): Promise<SignUp> {
   const pool = new pg.Pool({ connectionString: config.databaseUrl });
   await createTables(pool);
@@ -100,26 +107,56 @@ export async function createSignUp(
   });
 
   // ---- The operator page: approve, decline, remove ----
-  const expected = Buffer.from(`Basic ${Buffer.from(`admin:${config.operatorPassword}`).toString("base64")}`);
-  const isOperator = (c: Context) => {
-    const given = Buffer.from(c.req.header("authorization") ?? "");
-    return given.length === expected.length && timingSafeEqual(given, expected);
-  };
+  const secure = config.publicUrl.startsWith("https://");
+  const operatorTries = wrongTries();
+  const signedIn = (c: Context) => validSession(config.operatorPassword, getCookie(c, COOKIE));
+  const sameSite = (c: Context) => (c.req.header("origin") ?? c.req.header("referer") ?? "").startsWith(config.publicUrl);
+
+  app.get("/admin/sign-in", (c) => (signedIn(c) ? c.redirect("/admin/", 303) : c.html(operatorSignInPage())));
+  app.post("/admin/sign-in", async (c) => {
+    if (!sameSite(c)) return c.text("Sign in from the sign-in page.", 403);
+    const from = (c.req.header("x-forwarded-for") ?? "").split(",")[0].trim() || "here";
+    if (operatorTries.blocked(from)) return c.html(operatorSignInPage("Too many wrong tries. Wait 15 minutes."), 429);
+    const form = await c.req.parseBody();
+    if (!rightPassword(String(form.password ?? ""), config.operatorPassword)) {
+      operatorTries.add(from);
+      return c.html(operatorSignInPage("That's not the operator password."), 401);
+    }
+    const session = newSession(config.operatorPassword);
+    setCookie(c, COOKIE, session.value, { path: "/admin", httpOnly: true, secure, sameSite: "Strict", maxAge: session.maxAge });
+    return c.redirect("/admin/", 303);
+  });
+  app.post("/admin/sign-out", (c) => {
+    deleteCookie(c, COOKIE, { path: "/admin", secure });
+    return c.redirect("/admin/sign-in", 303);
+  });
+
   app.use("/admin/*", async (c, next) => {
-    if (!isOperator(c)) {
-      return c.text("Sign in as admin with the operator password.", 401, { "www-authenticate": 'Basic realm="Family Buddy sign-ups"' });
-    }
-    // The browser sends the password by itself, so only accept changes made from this page.
-    if (c.req.method === "POST") {
-      const from = c.req.header("origin") ?? c.req.header("referer") ?? "";
-      if (!from.startsWith(config.publicUrl)) return c.text("Changes can only be made from the sign-ups page.", 403);
-    }
+    if (c.req.path === "/admin/sign-in" || c.req.path === "/admin/sign-out") return next();
+    if (!signedIn(c)) return c.req.method === "GET" ? c.redirect("/admin/sign-in", 303) : c.text("Please sign in again.", 401);
+    // The browser sends the cookie by itself, so only accept changes made from this page.
+    if (c.req.method === "POST" && !sameSite(c)) return c.text("Changes can only be made from the sign-ups page.", 403);
     await next();
   });
+
+  // Each family's counts (people, last active), asked for at most every 5 minutes.
+  const askStats = deps.stats ?? fetchStats;
+  const statsCache = new Map<number, { at: number; stats: FamilyStats | null }>();
+  async function statsFor(f: Family) {
+    const code = f.setup_link?.split("/setup/")[1];
+    if (f.status !== "ready" || !f.url || !code) return null;
+    const cached = statsCache.get(f.id);
+    if (cached && cached.at > Date.now() - 5 * 60_000) return cached.stats;
+    const stats = await askStats(f.url, code);
+    statsCache.set(f.id, { at: Date.now(), stats });
+    return stats;
+  }
+
   app.get("/admin", (c) => c.redirect("/admin/"));
   app.get("/admin/", async (c) => {
     const { rows } = await pool.query(`SELECT * FROM families ORDER BY created_at DESC LIMIT 500`);
-    return c.html(operatorPage(rows, deps.host.name));
+    const stats = new Map(await Promise.all(rows.map(async (f: Family) => [f.id, await statsFor(f)] as const)));
+    return c.html(operatorPage(rows, deps.host.name, stats));
   });
 
   const withFamily = (work: (f: Family, c: Context) => Promise<Response | void>) => async (c: Context) => {
@@ -218,6 +255,7 @@ export async function createSignUp(
       await deps.host.changeServerSetting(f.ref!, f.url!, "ADMIN_SETUP_CODE", code, (url) => ready(url, code));
       const link = `${f.url}/setup/${code}`;
       await updateFamily(pool, f.id, { setup_link: link, error: null });
+      statsCache.delete(f.id);
       try {
         await deps.mailer.send(newLinkEmail(f.email, link, f.url!));
       } catch (problem) {
