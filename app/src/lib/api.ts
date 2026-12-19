@@ -164,6 +164,9 @@ export const api = {
   checkInvite: (code: string) => call<{ valid: boolean }>("GET", `/api/join/${encodeURIComponent(code)}`),
   join: (code: string, name: string, username: string, password: string) =>
     call<{ me: Me }>("POST", "/api/join", { code, name, username, password }),
+  /** The admin's one-time sign-in link (a Family Buddy made by the hosted sign-up). */
+  checkSetup: (code: string) => call<{ valid: boolean }>("GET", `/api/setup/${encodeURIComponent(code)}`),
+  setup: (code: string, name: string, password: string) => call<{ me: Me }>("POST", "/api/setup", { code, name, password }),
   chats: () => call<ChatThread[]>("GET", "/api/chats"),
   newChat: () => call<ChatThread>("POST", "/api/chats"),
   chat: (id: number) => call<{ id: number; title: string | null }>("GET", `/api/chats/${id}`),

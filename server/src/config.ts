@@ -3,7 +3,13 @@
 export type Config = {
   databaseUrl: string;
   adminUsername: string;
-  adminPassword: string;
+  /** Empty when the admin chooses their own password from a one-time sign-in link (adminSetupCode). */
+  adminPassword: string | undefined;
+  /**
+   * A long secret for the admin's one-time sign-in link, PUBLIC_URL/setup/<code>. Used once, to
+   * choose the admin's password; after that the link no longer works. Set by the hosted sign-up.
+   */
+  adminSetupCode: string | undefined;
   authSecret: string;
   botUrl: string;
   /** Sarvam's speech-to-text service (the Speak button). */
@@ -30,10 +36,16 @@ function need(env: NodeJS.ProcessEnv, key: string): string {
 export function readConfig(env = process.env): Config {
   const port = Number(env.PORT ?? 3000);
   const publicUrl = env.PUBLIC_URL ?? `http://localhost:${port}`;
+  const adminSetupCode = env.ADMIN_SETUP_CODE?.trim() || undefined;
+  if (adminSetupCode && adminSetupCode.length < 32) {
+    throw new Error("ADMIN_SETUP_CODE must be at least 32 characters. Make one with: openssl rand -hex 32");
+  }
   return {
     databaseUrl: need(env, "DATABASE_URL"),
     adminUsername: need(env, "ADMIN_USERNAME").toLowerCase(),
-    adminPassword: need(env, "ADMIN_PASSWORD"),
+    // With a one-time sign-in link, the admin picks their password there instead.
+    adminPassword: adminSetupCode ? env.ADMIN_PASSWORD?.trim() || undefined : need(env, "ADMIN_PASSWORD"),
+    adminSetupCode,
     authSecret: need(env, "AUTH_SECRET"),
     botUrl: env.BOT_URL ?? "http://127.0.0.1:8787",
     sarvamUrl: env.SARVAM_URL ?? "https://api.sarvam.ai",

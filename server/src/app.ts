@@ -21,6 +21,7 @@ import { createTables, moveOldMessagesIntoThreads, wipe } from "./db.js";
 import { calendarLinkRoutes } from "./calendarLinks.js";
 import { familyTimeZone, isTimeZone, makeNotifier, prefsOf, pushKeys, savePrefs, shorten, type Notifier, type PushSender } from "./push.js";
 import { botThread, latestThread, listThreads, nameThreadIfNew, newThread, ownThread, type Thread } from "./threads.js";
+import { markSetupDone, setupRoutes } from "./setup.js";
 import { claim, INVITE_GONE, isOpen, listInvites, makeInvite, tidyCode } from "./invites.js";
 
 export const BOT_DOWN = "Buddy isn't answering right now. Your message is saved; try again in a minute.";
@@ -285,6 +286,9 @@ export async function createServer(
     if (me.role !== "admin") return c.json({ error: "Only the admin can see invites." }, 403);
     return c.json(await listInvites(pool));
   });
+
+  // ---- The admin's one-time sign-in link (see setup.ts) ----
+  setupRoutes(app, { pool, auth, config });
 
   app.get("/api/join/:code", async (c) => c.json({ valid: await isOpen(pool, c.req.param("code")) }));
 
@@ -1473,6 +1477,8 @@ export async function createServer(
   /** After erasing or importing: the admin from this server's settings can always sign in, and Buddy is told the family afresh. */
   async function afterStartingOver() {
     await ensureAdmin(auth, pool, config).catch((problem) => console.error("Couldn't set up the admin:", problem));
+    // The admin is already set up (or came in with the backup), so the one-time link stays closed.
+    await markSetupDone(pool).catch(() => {});
     accountsSent.sent = "";
     clockSent.sent = "";
     void collect().catch(() => {});

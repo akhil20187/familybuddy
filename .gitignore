@@ -29,3 +29,6 @@ always_allowed.json
 # Railway settings kit (root package.json)
 /node_modules/
 /.railway-config-pull-*/
+
+# The hosted sign-up's packages
+/signup/node_modules/
