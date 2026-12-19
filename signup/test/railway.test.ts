@@ -38,7 +38,7 @@ beforeEach(async () => {
       const { query, variables } = JSON.parse(body);
       calls.push({ query, variables, auth: String(req.headers.authorization) });
       const answer = (data: unknown) => res.end(JSON.stringify({ data }));
-      if (query.includes("template(code")) return answer({ template: { id: "tmpl-1", serializedConfig: TEMPLATE } });
+      if (query.includes("template(code") || query.includes("template(id")) return answer({ template: { id: "tmpl-1", serializedConfig: TEMPLATE } });
       if (query.includes("templateDeployV2")) return answer({ templateDeployV2: { projectId: "proj-1", workflowId: "wf-1" } });
       if (query.includes("workflowStatus")) return answer({ workflowStatus: workflow });
       if (query.includes("projectUpdate")) return answer({ projectUpdate: { id: "proj-1" } });
@@ -84,6 +84,14 @@ test("the family's settings go in, and ADMIN_PASSWORD is taken out", () => {
   expect((config.services as any).s2.variables.FIRECRAWL_API_KEY.value).toBeUndefined();
   // The template itself is left as it was.
   expect((TEMPLATE.services.s1.variables as any).ADMIN_SETUP_CODE).toBeUndefined();
+});
+
+test("a template that isn't published yet can be named by its id", async () => {
+  const host = railwayHost({ ...opts(), templateCode: "0ce5867b-1f6e-409b-aba0-942e12136a57" });
+  await host.create({ slug: "raos", familyName: "Raos", serverSettings: {} }, async () => {}, async () => true);
+  const lookup = calls.find((c) => c.query.includes("template("));
+  expect(lookup?.query).toContain("template(id");
+  expect(lookup?.variables).toEqual({ id: "0ce5867b-1f6e-409b-aba0-942e12136a57" });
 });
 
 test("a family is made from the template in the families' workspace", async () => {
