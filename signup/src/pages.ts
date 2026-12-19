@@ -1,5 +1,6 @@
 // The sign-up's few web pages, as plain HTML: the form families fill in, and the operator page.
 import type { Family } from "./db.js";
+import type { FamilyStats } from "./operator.js";
 
 export const esc = (text: unknown) =>
   String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -31,6 +32,12 @@ function page(title: string, body: string) {
   .status { font-weight: 700; }
   small { color: #6B5E55; }
   form.inline { display: inline; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  .top button { margin-top: 0; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .8rem; margin: 1.4rem 0 2rem; }
+  .card { background: #fff; border: 1px solid #E6DACB; border-radius: .8rem; padding: .9rem 1rem; }
+  .card b { display: block; font-size: 1.8rem; }
+  .card span { color: #6B5E55; font-size: .9rem; }
 </style></head>
 <body>${body}</body></html>`;
 }
@@ -129,7 +136,53 @@ function actions(f: Family) {
   }
 }
 
-export function operatorPage(families: Family[], hostName: string) {
+export function operatorSignInPage(error = "") {
+  return page(
+    "Sign in: Family sign-ups",
+    `<main>
+  <h1>Family sign-ups</h1>
+  <p>Sign in with the operator password.</p>
+  <form method="post" action="/admin/sign-in">
+    <label for="password">Operator password</label>
+    <input id="password" name="password" type="password" required autocomplete="current-password" autofocus>
+    ${error ? `<p class="error">${esc(error)}</p>` : ""}
+    <button>Sign in</button>
+  </form>
+</main>`,
+  );
+}
+
+/** "3 hours ago", "2 days ago": how long since a family last used their Family Buddy. */
+export function ago(when: string | null | undefined, now = Date.now()) {
+  if (!when) return "Not yet";
+  const minutes = Math.max(0, Math.round((now - new Date(when).getTime()) / 60_000));
+  if (minutes < 2) return "Just now";
+  if (minutes < 60) return `${minutes} minutes ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? "Yesterday" : `${days} days ago`;
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function operatorPage(families: Family[], hostName: string, stats: Map<number, FamilyStats | null> = new Map(), now = Date.now()) {
+  const live = families.filter((f) => f.status === "ready");
+  const known = live.map((f) => stats.get(f.id)).filter((x): x is FamilyStats => Boolean(x));
+  const card = (value: number | string, label: string) => `<div class="card"><b>${esc(value)}</b><span>${esc(label)}</span></div>`;
+  const cards = [
+    card(families.filter((f) => f.status === "waiting").length, "Waiting for you"),
+    card(live.length, "Families live"),
+    card(known.reduce((n, x) => n + x.people, 0), "People in them"),
+    card(known.filter((x) => x.lastActive && now - new Date(x.lastActive).getTime() < WEEK_MS).length, "Families active this week"),
+    card(known.reduce((n, x) => n + x.messagesThisWeek, 0), "Messages to Buddy this week"),
+  ].join("");
+  const usage = (f: Family) => {
+    if (f.status !== "ready") return "<td></td><td></td>";
+    const x = stats.get(f.id);
+    if (!x) return `<td colspan="2"><small>Not answering, or an older version</small></td>`;
+    return `<td>${x.people}${x.activeThisWeek ? `<br><small>${x.activeThisWeek} chatted this week</small>` : ""}</td><td>${esc(ago(x.lastActive, now))}</td>`;
+  };
   const rows = families
     .map(
       (f) => `<tr>
@@ -137,6 +190,7 @@ export function operatorPage(families: Family[], hostName: string) {
     <td><small>${esc(f.created_at.toISOString().slice(0, 16).replace("T", " "))}</small></td>
     <td><span class="status">${STATUS_WORDS[f.status]}</span>${f.error ? `<br><span class="error">${esc(f.error)}</span>` : ""}</td>
     <td>${f.url ? `<a href="${esc(f.url)}">${esc(f.url.replace(/^https:\/\//, ""))}</a>` : `<small>Picked: ${esc(f.slug)}</small>`}</td>
+    ${usage(f)}
     <td>${actions(f)}</td>
   </tr>`,
     )
@@ -144,10 +198,11 @@ export function operatorPage(families: Family[], hostName: string) {
   return page(
     "Family sign-ups",
     `<main class="wide">
-  <h1>Family sign-ups</h1>
-  <p><small>New families are made on ${esc(hostName)}. A family being made takes a few minutes; reload to see how it's going.</small></p>
-  <table><thead><tr><th>Family</th><th>Signed up (UTC)</th><th>Status</th><th>Address</th><th></th></tr></thead>
-  <tbody>${rows || `<tr><td colspan="5">No sign-ups yet.</td></tr>`}</tbody></table>
+  <div class="top"><h1>Family sign-ups</h1><form method="post" action="/admin/sign-out"><button class="quiet">Sign out</button></form></div>
+  <div class="cards">${cards}</div>
+  <p><small>New families are made on ${esc(hostName)}. A family being made takes a few minutes; reload to see how it's going. People and last active are counts only, checked every 5 minutes; we never see names or chats.</small></p>
+  <table><thead><tr><th>Family</th><th>Signed up (UTC)</th><th>Status</th><th>Address</th><th>People</th><th>Last active</th><th></th></tr></thead>
+  <tbody>${rows || `<tr><td colspan="7">No sign-ups yet.</td></tr>`}</tbody></table>
 </main>`,
   );
 }

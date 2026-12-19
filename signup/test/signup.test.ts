@@ -62,6 +62,7 @@ beforeEach(async () => {
   mail = [];
   signUp = await createSignUp(config, { host, mailer: { send: async (e) => void mail.push(e) }, ready: async () => true });
   await signUp.pool.query(`TRUNCATE families RESTART IDENTITY`);
+  AUTH = (await signInOperator()).headers.get("set-cookie")!.split(";")[0];
 });
 afterEach(async () => {
   await signUp.close();
@@ -74,9 +75,17 @@ const form = (fields: Record<string, string>) =>
     headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": `10.0.0.${address++}` },
     body: new URLSearchParams(fields).toString(),
   });
-const AUTH = "Basic " + Buffer.from("admin:operator-password-1").toString("base64");
+// Signed in as the operator: the cookie the sign-in page hands out.
+let AUTH = "";
+async function signInOperator(password = "operator-password-1") {
+  return signUp.app.request("/admin/sign-in", {
+    method: "POST",
+    headers: { origin: "https://fambuddy.app", "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ password }).toString(),
+  });
+}
 const operator = (method: string, path: string) =>
-  signUp.app.request(path, { method, headers: { authorization: AUTH, origin: "https://fambuddy.app" } });
+  signUp.app.request(path, { method, headers: { cookie: AUTH, origin: "https://fambuddy.app" } });
 const families = async () => (await signUp.pool.query(`SELECT * FROM families ORDER BY id`)).rows;
 const settle = () => Promise.all([...signUp.building]);
 
@@ -121,20 +130,68 @@ test("robots that fill in the hidden box are thanked and ignored", async () => {
 });
 
 test("the operator page needs the operator password", async () => {
-  expect((await signUp.app.request("/admin/")).status).toBe(401);
-  const wrong = "Basic " + Buffer.from("admin:wrong").toString("base64");
-  expect((await signUp.app.request("/admin/", { headers: { authorization: wrong } })).status).toBe(401);
+  const out = await signUp.app.request("/admin/");
+  expect(out.status).toBe(303);
+  expect(out.headers.get("location")).toBe("/admin/sign-in");
+  expect((await signInOperator("wrong-password")).status).toBe(401);
+  expect((await signUp.app.request("/admin/families/1/approve", { method: "POST", headers: { origin: "https://fambuddy.app" } })).status).toBe(401);
+  const forged = "fb_operator=" + (Date.now() + 60_000) + ".abc";
+  expect((await signUp.app.request("/admin/", { headers: { cookie: forged } })).status).toBe(303);
   await form({ email: "asha@example.com", family: "The Raos", address: "raos" });
   const page = await operator("GET", "/admin/");
   expect(page.status).toBe(200);
   expect(await page.text()).toContain("The Raos");
 });
 
+test("signing out ends the operator's session", async () => {
+  const out = await operator("POST", "/admin/sign-out");
+  expect(out.status).toBe(303);
+  expect(out.headers.get("location")).toBe("/admin/sign-in");
+  expect(out.headers.get("set-cookie")).toMatch(/fb_operator=;.*Max-Age=0/);
+  const page = await (await operator("GET", "/admin/")).text();
+  expect(page).toContain('action="/admin/sign-out"');
+});
+
+test("too many wrong operator passwords are stopped for a while", async () => {
+  for (let i = 0; i < 10; i++) await signInOperator("wrong-password");
+  expect((await signInOperator()).status).toBe(429);
+});
+
+test("the operator page shows each family's counts, and totals at the top", async () => {
+  await signUp.close();
+  const asked: string[] = [];
+  signUp = await createSignUp(config, {
+    host,
+    mailer: { send: async (e) => void mail.push(e) },
+    ready: async () => true,
+    stats: async (url, code) => {
+      asked.push(code);
+      return { people: 4, lastActive: new Date(Date.now() - 3 * 3600_000).toISOString(), messagesThisWeek: 12, activeThisWeek: 3 };
+    },
+  });
+  await signUp.pool.query(`TRUNCATE families RESTART IDENTITY`);
+  AUTH = (await signInOperator()).headers.get("set-cookie")!.split(";")[0];
+  await form({ email: "asha@example.com", family: "The Raos", address: "raos" });
+  await form({ email: "b@example.com", family: "The Bs", address: "family-b" });
+  await operator("POST", "/admin/families/1/approve");
+  await settle();
+  const page = await (await operator("GET", "/admin/")).text();
+  expect(asked).toEqual([host.made[0].serverSettings.ADMIN_SETUP_CODE]);
+  expect(page).toContain("3 hours ago");
+  expect(page).toContain("3 chatted this week");
+  expect(page).toMatch(/<b>1<\/b><span>Waiting for you/);
+  expect(page).toMatch(/<b>4<\/b><span>People in them/);
+  expect(page).toMatch(/<b>12<\/b><span>Messages to Buddy this week/);
+  // Asked again only after 5 minutes.
+  await operator("GET", "/admin/");
+  expect(asked).toHaveLength(1);
+});
+
 test("changes are only accepted from the operator page itself", async () => {
   await form({ email: "asha@example.com", family: "The Raos", address: "raos" });
   const res = await signUp.app.request("/admin/families/1/approve", {
     method: "POST",
-    headers: { authorization: AUTH, origin: "https://evil.example" },
+    headers: { cookie: AUTH, origin: "https://evil.example" },
   });
   expect(res.status).toBe(403);
   expect((await families())[0].status).toBe("waiting");

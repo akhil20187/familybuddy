@@ -23,6 +23,7 @@ import { familyTimeZone, isTimeZone, makeNotifier, prefsOf, pushKeys, savePrefs,
 import { botThread, latestThread, listThreads, nameThreadIfNew, newThread, ownThread, type Thread } from "./threads.js";
 import { claimReset, makeReset, openReset, RESET_GONE } from "./resets.js";
 import { markSetupDone, setupRoutes, upgradeSetupMark } from "./setup.js";
+import { statsRoutes } from "./stats.js";
 import { claim, INVITE_GONE, isOpen, listInvites, makeInvite, tidyCode } from "./invites.js";
 
 export const BOT_DOWN = "Buddy isn't answering right now. Your message is saved; try again in a minute.";
@@ -327,6 +328,8 @@ export async function createServer(
 
   // ---- The admin's one-time sign-in link (see setup.ts) ----
   setupRoutes(app, { pool, auth, config });
+  // ---- Counts for the hosted sign-up's operator page (see stats.ts) ----
+  statsRoutes(app, { pool, config });
 
   app.get("/api/join/:code", async (c) => c.json({ valid: await isOpen(pool, c.req.param("code")) }));
 
