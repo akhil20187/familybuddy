@@ -1,7 +1,6 @@
 // The hosted sign-up: a family asks, we approve by hand, and their own Family Buddy is made for
 // them on the host (Railway for the pilot). Their admin gets an email with a one-time sign-in link.
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import pg from "pg";
@@ -44,11 +43,7 @@ export async function createSignUp(
 
   // ---- The form families fill in ----
   const domain = config.familyDomain;
-  // The website (public/landing.html), whose buttons go to the sign-up form.
-  const landingFile = new URL("../public/landing.html", import.meta.url);
-  const landing = existsSync(landingFile) ? readFileSync(landingFile, "utf8") : null;
-  app.get("/", (c) => (landing ? c.html(landing) : c.redirect("/signup")));
-  app.get("/signup", (c) => c.html(signUpPage(domain)));
+  app.get("/", (c) => c.html(signUpPage(domain)));
 
   // The form asks while the family types: is this address free?
   app.get("/check-address", async (c) => c.json(await checkAddress(pool, c.req.query("name") ?? "", domain)));

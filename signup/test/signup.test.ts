@@ -70,12 +70,8 @@ const operator = (method: string, path: string) =>
 const families = async () => (await signUp.pool.query(`SELECT * FROM families ORDER BY id`)).rows;
 const settle = () => Promise.all([...signUp.building]);
 
-test("the website is at / and its buttons go to the sign-up form", async () => {
-  const site = await (await signUp.app.request("/")).text();
-  expect(site).toContain("One Buddy.");
-  expect(site).toContain('href="/signup"');
-  expect(site).not.toContain('href="#join"');
-  const res = await signUp.app.request("/signup");
+test("the sign-up form is there", async () => {
+  const res = await signUp.app.request("/");
   expect(res.status).toBe(200);
   expect(await res.text()).toContain("Get your own Family Buddy");
 });
@@ -228,7 +224,7 @@ test("a build cut short by a restart shows as failed", async () => {
 });
 
 test("the form asks for an address, and the checker says whether it's free", async () => {
-  expect(await (await signUp.app.request("/signup")).text()).toContain('name="address"');
+  expect(await (await signUp.app.request("/")).text()).toContain('name="address"');
   const ask = async (name: string) => (await signUp.app.request("/check-address?name=" + encodeURIComponent(name))).json();
   expect(await ask("Raos")).toEqual({ ok: true, name: "raos" });
   await form({ email: "asha@example.com", family: "The Raos", address: "raos" });
@@ -283,7 +279,7 @@ test("addresses are tidied and suggested from the family's name", () => {
 });
 
 test("the form's own script is valid JavaScript", async () => {
-  const html = await (await signUp.app.request("/signup")).text();
+  const html = await (await signUp.app.request("/")).text();
   const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1];
   expect(() => new Function(script)).not.toThrow();
 });
