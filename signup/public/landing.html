@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- The Family Buddy website, from design-directions/family-buddy-site.html (hello-aryan-design), with its buttons going to the sign-up. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Family Buddy</title>
+<meta name="claude:search" content="A landing page concept for Family Buddy, one AI agent for a whole Indian household that keeps the family calendar, grocery lists, meal plans, trips, birthdays and family papers. Playful white page with marigold flower blobs, floating sticker cards, a coral buddy mascot and phone mock-ups of the app. Similar in spirit to playful consumer app sites.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@600;700;800;900&family=Onest:wght@400;500;600;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--red:#e5402c;--ink:#1b1a1f;--mute:#6f6b75;--cream:#fbf8f3;--sun:#ffb21e;--leaf:#1f9d6b;--pink:#ff8fb1;--blue:#5468ff;--line:#ece7df}
+*{box-sizing:border-box;min-width:0;margin:0}
+html{scroll-behavior:smooth}
+body{background:#fff;color:var(--ink);font:16px/1.55 Onest,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Gabarito,sans-serif;letter-spacing:-.035em;line-height:1.02}
+a{color:inherit}
+.btn{display:inline-flex;align-items:center;gap:10px;background:var(--red);color:#fff;text-decoration:none;font:700 17px Gabarito,sans-serif;padding:15px 26px;border-radius:999px;border:0;cursor:pointer;box-shadow:0 10px 24px -10px rgba(229,64,44,.7);transition:transform .2s}
+.btn:hover{transform:translateY(-2px)}
+.btn:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.btn svg{width:22px;height:22px}
+
+/* nav */
+nav{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:14px clamp(16px,4vw,40px);background:rgba(255,255,255,.82);backdrop-filter:blur(12px)}
+.brand{display:flex;align-items:center;gap:9px;font:800 23px Gabarito,sans-serif;letter-spacing:-.03em;text-decoration:none}
+.brand svg{width:36px;height:36px}
+.brand b{color:var(--red);font-weight:800}
+nav .btn{padding:11px 20px;font-size:15px}
+
+/* hero */
+.hero{position:relative;min-height:min(860px,100svh);display:grid;place-items:center;text-align:center;padding:60px 16px 120px;overflow:hidden}
+.hero .copy{position:relative;z-index:3;max-width:760px}
+.hero h1{font-size:clamp(44px,8vw,92px);font-weight:800}
+.hero h1 em{font-style:normal;color:var(--red)}
+.hero p{font-size:clamp(17px,2vw,20px);color:var(--mute);max-width:520px;margin:22px auto 32px}
+.soon{display:block;margin-top:14px;font-size:14px;color:var(--mute)}
+.st{position:absolute;z-index:2;animation:bob 6s ease-in-out infinite}
+.st:nth-child(odd){animation-duration:7.5s;animation-delay:-2s}
+@keyframes bob{50%{translate:0 -10px}}
+.card{background:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 0 0 5px #fff,0 14px 34px -12px rgba(30,20,10,.28);text-align:left;font-size:13.5px;line-height:1.35;width:max-content;max-width:250px}
+.card small{display:block;color:var(--mute);font-size:12px}
+.card .who{display:flex;align-items:center;gap:9px}
+.av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 13px Onest;flex:none}
+.bar{border-left:3px solid;padding-left:9px}
+.shape{position:absolute;z-index:1}
+.shape svg{width:100%;height:100%;display:block}
+@media(max-width:860px){.hide-m{display:none}.hero .st:not(.keep){display:none}.hero .shape{scale:.6}.hero{min-height:auto;padding-bottom:140px}}
+
+/* feature sections */
+.feat{padding:clamp(70px,10vw,130px) 16px 40px;text-align:center}
+.feat h2{font-size:clamp(36px,5.6vw,64px);font-weight:800}
+.feat h2 span{color:var(--red)}
+.feat .sub{color:var(--mute);font-size:18px;margin:14px auto 0;max-width:520px}
+.stage{position:relative;width:min(520px,100%);margin:46px auto 0;display:grid;place-items:center;padding:30px 0}
+.stage .blob{position:absolute;inset:0;margin:auto;width:100%;height:100%}
+.stage .tag{position:absolute;z-index:3}
+
+/* phone */
+.phone{position:relative;z-index:2;width:290px;height:600px;border-radius:46px;background:#121115;padding:10px;box-shadow:0 30px 60px -24px rgba(20,10,0,.45)}
+.scr{width:100%;height:100%;border-radius:37px;background:var(--cream);overflow:hidden;display:flex;flex-direction:column;text-align:left;font-size:12px;line-height:1.35;position:relative}
+.isl{position:absolute;top:9px;left:50%;translate:-50% 0;width:86px;height:24px;border-radius:20px;background:#121115;z-index:2}
+.sb{display:flex;justify-content:space-between;padding:12px 24px 0;font:600 12px Onest;height:40px}
+.body{flex:1;padding:6px 16px 0;overflow:hidden;display:flex;flex-direction:column;gap:9px}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);padding:8px 6px 16px;border-top:1px solid var(--line);background:#fff;font-size:9.5px;color:#8c8893;text-align:center}
+.tabs i{display:block;width:16px;height:16px;margin:0 auto 3px;border:1.6px solid currentColor;border-radius:5px}
+.tabs .on{color:var(--red)}
+.ask{display:flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 5px 5px 12px;color:#9b97a0;margin:4px 0 10px}
+.ask span{flex:1}
+.spk{background:var(--red);color:#fff;border-radius:999px;padding:6px 11px;font-weight:600;font-size:11px}
+.row{background:#fff;border-radius:12px;padding:9px 11px;display:flex;justify-content:space-between;align-items:center}
+.row b{font-weight:600}
+.ev{background:#fff;border-radius:10px;padding:7px 10px;border-left:3px solid}
+.ev small,.row small{color:var(--mute);font-size:10.5px}
+.hd{display:flex;align-items:center;gap:7px;font-weight:600;font-size:12.5px}
+.hd .ap{width:22px;height:22px;border-radius:7px;background:var(--red);display:grid;place-items:center}
+.hd .ap svg{width:16px;height:16px}
+.big{font:800 26px Gabarito;letter-spacing:-.03em}
+.big small{font:500 12px Onest;color:var(--mute);letter-spacing:0;margin-left:5px}
+.me{align-self:flex-end;background:var(--ink);color:#fff;border-radius:14px 14px 4px 14px;padding:8px 11px;max-width:82%}
+.bd{font-size:10px;font-weight:700;color:var(--red);margin-bottom:-5px}
+.bot{background:#fff;border-radius:14px 14px 14px 4px;padding:9px 11px;max-width:92%}
+.bot ul{padding-left:15px;margin-top:4px}
+.bot li{margin:2px 0}
+.chip{display:inline-block;border-radius:999px;padding:3px 9px;font-size:10.5px;font-weight:600;background:#fff;border:1px solid var(--line)}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px 0;text-align:center;font-size:10.5px;color:#55525a}
+.cal b{color:#a19da6;font-weight:600;font-size:9.5px}
+.cal .t{background:var(--ink);color:#fff;border-radius:50%;width:22px;height:22px;line-height:22px;margin:auto;font-weight:700}
+.cal .d{position:relative}
+.cal .d::after{content:"";position:absolute;left:50%;bottom:-3px;translate:-50% 0;width:4px;height:4px;border-radius:50%;background:var(--red)}
+.radio{background:#fff;border-radius:12px;padding:10px 11px;display:flex;gap:9px;align-items:flex-start}
+.radio i{width:15px;height:15px;border-radius:50%;border:1.6px solid #c9c4cc;flex:none;margin-top:1px}
+.radio.on i{border:4.5px solid var(--red)}
+.radio small{display:block;color:var(--mute);font-size:10.5px}
+
+/* chat wall */
+.wall{max-width:640px;margin:46px auto 0;display:grid;gap:14px;padding:0 8px}
+.note{font:600 24px Caveat,cursive;color:var(--mute);margin-top:12px}
+.msg{display:flex;gap:12px;align-items:flex-start;background:#f2f0ed;border-radius:24px;padding:14px 18px;text-align:left;width:min(470px,100%);box-shadow:0 1px 0 rgba(0,0,0,.03)}
+.msg:nth-child(odd){rotate:-1.6deg}
+.msg:nth-child(even){rotate:1.4deg;margin-left:auto}
+.msg .av{width:42px;height:42px;font-size:16px}
+.msg b{display:block;font-size:16px}
+.msg p{font-size:16px}
+.rep{display:flex;gap:8px;align-items:center;margin-top:8px;background:#fff;border-radius:14px;padding:7px 11px;font-size:14px}
+.rep svg{width:22px;height:22px;flex:none}
+
+/* more grid */
+.grid{max-width:1180px;margin:56px auto 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;text-align:left}
+.tile{border-radius:30px;padding:28px 26px 0;overflow:hidden;display:flex;flex-direction:column;min-height:380px;position:relative}
+.tile .lbl{font:700 12px Onest;letter-spacing:.02em;opacity:.75}
+.tile h3{font-size:30px;font-weight:800;margin:10px 0 6px}
+.tile p{font-size:15px;opacity:.85}
+.tile .mini{margin-top:auto;background:#fff;color:var(--ink);border-radius:20px 20px 0 0;padding:16px 16px 18px;font-size:13px;box-shadow:0 -10px 30px -18px rgba(0,0,0,.3);translate:0 6px}
+.mini .li{display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+.mini .li:last-child{border:0}
+.ck{width:15px;height:15px;border-radius:5px;border:1.6px solid #c9c4cc;flex:none}
+.ck.y{background:var(--leaf);border-color:var(--leaf)}
+.mini .doc{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.mini .doc:last-child{border:0}
+.mini .doc small{display:block;color:var(--mute);font-size:11px}
+.mini .doc .o{margin-left:auto;color:var(--red);font-weight:600;font-size:12px}
+
+/* privacy band */
+.priv{background:var(--ink);color:#fff;border-radius:40px;margin:clamp(70px,10vw,120px) clamp(10px,2vw,24px) 0;padding:clamp(60px,8vw,100px) 16px;text-align:center;position:relative;overflow:hidden}
+.priv h2{font-size:clamp(36px,5.6vw,64px);font-weight:800}
+.priv .sub{color:#bdb8c2;font-size:18px;max-width:540px;margin:14px auto 0}
+.opts{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-top:42px;position:relative;z-index:2}
+.opt{background:#26242b;border-radius:22px;padding:20px 22px;width:250px;text-align:left}
+.opt.on{background:#fff;color:var(--ink)}
+.opt b{font:800 21px Gabarito;display:block;margin-bottom:4px}
+.opt small{font-size:14px;opacity:.75}
+.opt .pill{display:inline-block;margin-top:12px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--red);color:#fff}
+
+/* final */
+.end{text-align:center;padding:clamp(80px,12vw,150px) 16px 90px;position:relative;overflow:hidden}
+.end .mascot{width:170px;margin:0 auto 12px;animation:bob 5s ease-in-out infinite}
+.end h2{font-size:clamp(52px,9vw,110px);font-weight:900}
+.end h2 i{color:var(--red);font-style:normal}
+.end p{color:var(--mute);font-size:19px;margin:12px 0 30px}
+footer{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:center;padding:26px clamp(16px,4vw,40px);border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+.proto{font-size:12px;color:#a29ea7}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="brand" href="#top" aria-label="Family Buddy home"><span data-bub></span>family <b>buddy</b></a>
+  <a class="btn" href="/signup">Get started</a>
+</nav>
+
+<header class="hero" id="top">
+  <div class="copy">
+    <h1>One home.<br>A hundred things.<br><em>One Buddy.</em></h1>
+    <p>Buddy is one AI agent for your whole family. Calendars, groceries, dinners, trips and papers, all in one chat everyone shares.</p>
+    <a class="btn" href="/signup">Get your own Buddy</a>
+    <span class="soon">Works on iPhone, Android and iPad, from the home screen</span>
+  </div>
+  <div id="hero-bits"></div>
+</header>
+
+<section class="feat">
+  <h2>Meet Buddy.<br><span>Everyone's day</span>, on one screen.</h2>
+  <p class="sub">Aarav's maths test, Diya's library book, Nani's doctor at 5. Buddy keeps track so you don't have to.</p>
+  <div class="stage" data-blob="flower" data-c="#ffb21e" data-phone="today"></div>
+</section>
+
+<section class="feat">
+  <h2>Tests, PE days, dance class.<br>One family calendar.</h2>
+  <p class="sub">Tap a name to see just their week. Or ask Buddy who's free on Saturday.</p>
+  <div class="stage" data-blob="wave" data-c="#5468ff" data-phone="cal"></div>
+</section>
+
+<section class="feat">
+  <h2>Everyone adds.<br><span>One list.</span></h2>
+  <p class="sub">Milk, atta, Amul butter. Say it, type it, or let the kids add their chocolate milk.</p>
+  <div class="stage" data-blob="cloud" data-c="#1f9d6b" data-phone="groc"></div>
+</section>
+
+<section class="feat">
+  <h2>Ask it like<br>you'd ask family.</h2>
+  <p class="note">how a family talks to Buddy ↓ (example chats)</p>
+  <div class="wall" id="wall"></div>
+</section>
+
+<section class="feat">
+  <h2>The week's dinners, planned.<br><span>No onion-garlic on Tuesday?</span> Done.</h2>
+  <p class="sub">Buddy knows who eats what, plans the week, and adds what's missing to groceries.</p>
+  <div class="stage" data-blob="flower8" data-c="#ff8fb1" data-phone="meals"></div>
+</section>
+
+<section class="feat">
+  <h2>And all the<br>other hundred things.</h2>
+  <div class="grid" id="grid"></div>
+</section>
+
+<section class="priv">
+  <h2>Your family's data<br>stays at home.</h2>
+  <p class="sub">Every family gets its own Buddy at its own address, like rao-family.fambuddy.app, kept apart from every other family. Or run it on your own laptop or cloud. Pick the AI model, even one that never leaves the house.</p>
+  <div class="opts">
+    <div class="opt"><b>Claude</b><small>Fast and smart. Messages go to Anthropic to be answered.</small></div>
+    <div class="opt"><b>Sarvam</b><small>Made in India, good with Indian languages.</small></div>
+    <div class="opt on"><b>Local model</b><small>Runs on your own computer, so messages stay home.</small><span class="pill">Most private</span></div>
+  </div>
+</section>
+
+<section class="end" id="join">
+  <div class="mascot" data-bub="big"></div>
+  <h2>Get your own Buddy<i>.</i></h2>
+  <p>We're starting with a small group of families. Pick your address and we'll email you when it's ready.</p>
+  <a class="btn" href="/signup">Get your own Buddy</a>
+</section>
+
+<footer>
+  <a class="brand" href="#top"><span data-bub></span>family <b>buddy</b></a>
+  <span class="proto">Names and chats are examples.</span>
+</footer>
+
+<script>
+{
+let uid=0;
+const bub=(big)=>{const u=uid++;return `<svg viewBox="-6 -2 112 104" aria-hidden="true"><defs><radialGradient id="bg${u}" cx=".34" cy=".28" r=".85"><stop offset="0" stop-color="#ff8a6b"/><stop offset=".55" stop-color="#e5402c"/><stop offset="1" stop-color="#bf2c1a"/></radialGradient></defs>
+ ${big?'<ellipse cx="50" cy="96" rx="27" ry="3.4" fill="#000" opacity=".12"/>':''}
+ <path d="M51 16C49 9 53 4 60 4.5C56 7 55 11 56.5 16.5" fill="#bf2c1a"/>
+ <path d="M50 15C73 15 88 31 88 55C88 77 72 91 50 91C28 91 12 77 12 55C12 31 27 15 50 15Z" fill="url(#bg${u})"/>
+ <ellipse cx="36" cy="29" rx="11" ry="5.5" transform="rotate(-24 36 29)" fill="#fff" opacity=".35"/>
+ <ellipse cx="38" cy="53" rx="5.2" ry="7" fill="#1a1720"/><circle cx="39.8" cy="50.4" r="2" fill="#fff"/>
+ <ellipse cx="62" cy="53" rx="5.2" ry="7" fill="#1a1720"/><circle cx="63.8" cy="50.4" r="2" fill="#fff"/>
+ <ellipse cx="28" cy="64" rx="6" ry="3.4" fill="#ffb3c1" opacity=".85"/><ellipse cx="72" cy="64" rx="6" ry="3.4" fill="#ffb3c1" opacity=".85"/>
+ <path d="M44.5 63.5Q50 70.5 55.5 63.5Q50 66 44.5 63.5Z" fill="#1a1720" stroke="#1a1720" stroke-width="2.4" stroke-linejoin="round"/></svg>`};
+document.querySelectorAll('[data-bub]').forEach(e=>e.innerHTML=bub(e.dataset.bub==='big'));
+
+/* blob shapes from a polar function */
+const shape=(f,c,n=240)=>{let d='';for(let i=0;i<n;i++){const t=i/n*Math.PI*2,r=f(t);d+=(i?'L':'M')+(Math.cos(t)*r).toFixed(1)+' '+(Math.sin(t)*r).toFixed(1)}return `<svg viewBox="-100 -100 200 200"><path d="${d}Z" fill="${c}"/></svg>`};
+const F={
+ flower:t=>70+26*Math.abs(Math.cos(t*2.5)),
+ flower8:t=>72+20*Math.abs(Math.cos(t*4)),
+ wave:t=>82+9*Math.sin(t*3+1)+6*Math.sin(t*5),
+ cloud:t=>74+20*Math.abs(Math.sin(t*3)),
+ star:t=>58+40*Math.pow(Math.abs(Math.cos(t*6)),3),
+ burst:t=>66+30*Math.pow(Math.abs(Math.cos(t*7)),6)
+};
+
+/* hero stickers */
+const C={red:'#e5402c',sun:'#ffb21e',leaf:'#1f9d6b',pink:'#ff8fb1',blue:'#5468ff',plum:'#8a5cf6'};
+const sh=(k,c,css,cls='')=>`<div class="shape ${cls}" style="${css}">${shape(F[k],c)}</div>`;
+const st=(html,css,cls='')=>`<div class="st ${cls}" style="${css}">${html}</div>`;
+document.getElementById('hero-bits').innerHTML=[
+ sh('flower',C.sun,'width:150px;height:150px;left:4%;top:10%'),
+ sh('burst',C.blue,'width:70px;height:70px;left:22%;top:6%'),
+ sh('flower8',C.leaf,'width:120px;height:120px;right:6%;top:9%'),
+ sh('star',C.pink,'width:64px;height:64px;right:24%;top:5%','hide-m'),
+ sh('cloud',C.red,'width:130px;height:130px;right:3%;bottom:12%'),
+ sh('burst',C.plum,'width:90px;height:90px;left:18%;bottom:6%','hide-m'),
+ sh('wave',C.blue,'width:110px;height:110px;left:2%;bottom:20%','hide-m'),
+ sh('star',C.sun,'width:56px;height:56px;right:28%;bottom:7%','hide-m'),
+ st(`<div class="card"><div class="who"><span class="av" style="background:${C.plum}">N</span><div><b>Nani</b><small>Doctor kab hai? Kaun le jaayega?</small></div></div></div>`,'left:7%;top:30%;rotate:-5deg'),
+ st(`<div class="card bar" style="border-color:${C.leaf}"><b>Aarav · Maths test</b><small>Today · fractions</small></div>`,'left:12%;top:58%;rotate:4deg','hide-m'),
+ st(`<div class="card"><b>Groceries · 8</b><small>2 L milk, Amul butter, atta, dhaniya +4</small></div>`,'right:8%;top:30%;rotate:5deg'),
+ st(`<div class="card"><div class="who"><span class="av" style="background:${C.sun}">D</span><div><b>Diya turns 8</b><small>Party planned, reminder set</small></div></div></div>`,'right:12%;top:56%;rotate:-4deg','hide-m'),
+ st(`<div class="card" style="padding:8px 12px"><div class="who"><span style="width:34px;height:34px">${bub()}</span><div><b>Buddy</b><small>Added. Rahul will take Nani at 5.</small></div></div></div>`,'left:50%;bottom:4%;translate:-50% 0;rotate:-2deg','keep'),
+ st(`<div class="card bar" style="border-color:${C.red}"><b>Aarav's passport</b><small>Expires Feb 2027 · grown-ups only</small></div>`,'right:20%;bottom:16%;rotate:4deg','hide-m'),
+].join('');
+
+/* phone screens */
+const sbar=`<div class="isl"></div><div class="sb"><span>9:41</span><span>●●● ▮</span></div>`;
+const tabs=on=>`<div class="tabs">${['Today','Calendar','Chats','Lists','Me'].map(t=>`<div class="${t===on?'on':''}"><i></i>${t}</div>`).join('')}</div>`;
+const ask=(t='Message Buddy')=>`<div class="ask"><span>+&nbsp; ${t}</span><span class="spk">● Speak</span></div>`;
+const head=t=>`<div class="hd"><span style="color:var(--red)">‹ Chats</span>&nbsp;<span class="ap">${bub()}</span>${t}</div>`;
+const P={
+ today:`${sbar}<div class="body">
+  <div class="hd" style="justify-content:space-between"><span class="hd"><span class="ap">${bub()}</span>Sharma Buddy</span><span class="av" style="width:24px;height:24px;font-size:11px;background:var(--red)">P</span></div>
+  <div class="big">Today<small>Thu, Nov 26</small></div>
+  <div style="display:flex;gap:6px"><div class="row" style="flex:1;display:block"><b>Diya has dance…</b><br><small>Buddy: added to Sat</small></div><div class="row" style="flex:1;display:block"><b>Aarav (5B) h…</b><br><small>Buddy: Done!</small></div></div>
+  <small style="color:var(--mute)">On today</small>
+  <div class="ev" style="border-color:${C.leaf}"><b>Aarav · Maths test on fractions</b><br><small>All day</small></div>
+  <div class="ev" style="border-color:${C.sun}"><b>Diya · Return library book</b><br><small>All day</small></div>
+  <div class="ev" style="border-color:${C.plum}"><b>Nani · Doctor appointment</b><br><small>5 pm</small></div>
+  <div class="row"><b>Meals at home</b><small>Plan this week ›</small></div>
+  <div class="row"><b>Groceries · 8</b><small>atta, dhaniya +6 ›</small></div>
+  <div style="margin-top:auto">${ask('Add or ask…')}</div></div>${tabs('Today')}`,
+ cal:`${sbar}<div class="body">
+  <div style="display:flex;justify-content:space-between;align-items:center"><div class="big">November</div><span class="av" style="background:var(--red);width:26px;height:26px">+</span></div>
+  <div style="display:flex;gap:5px;flex-wrap:wrap"><span class="chip on">Everyone</span><span class="chip">● Aarav</span><span class="chip">● Diya</span><span class="chip">● Rahul</span></div>
+  <div class="cal">${['M','T','W','T','F','S','S'].map(d=>`<b>${d}</b>`).join('')}${'<span></span>'.repeat(6)}${Array.from({length:30},(_,i)=>{const d=i+1;return `<span class="${d===26?'t':''}${[26,27,28].includes(d)&&d!==26?' d':''}">${d}</span>`}).join('')}</div>
+  <small style="color:var(--mute);margin-top:4px">Today · 26 Thu</small>
+  <div class="ev" style="border-color:${C.leaf}"><b>Aarav · Maths test</b><br><small>All day</small></div>
+  <div class="ev" style="border-color:${C.plum}"><b>Nani · Doctor appointment</b><br><small>5 pm</small></div>
+  <small style="color:var(--mute)">Tomorrow · 27 Fri</small>
+  <div class="ev" style="border-color:${C.leaf}"><b>Aarav · PE: bring sports shoes</b><br><small>All day</small></div>
+  <small style="color:var(--mute)">Sat · 28</small>
+  <div class="ev" style="border-color:${C.sun}"><b>Diya · Dance class</b><br><small>10 am</small></div>
+  </div>${tabs('Calendar')}`,
+ groc:`${sbar}<div class="body">${head('Groceries')}
+  <small style="text-align:center;color:var(--mute);margin-top:6px">Today</small>
+  <div class="me">Add 2 litres milk and Amul butter to groceries</div>
+  <div class="bd">Buddy</div>
+  <div class="bot">Added to <b>groceries</b>. That's 10 things now:<ul><li>2 L milk <small>· Priya</small></li><li>Amul butter <small>· Priya</small></li><li>Chocolate milk <small>· Aarav</small></li><li>Atta 5 kg, dhaniya, tomatoes…</li></ul></div>
+  <div class="me">Who's going to the market today?</div>
+  <div class="bd">Buddy</div>
+  <div class="bot">Rahul passes the market at 6. Want me to send him the list?</div>
+  <div style="margin-top:auto">${ask()}</div></div>${tabs('Chats')}`,
+ meals:`${sbar}<div class="body">${head('This week\'s dinners')}
+  <div class="me">Plan this week's dinners. No onion-garlic on Tuesday please</div>
+  <div class="bd">Buddy</div>
+  <div class="bot">Here's the plan, Fri to Thu:<ul><li><b>Fri</b> Dal tadka, rice, salad</li><li><b>Sat</b> Chicken biryani with raita</li><li><b>Sun</b> Paneer butter masala, roti</li><li><b>Mon</b> Vegetable khichdi, curd</li><li><b>Tue</b> Curd rice, papad <small>(no onion or garlic)</small></li><li><b>Wed</b> Chicken curry, roti</li><li><b>Thu</b> Mixed veg sambar, rice</li></ul><div style="margin-top:6px">Saved to <b>meals</b>. I added paneer and curd to groceries.</div></div>
+  <div style="margin-top:auto">${ask()}</div></div>${tabs('Chats')}`
+};
+document.querySelectorAll('.stage').forEach(s=>{
+ s.innerHTML=`<div class="blob">${shape(F[s.dataset.blob],s.dataset.c)}</div><div class="phone"><div class="scr">${P[s.dataset.phone]}</div></div>`;
+});
+
+/* chat wall */
+const W=[
+ ['P','Priya',C.red,"Who's picking Diya up from dance on Saturday?","Rahul is, at 11. I've reminded him."],
+ ['A','Aarav',C.leaf,'we ran out of chocolate milk please 🥺','Added to groceries, Aarav.'],
+ ['N','Nani',C.plum,'Doctor kab hai beta?','Aaj shaam 5 baje, Nani. Rahul le jaayega.'],
+ ['R','Rahul',C.blue,"Send me Aarav's passport",'Here it is. It expires on 20 Feb 2027.'],
+];
+document.getElementById('wall').innerHTML=W.map(([i,n,c,q,a])=>`<div class="msg"><span class="av" style="background:${c}">${i}</span><div><b>${n}</b><p>${q}</p><div class="rep">${bub()}<span>${a}</span></div></div></div>`).join('');
+
+/* other things grid */
+const G=[
+ {bg:C.sun,fg:'#1b1a1f',l:'Trips',h:'Jaipur, 4 days, kids too.',p:'Packing list and calendar, sorted.',m:['Warm jacket (cool evenings)','Shawl or scarf','Passports and ID cards','Kids\' snacks and water bottles'].map((t,i)=>`<div class="li"><span class="ck ${i<2?'y':''}"></span>${t}</div>`).join('')},
+ {bg:C.red,fg:'#fff',l:'Birthdays',h:'Diya turns 8. Party, planned.',p:'With a reminder a week before.',m:['Send invites to 10 kids','Order the cake by 2 Dec','Balloons and decorations','Goodie bags'].map((t,i)=>`<div class="li"><span class="ck ${i<1?'y':''}"></span>${t}</div>`).join('')},
+ {bg:C.blue,fg:'#fff',l:'Kids',h:'Their own space on the family iPad.',p:'Own sign-in. Grown-up things stay locked.',m:`<div class="li"><span class="av" style="background:${C.leaf};width:24px;height:24px;font-size:11px">A</span><b>Aarav's today</b></div><div class="li">Timetable · Class 5B</div><div class="li">Food in school</div><div class="li">My chats with Buddy</div>`},
+ {bg:'#1b1a1f',fg:'#fff',l:'Family papers',h:'Aadhaar, PAN, passports.',p:'One safe place. Grown-ups only.',m:[['Aarav\'s passport','Expires Feb 2027'],['Priya\'s PAN card','PDF'],['Car insurance','Expires Jan 2027'],['Family health insurance','Expires Aug 2027']].map(([a,b])=>`<div class="doc"><span>🔒</span><div><b>${a}</b><small>${b}</small></div><span class="o">Open ↗</span></div>`).join('')},
+];
+document.getElementById('grid').innerHTML=G.map(g=>`<div class="tile" style="background:${g.bg};color:${g.fg}"><span class="lbl">${g.l}</span><h3>${g.h}</h3><p>${g.p}</p><div class="mini">${g.m}</div></div>`).join('');
+
+/* privacy band decor */
+document.querySelector('.priv').insertAdjacentHTML('afterbegin',
+ sh('flower',C.red,'width:200px;height:200px;left:-50px;top:-40px;opacity:.9')+sh('burst',C.sun,'width:120px;height:120px;right:-20px;bottom:20px'));
+document.querySelector('.end').insertAdjacentHTML('afterbegin',
+ sh('flower',C.sun,'width:130px;height:130px;left:8%;top:18%')+sh('cloud',C.leaf,'width:110px;height:110px;right:9%;top:24%')+sh('star',C.pink,'width:70px;height:70px;left:20%;bottom:16%','hide-m')+sh('burst',C.blue,'width:80px;height:80px;right:20%;bottom:12%','hide-m'));
+}
+</script>
+</body>
+</html>
