@@ -3,14 +3,15 @@
 #   ghcr.io/<owner>/familybuddy-bot      Buddy itself
 #   ghcr.io/<owner>/familybuddy-signup   the hosted sign-up (only we run it; families never get it)
 #
-# Runs on every push to main (tagged :latest and :sha-xxxxxxx), on version tags like v1.2.0
+# Runs on every push to main (tagged :latest and :sha-xxxxxxx), to staging (tagged :staging, for
+# trying changes on staging.fambuddy.app before they reach main), on version tags like v1.2.0
 # (tagged :1.2.0 and :1.2), and by hand from the Actions tab.
 # Anyone running the images with auto-update (see docker-compose.yml) gets the new version on its own.
 name: Publish images
 
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -58,6 +59,7 @@ jobs:
           images: ghcr.io/${{ github.repository_owner }}/familybuddy-${{ matrix.name }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=staging,enable=${{ github.ref == 'refs/heads/staging' }}
             type=sha,prefix=sha-
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}

@@ -42,20 +42,20 @@ Two copies of the sign-up, as two **environments** of the same Railway project (
 | | Staging | Production |
 |---|---|---|
 | Sign-up address | `staging.fambuddy.app` | `fambuddy.app` |
-| Sign-up runs | the newest code on `main` (service source: this GitHub repo, branch `main`, Dockerfile `signup/Dockerfile`) | the released image `ghcr.io/akhil20187/familybuddy-signup:<version>`, auto-updating to new minor versions |
-| Families it makes | test families only (yours), on the newest build: `FAMILY_IMAGE_TAG=latest`, `FAMILY_PROJECT_PREFIX=staging-` | real families, on the released version the template names |
+| Sign-up runs | the newest code on the `staging` branch (service source: this GitHub repo, branch `staging`, Dockerfile `signup/Dockerfile`) | the released image `ghcr.io/akhil20187/familybuddy-signup:<version>`, auto-updating to new minor versions |
+| Families it makes | test families only (yours), on the newest staging build: `FAMILY_IMAGE_TAG=staging`, `FAMILY_PROJECT_PREFIX=staging-` | real families, on the released version the template names |
 | Family addresses | Railway's own (leave `FAMILY_DOMAIN` empty) | `name.fambuddy.app` |
 | Email | log only, or Resend with a test sender | Resend |
 
 **How a change reaches families:**
 
 ```
- merge to main ──► images :latest built ──► staging sign-up redeploys; redeploy your staging family to try it
+ merge to staging ──► images :staging built ──► staging sign-up redeploys; redeploy your staging family to try it
         │
-   it works? ──► tag v1.x.y ──► images :1.x.y built ──► production sign-up and every real family update themselves
+   it works? ──► merge staging into main ──► tag v1.x.y ──► images :1.x.y built ──► production sign-up and every real family update themselves
 ```
 
-Staging families pick up a new `:latest` build when they're redeployed (Railway → the family's project → Redeploy). Real families only ever get tagged versions.
+Staging families pick up a new `:staging` build when they're redeployed (Railway → the family's project → Redeploy). Real families only ever get tagged versions.
 
 ## Settings
 
@@ -68,7 +68,7 @@ Staging families pick up a new `:latest` build when they're redeployed (Railway 
 | `RAILWAY_TOKEN` | yes | Workspace token for the families' workspace |
 | `RAILWAY_WORKSPACE_ID` | yes | The families' workspace |
 | `RAILWAY_TEMPLATE_CODE` | yes | The published Family Buddy template |
-| `FAMILY_IMAGE_TAG` | staging only | Run families on this image tag, like `latest` (the newest build from `main`), instead of the released version |
+| `FAMILY_IMAGE_TAG` | staging only | Run families on this image tag, like `staging` (the newest build from the `staging` branch), instead of the released version |
 | `FAMILY_PROJECT_PREFIX` | staging only | Put in front of each family's Railway project name, like `staging-` |
 | `FAMILY_DOMAIN` | no | Gives families `name.<domain>` |
 | `VERCEL_TOKEN`, `VERCEL_TEAM_ID` | with `FAMILY_DOMAIN` | To add each family's DNS records on Vercel |
