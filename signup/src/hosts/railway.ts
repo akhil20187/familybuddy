@@ -8,12 +8,15 @@ export type RailwayOptions = {
   /** A workspace token for the families' workspace (Workspace settings → Tokens). */
   token: string;
   workspaceId: string;
-  /** The published template's code, from its railway.com/new/template/<code> address. */
+  /**
+   * The template's code, from its railway.com/new/template/<code> address, or its id
+   * (from railway.com/workspace/templates/<id>) for a template that isn't published yet.
+   */
   templateCode: string;
   /** Optional: give each family name.<familyDomain> instead of a *.up.railway.app address. */
   familyDomain?: string;
   /**
-   * Staging only: run families on this image tag (like "latest", the newest build from main)
+   * Staging only: run families on this image tag (like "staging", the newest build from the staging branch)
    * instead of the released version the template names.
    */
   imageTag?: string;
@@ -173,9 +176,12 @@ export function railwayHost(opts: RailwayOptions): Host & {
     prepareConfig,
 
     async create(family, onRef, ready): Promise<MadeFamily> {
+      const byId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(opts.templateCode);
       const { template } = await gql<{ template: { id: string; serializedConfig: TemplateConfig } }>(
-        `query ($code: String!) { template(code: $code) { id serializedConfig } }`,
-        { code: opts.templateCode },
+        byId
+          ? `query ($id: String!) { template(id: $id) { id serializedConfig } }`
+          : `query ($code: String!) { template(code: $code) { id serializedConfig } }`,
+        byId ? { id: opts.templateCode } : { code: opts.templateCode },
       );
       const withDomain = Boolean(opts.familyDomain && opts.dns);
       const familyUrl = withDomain ? `https://${family.slug}.${opts.familyDomain}` : undefined;
