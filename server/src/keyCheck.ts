@@ -5,21 +5,21 @@ import type { Provider } from "./ai.js";
 
 export type KeyCheck = "ok" | "wrong_key" | "no_credit" | "unreachable";
 
-type Service = { url: string; model: string; style: "anthropic" | "openai"; header: (key: string) => Record<string, string> };
+type Service = { url: string; model: string; header: (key: string) => Record<string, string> };
 
 /** Where each service answers, and the model the check asks (the cheapest, also Buddy's default). */
 export const SERVICES: Record<Exclude<Provider, "local">, Service> = {
   claude: {
-    url: "https://api.anthropic.com/v1/messages", model: "claude-haiku-5-5", style: "anthropic",
+    url: "https://api.anthropic.com/v1/messages", model: "claude-haiku-5-5",
     header: (key) => ({ "x-api-key": key, "anthropic-version": "2023-06-01" }),
   },
-  openai: { url: "https://api.openai.com/v1/chat/completions", model: "gpt-6-luna", style: "openai", header: (key) => ({ authorization: `Bearer ${key}` }) },
+  openai: { url: "https://api.openai.com/v1/chat/completions", model: "gpt-6-luna", header: (key) => ({ authorization: `Bearer ${key}` }) },
   google: {
-    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-3.8-flash", style: "openai",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-3.8-flash",
     header: (key) => ({ authorization: `Bearer ${key}` }),
   },
-  openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", model: "anthropic/claude-haiku-5.5", style: "openai", header: (key) => ({ authorization: `Bearer ${key}` }) },
-  sarvam: { url: "https://api.sarvam.ai/v1/chat/completions", model: "gemma4", style: "openai", header: (key) => ({ "api-subscription-key": key }) },
+  openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", model: "anthropic/claude-haiku-5.5", header: (key) => ({ authorization: `Bearer ${key}` }) },
+  sarvam: { url: "https://api.sarvam.ai/v1/chat/completions", model: "gemma4", header: (key) => ({ "api-subscription-key": key }) },
 };
 
 const NO_CREDIT = /credit|quota|billing|balance|insufficient|payment/i;
@@ -33,9 +33,8 @@ const BAD_KEY = /api[ _-]?key[^.]*(not valid|invalid)|invalid[^.]*api[ _-]?key|A
 export async function checkKey(provider: Provider, key: string, urls: Partial<Record<Provider, string>> = {}): Promise<KeyCheck> {
   if (provider === "local") return "ok";
   const service = SERVICES[provider];
-  const body = service.style === "anthropic"
-    ? { model: service.model, max_tokens: 1, messages: [{ role: "user", content: "Hi" }] }
-    : { model: service.model, max_tokens: 1, messages: [{ role: "user", content: "Hi" }] };
+  // Anthropic's and the OpenAI-style services take the same small question.
+  const body = { model: service.model, max_tokens: 1, messages: [{ role: "user", content: "Hi" }] };
   let res: Response;
   try {
     res = await fetch(urls[provider] ?? service.url, {
