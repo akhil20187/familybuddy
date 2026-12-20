@@ -66,7 +66,7 @@ export default function SetupFamily() {
       setKidName("");
       reload();
     } catch (problem) {
-      setKidError(problem instanceof ApiError && problem.status === 0 ? "Can't reach your family server. Check your internet and try again." : (problem as Error).message);
+      setKidError(problem instanceof ApiError && problem.status === 0 ? "Check your internet and try again." : (problem as Error).message);
     }
   }
 
@@ -103,9 +103,7 @@ export default function SetupFamily() {
           {sent > 0 ? <Text style={styles.rowMeta}>{sent} more {sent === 1 ? "invite" : "invites"} made. See them all in Me → Invites.</Text> : null}
           {inviteError ? (
             <Problem title="Couldn't make an invite" action={{ title: "Try again", onPress: makeInvite }}>
-              {inviteError instanceof ApiError && inviteError.status === 0
-                ? "Can't reach your family server. Check your internet and try again."
-                : `${(inviteError as Error).message} You can also make invites later in Me → Invites.`}
+              {inviteError instanceof ApiError && inviteError.status === 0 ? "Check your internet and try again." : (inviteError as Error).message}
             </Problem>
           ) : null}
           {inviteError ? null : <Button title={made ? "Make another invite" : "Make an invite link"} kind={made ? "outline" : "main"} onPress={makeInvite} busy={busy} />}

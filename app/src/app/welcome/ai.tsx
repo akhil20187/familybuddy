@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api, ApiError, type AiChoice } from "@/lib/api";
-import { AI_SERVICES, type Provider } from "@/lib/aiServices";
+import { AI_SERVICES, type AiService, type Provider } from "@/lib/aiServices";
 import { SetupSteps } from "@/lib/SetupSteps";
 import { colors, font } from "@/lib/theme";
 import { Button, Field, Page, Problem, styles } from "@/lib/ui";
@@ -12,19 +12,18 @@ import { Button, Field, Page, Problem, styles } from "@/lib/ui";
 const SERVICES = AI_SERVICES.filter((a) => a.id !== "local");
 
 /**
- * Why a key wasn't saved. The server tries the key with the service before saving it and says
- * which of these went wrong; "offline" is when the family server itself can't be reached.
+ * Why a key wasn't saved, the same three ways for every service. The server tries the key with
+ * the service before saving it and says which went wrong.
  */
-type Trouble = { kind: "empty" | "looks_wrong" | "wrong_key" | "no_credit" | "unreachable" | "offline" | "not_ready" | "other"; message?: string };
+type Trouble = { kind: "wrong_key" | "no_credit" | "no_connection" | "other"; hint?: string };
 
 function troubleFrom(problem: unknown): Trouble {
   if (problem instanceof ApiError) {
-    if (problem.status === 0) return { kind: "offline" };
     const kind = problem.body?.problem;
-    if (kind === "wrong_key" || kind === "no_credit" || kind === "unreachable") return { kind };
-    if (problem.status === 503) return { kind: "not_ready" };
+    if (problem.status === 0 || kind === "unreachable") return { kind: "no_connection" };
+    if (kind === "wrong_key" || kind === "no_credit") return { kind };
   }
-  return { kind: "other", message: (problem as Error).message };
+  return { kind: "other", hint: (problem as Error).message };
 }
 
 export default function SetupAi() {
@@ -48,13 +47,12 @@ export default function SetupAi() {
   async function save() {
     setTrouble(null);
     const pasted = key.trim();
-    if (!pasted) return setTrouble({ kind: "empty" });
-    // A key for another service, or half a key: say so before asking the service.
-    const wrongStart = service.keyStart && !pasted.startsWith(service.keyStart);
+    if (!pasted) return setTrouble({ kind: "wrong_key", hint: `Paste your ${service.keyName} first.` });
+    // A key for another service, or half a key: caught before asking the service.
     const closest = SERVICES.filter((a) => a.keyStart && pasted.startsWith(a.keyStart))
       .sort((x, y) => (y.keyStart?.length ?? 0) - (x.keyStart?.length ?? 0))[0];
-    if (closest && closest.id !== provider) return setTrouble({ kind: "looks_wrong", message: closest.title });
-    if (wrongStart) return setTrouble({ kind: "looks_wrong" });
+    if (closest && closest.id !== provider) return setTrouble({ kind: "wrong_key", hint: `That looks like ${/^[AEIOU]/.test(closest.name) ? "an" : "a"} ${closest.name} key. Pick ${closest.name} above.` });
+    if (service.keyStart && !pasted.startsWith(service.keyStart)) return setTrouble({ kind: "wrong_key" });
     setBusy(true);
     try {
       // Only the service and key change here; the other AI settings stay as they were.
@@ -134,13 +132,8 @@ export default function SetupAi() {
 
         <View style={{ gap: 16 }}>
           <Field label={service.keyName ?? "Key"} value={key} onChangeText={setKey} secureTextEntry placeholder={`Paste your ${service.keyName} here`} onSubmitEditing={save} />
-          {notReady ? <TroubleBox trouble={{ kind: "not_ready" }} keyName={service.keyName ?? "key"} service={service.title} /> : null}
-          {trouble && !notReady ? (
-            <TroubleBox trouble={trouble} keyName={service.keyName ?? "key"} service={service.title}
-              retry={trouble.kind === "offline" || trouble.kind === "unreachable" ? save : undefined}
-              open={trouble.kind === "no_credit" || trouble.kind === "wrong_key" ? () => service.keyUrl && Linking.openURL(service.keyUrl) : undefined}
-              openTitle={`Open ${service.keyFrom}`} />
-          ) : null}
+          {notReady ? <Problem title="Keys can't be saved yet">Ask whoever set up your server to add its DATA_KEY setting.</Problem> : null}
+          {trouble && !notReady ? <TroubleBox trouble={trouble} service={service} retry={save} /> : null}
           {notReady ? null : <Button title={busy ? "Checking your key…" : "Check and save"} onPress={save} busy={busy} />}
           <Button title="Skip for now" kind="quiet" onPress={() => router.push("/welcome/family")} />
         </View>
@@ -149,58 +142,33 @@ export default function SetupAi() {
   );
 }
 
-/** What went wrong with the key, in plain words, and what to do next. */
-function TroubleBox({ trouble, keyName, service, retry, open, openTitle }: {
-  trouble: Trouble; keyName: string; service: string; retry?: () => void; open?: () => void; openTitle?: string;
-}) {
-  const action = retry ? { title: "Try again", onPress: retry } : open ? { title: openTitle ?? "Open", onPress: open } : undefined;
+/** What went wrong with the key: a short title with the service's name, one line, one button. */
+function TroubleBox({ trouble, service, retry }: { trouble: Trouble; service: AiService; retry: () => void }) {
+  const name = service.name;
+  const open = (url?: string) => () => url && Linking.openURL(url);
   switch (trouble.kind) {
-    case "empty":
-      return <Problem title="No key yet">Paste your {keyName} in the box above, then tap Check and save.</Problem>;
-    case "looks_wrong":
-      return (
-        <Problem title={`That doesn't look like ${a(keyName)}`}>
-          {trouble.message
-            ? `It looks like a key for ${trouble.message}. Pick ${trouble.message} above, or paste your ${keyName}.`
-            : `Check you copied the whole key, with nothing missing at the start or end.`}
-        </Problem>
-      );
     case "wrong_key":
       return (
-        <Problem title={`${service} didn't accept this key`} action={action}>
-          The key may have been mistyped, deleted, or copied only in part. Make a new key and paste it here.
+        <Problem title={`${name} didn't accept this key`} action={{ title: "Get a new key", onPress: open(service.keyUrl) }}>
+          {trouble.hint ?? "Check you copied all of it, or make a new one."}
         </Problem>
       );
     case "no_credit":
       return (
-        <Problem title="The key works, but there's no credit" action={action}>
-          {service} needs a little credit on the account before Buddy can use it. Add some under Billing, then try again. Your key wasn't saved yet.
+        <Problem title={`No credit on your ${name} account`} action={{ title: "Add credit", onPress: open(service.billingUrl ?? service.keyUrl) }}>
+          Add a little credit, then try again.
         </Problem>
       );
-    case "unreachable":
+    case "no_connection":
       return (
-        <Problem title={`Couldn't reach ${service}`} action={action}>
-          {service} didn't answer, so your key couldn't be checked. This is usually brief. Try again in a minute.
-        </Problem>
-      );
-    case "offline":
-      return (
-        <Problem title="Can't reach your family server" action={action}>
-          Check your internet connection and try again. Nothing was saved.
-        </Problem>
-      );
-    case "not_ready":
-      return (
-        <Problem title="Keys can't be saved yet">
-          Your family server is missing its DATA_KEY setting, which keeps keys locked. Whoever set up the server needs to add it. You can skip this step for now.
+        <Problem title={`Couldn't connect to ${name}`} action={{ title: "Try again", onPress: retry }}>
+          Check your internet and try again.
         </Problem>
       );
     default:
-      return <Problem title="Something went wrong" action={action}>{trouble.message ?? "Please try again."}</Problem>;
+      return <Problem title="Something went wrong" action={{ title: "Try again", onPress: retry }}>{trouble.hint ?? "Please try again."}</Problem>;
   }
 }
-
-const a = (word: string) => (/^[aeiou]/i.test(word) ? `an ${word}` : `a ${word}`);
 
 const s = StyleSheet.create({
   card: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 16 },

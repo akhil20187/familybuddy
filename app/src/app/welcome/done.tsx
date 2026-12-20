@@ -2,7 +2,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { sayInChat } from "@/lib/pendingSay";
 import { colors, font } from "@/lib/theme";
 import { BuddyIcon, Button, Page, Problem, styles } from "@/lib/ui";
@@ -25,7 +25,7 @@ export default function SetupDone() {
       if (text) sayInChat(chat.id, text);
       router.replace({ pathname: "/chat/[id]", params: { id: String(chat.id) } });
     } catch (problem) {
-      setError((problem as Error).message);
+      setError(problem instanceof ApiError && problem.status === 0 ? "Check your internet and try again." : (problem as Error).message);
       setBusy(false);
     }
   }
