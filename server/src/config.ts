@@ -25,6 +25,15 @@ export type Config = {
   appDist: string | undefined;
   /** 64 hex characters, used to scramble AI keys in the database. */
   dataKey: string | undefined;
+  /**
+   * The family's name, typed on the hosted sign-up ("The Raos"). Saved once, the first time the
+   * server starts, as the name the app shows ("Raos Buddy"); after that the family changes it in Me.
+   */
+  familyName: string | undefined;
+  /** Try a new AI key with its service before saving it (see keyCheck.ts). Off in the server's own tests. */
+  checkAiKeys: boolean;
+  /** For the server's own tests: pretend AI services to try keys with. */
+  aiServiceUrls?: Partial<Record<"claude" | "openai" | "google" | "openrouter" | "sarvam" | "local", string>>;
 };
 
 function need(env: NodeJS.ProcessEnv, key: string): string {
@@ -56,5 +65,7 @@ export function readConfig(env = process.env): Config {
     botTimeoutMs: 120_000,
     appDist: env.APP_DIST ?? "../app/dist",
     dataKey: env.DATA_KEY?.trim() || undefined,
+    familyName: env.FAMILY_NAME?.trim() || undefined,
+    checkAiKeys: true,
   };
 }

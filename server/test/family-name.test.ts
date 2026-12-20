@@ -42,3 +42,18 @@ test("kids on the family iPad see it but can't change it; strangers see nothing"
   expect((await ipad.call("PUT", "/api/family-name", { name: "Aarav's" })).status).toBe(401);
   expect((await client(server).call("GET", "/api/family-name")).status).toBe(401);
 });
+
+test("the name typed on the sign-up is saved once, without a leading 'The'", async () => {
+  await server.close();
+  server = await freshServer(bot, { familyName: "  The   Raos " });
+  const admin = await signInAdmin(server);
+  expect((await admin.call("GET", "/api/family-name")).body).toEqual({ name: "Raos" });
+  // The family changes it; a restart doesn't put the sign-up name back.
+  await admin.call("PUT", "/api/family-name", { name: "Rao family" });
+  await server.close();
+  const { createServer } = await import("../src/app.js");
+  const { testConfig } = await import("./helpers.js");
+  server = await createServer({ ...testConfig(bot.url), familyName: "The Raos" });
+  const again = await signInAdmin(server);
+  expect((await again.call("GET", "/api/family-name")).body).toEqual({ name: "Rao family" });
+});

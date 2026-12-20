@@ -22,6 +22,7 @@ import { calendarLinkRoutes } from "./calendarLinks.js";
 import { familyTimeZone, isTimeZone, makeNotifier, prefsOf, pushKeys, savePrefs, shorten, type Notifier, type PushSender } from "./push.js";
 import { botThread, latestThread, listThreads, nameThreadIfNew, newThread, ownThread, type Thread } from "./threads.js";
 import { claimReset, makeReset, openReset, RESET_GONE } from "./resets.js";
+import { seedFamilyName, tidyFamilyName } from "./familyName.js";
 import { markSetupDone, setupRoutes, upgradeSetupMark } from "./setup.js";
 import { statsRoutes } from "./stats.js";
 import { claim, INVITE_GONE, isOpen, listInvites, makeInvite, tidyCode } from "./invites.js";
@@ -57,6 +58,7 @@ export async function createServer(
   if (opts.wipe) await wipe(pool);
   await ensureAdmin(auth, pool, config);
   await upgradeSetupMark(pool, config.adminSetupCode);
+  await seedFamilyName(pool, config.familyName);
   const notifier = makeNotifier(pool, config, opts.sendPush, opts.now);
   // The family's names last handed to Buddy (see syncAccounts).
   const accountsSent = { sent: "" };
@@ -1191,7 +1193,7 @@ export async function createServer(
   app.put("/api/family-name", async (c) => {
     if (!(await whoIs(c))) return needSignIn(c);
     const b = await c.req.json().catch(() => ({}));
-    const name = String(b.name ?? "").split(/\s+/).filter(Boolean).join(" ").slice(0, 30);
+    const name = tidyFamilyName(String(b.name ?? ""));
     await pool.query(
       `INSERT INTO settings (key, value) VALUES ('family_name', $1) ON CONFLICT (key) DO UPDATE SET value = $1`,
       [JSON.stringify({ name })],
@@ -1363,7 +1365,7 @@ export async function createServer(
     try {
       await saveAi(pool, config, await c.req.json().catch(() => ({})));
     } catch (problem) {
-      if (problem instanceof AiSettingsError) return c.json({ error: problem.message }, problem.status);
+      if (problem instanceof AiSettingsError) return c.json({ error: problem.message, ...(problem.problem ? { problem: problem.problem } : {}) }, problem.status);
       throw problem;
     }
     return c.json(await aiForScreen(pool, config));

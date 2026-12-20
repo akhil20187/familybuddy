@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import type { Config } from "./config.js";
+import { checkKey } from "./keyCheck.js";
 import { lastFour, scramble, unscramble } from "./secrets.js";
 
 export const PROVIDERS = ["claude", "openai", "google", "openrouter", "sarvam", "local"] as const;
@@ -28,10 +29,13 @@ export const EFFORTS = ["", "low", "medium", "high"] as const;
 export type Effort = (typeof EFFORTS)[number];
 
 export class AiSettingsError extends Error {
-  constructor(public status: 400 | 503, message: string) {
+  /** problem: which way a key failed its check, so the app can say it simply (see keyCheck.ts). */
+  constructor(public status: 400 | 502 | 503, message: string, public problem?: "wrong_key" | "no_credit" | "unreachable") {
     super(message);
   }
 }
+
+const SERVICE_NAMES: Record<Provider, string> = { claude: "Claude", openai: "OpenAI", google: "Gemini", openrouter: "OpenRouter", sarvam: "Sarvam", local: "the local model" };
 
 async function load(pool: pg.Pool): Promise<Stored | null> {
   const { rows } = await pool.query(`SELECT value FROM settings WHERE key = 'ai'`);
@@ -79,6 +83,14 @@ export async function saveAi(
   const model = String(input.model ?? "").trim().slice(0, 100);
   const key = String(input.key ?? "").trim();
   const stored = (await load(pool)) ?? { version: "", provider, model: "", keys: {} };
+  if (key && config.checkAiKeys) {
+    // A new key is tried with its service first, and only saved if it works.
+    const name = SERVICE_NAMES[provider];
+    const result = await checkKey(provider, key, config.aiServiceUrls);
+    if (result === "wrong_key") throw new AiSettingsError(400, `${name} didn't accept this key.`, result);
+    if (result === "no_credit") throw new AiSettingsError(400, `No credit on your ${name} account.`, result);
+    if (result === "unreachable") throw new AiSettingsError(502, `Couldn't connect to ${name}.`, result);
+  }
   if (key) stored.keys[provider] = scramble(key, config.dataKey);
   if (NEEDS_KEY[provider] && !stored.keys[provider]) {
     throw new AiSettingsError(400, "Paste the key for this service first.");
