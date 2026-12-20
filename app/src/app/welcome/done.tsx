@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { sayInChat } from "@/lib/pendingSay";
 import { colors, font } from "@/lib/theme";
-import { BuddyIcon, Button, ErrorText, Page, styles } from "@/lib/ui";
+import { BuddyIcon, Button, Page, Problem, styles } from "@/lib/ui";
 
 const TRY = [
   "Add milk and eggs to the shopping list",
@@ -46,7 +46,7 @@ export default function SetupDone() {
             </Pressable>
           ))}
         </View>
-        <ErrorText>{error}</ErrorText>
+        {error ? <Problem title="Couldn't start a chat" action={{ title: "Try again", onPress: () => start() }}>{error}</Problem> : null}
         <View style={{ gap: 4 }}>
           <Button title="Say hi to Buddy" onPress={() => start()} busy={busy} />
           <Button title="Go to Today" kind="quiet" onPress={() => router.replace("/")} />

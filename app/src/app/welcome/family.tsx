@@ -4,13 +4,13 @@ import * as Linking from "expo-linking";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { Avatar } from "@/lib/Avatar";
 import { useFamily } from "@/lib/family";
 import { useSession } from "@/lib/session";
 import { SetupSteps } from "@/lib/SetupSteps";
 import { colors, font } from "@/lib/theme";
-import { Button, ErrorText, Field, Page, SectionHeading, styles } from "@/lib/ui";
+import { Button, Field, Page, Problem, SectionHeading, styles } from "@/lib/ui";
 
 type Made = { code: string; link: string; expiresAt: string };
 
@@ -24,19 +24,20 @@ export default function SetupFamily() {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [kidName, setKidName] = useState("");
-  const [error, setError] = useState("");
+  const [inviteError, setInviteError] = useState<unknown>(null);
+  const [kidError, setKidError] = useState("");
   const kids = members.filter((m) => m.kind === "kid");
   const grownUps = members.filter((m) => m.kind === "grown-up" && !m.isMe);
 
   async function makeInvite() {
     setBusy(true);
-    setError("");
+    setInviteError(null);
     setCopied(false);
     try {
       if (made) setSent(sent + 1);
       setMade(await api.makeInvite());
     } catch (problem) {
-      setError((problem as Error).message);
+      setInviteError(problem);
     } finally {
       setBusy(false);
     }
@@ -58,14 +59,14 @@ export default function SetupFamily() {
   }
 
   async function addKid() {
-    setError("");
-    if (!kidName.trim()) return setError("Type the child's name.");
+    setKidError("");
+    if (!kidName.trim()) return setKidError("Type the child's name first.");
     try {
       await api.addPerson(kidName.trim(), "");
       setKidName("");
       reload();
     } catch (problem) {
-      setError((problem as Error).message);
+      setKidError(problem instanceof ApiError && problem.status === 0 ? "Can't reach your family server. Check your internet and try again." : (problem as Error).message);
     }
   }
 
@@ -100,7 +101,14 @@ export default function SetupFamily() {
             </View>
           ) : null}
           {sent > 0 ? <Text style={styles.rowMeta}>{sent} more {sent === 1 ? "invite" : "invites"} made. See them all in Me → Invites.</Text> : null}
-          <Button title={made ? "Make another invite" : "Make an invite link"} kind={made ? "outline" : "main"} onPress={makeInvite} busy={busy} />
+          {inviteError ? (
+            <Problem title="Couldn't make an invite" action={{ title: "Try again", onPress: makeInvite }}>
+              {inviteError instanceof ApiError && inviteError.status === 0
+                ? "Can't reach your family server. Check your internet and try again."
+                : `${(inviteError as Error).message} You can also make invites later in Me → Invites.`}
+            </Problem>
+          ) : null}
+          {inviteError ? null : <Button title={made ? "Make another invite" : "Make an invite link"} kind={made ? "outline" : "main"} onPress={makeInvite} busy={busy} />}
         </View>
 
         <View style={{ gap: 10 }}>
@@ -120,9 +128,9 @@ export default function SetupFamily() {
               <Text style={s.addText}>Add</Text>
             </Pressable>
           </View>
+          {kidError ? <Problem title="Couldn't add">{kidError}</Problem> : null}
         </View>
 
-        <ErrorText>{error}</ErrorText>
         <View style={{ gap: 4 }}>
           <Button title="Done" onPress={() => router.push("/welcome/done")} />
           <Button title="Skip for now" kind="quiet" onPress={() => router.push("/welcome/done")} />
