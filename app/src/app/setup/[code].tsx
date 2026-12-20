@@ -31,7 +31,8 @@ export default function SetUpAdmin() {
     try {
       const { me } = await api.setup(code, name.trim(), password);
       setMe(me);
-      router.replace("/");
+      // First time in: walk the admin through connecting an AI service and inviting the family.
+      router.replace("/welcome");
     } catch (problem) {
       setError((problem as Error).message);
     } finally {
