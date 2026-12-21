@@ -26,7 +26,7 @@ import { unscramble } from "./secrets.js";
 export const BACKUP_KIND = "family-buddy-backup";
 const FORMAT = 1;
 /** Who is signed in where: never backed up, and emptied by an import. */
-const LEFT_OUT = new Set(["session", "verification"]);
+const LEFT_OUT = new Set(["session", "verification", "password_resets"]);
 /** Kept by "Erase everything": the admins who stay, and this server's own settings. */
 const KEPT_BY_ERASE = new Set(["user", "account", "session", "settings"]);
 const KEPT_SETTINGS = ["ai", "push_keys"];

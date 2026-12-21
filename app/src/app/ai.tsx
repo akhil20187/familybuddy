@@ -3,12 +3,12 @@ import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api, type AiChoice, type Effort } from "@/lib/api";
+import { AI_SERVICES as CHOICES, type Provider } from "@/lib/aiServices";
 import { BackLink } from "@/lib/BackLink";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
 import { Button, ErrorText, Field, Page, styles } from "@/lib/ui";
 
-type Provider = "claude" | "openai" | "google" | "openrouter" | "sarvam" | "local";
 
 type ModelChoice = { id: string; title: string; about: string };
 // Models to pick from, per service. The first is the default (what Buddy uses when none is picked).
@@ -47,15 +47,6 @@ const MODELS: Record<Provider, ModelChoice[]> = {
   ],
 };
 
-// keyName: what the key box is called. keyFrom: where to get a key, shown under the key box.
-const CHOICES: { id: Provider; title: string; about: string; keyName?: string; keyFrom?: string }[] = [
-  { id: "claude", title: "Claude (Anthropic)", about: "Fast and smart. Messages go to Anthropic to be answered.", keyName: "Anthropic key", keyFrom: "console.anthropic.com" },
-  { id: "openai", title: "ChatGPT models (OpenAI)", about: "Messages go to OpenAI to be answered.", keyName: "OpenAI key", keyFrom: "platform.openai.com/api-keys" },
-  { id: "google", title: "Gemini (Google)", about: "Messages go to Google to be answered.", keyName: "Google Gemini key", keyFrom: "aistudio.google.com/apikey" },
-  { id: "openrouter", title: "OpenRouter", about: "One key for hundreds of models. Messages go to OpenRouter.", keyName: "OpenRouter key", keyFrom: "openrouter.ai/keys" },
-  { id: "sarvam", title: "Sarvam", about: "Made in India, good with Indian languages. Messages go to Sarvam.", keyName: "Sarvam key", keyFrom: "dashboard.sarvam.ai" },
-  { id: "local", title: "Local model", about: "Runs on your own computer, so messages stay home. Slower." },
-];
 
 // How hard the model thinks before it answers. More thinking: better at tricky asks, slower, costs more.
 const EFFORT_CHOICES: { id: Effort; title: string; about: string }[] = [

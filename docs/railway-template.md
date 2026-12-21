@@ -56,6 +56,8 @@ Variables:
 |------|-------|-------|
 | `ADMIN_USERNAME` | `admin` | |
 | `ADMIN_PASSWORD` | *(empty, required)* | "The password you'll sign in with" |
+| `ADMIN_SETUP_CODE` | *(empty, optional)* | "Leave empty." The hosted sign-up fills it in (and takes `ADMIN_PASSWORD` out) so the family's admin picks their own password from a one-time link. |
+| `FAMILY_NAME` | *(empty, optional)* | "Your family's name, like Sharma. You can change it later in the app." The hosted sign-up fills it in from its form. |
 | `AUTH_SECRET` | `${{secret(64, "abcdef0123456789")}}` | made at deploy time |
 | `WORKER_SECRET` | `${{secret(64, "abcdef0123456789")}}` | made at deploy time |
 | `DATA_KEY` | `${{secret(64, "abcdef0123456789")}}` | must be 64 hex characters |
@@ -73,6 +75,10 @@ You get a template code such as `AbC123`. Put it in the button in the main `READ
 ```
 
 **Shortcut:** if your own `familybuddy` Railway project is already set up like this, open it → Settings → **Generate Template from Project**, or run `railway templates create --project familybuddy`. Then check each variable against the tables above, because your project's real secrets must be swapped for `${{secret(...)}}`.
+
+## The hosted sign-up uses this template too
+
+The sign-up in `signup/` makes each family's Family Buddy from this same template, through Railway's API. It needs two things from it: the services named exactly `server`, `bot` and `Postgres`, and the `ADMIN_SETUP_CODE` variable above (the sign-up also sets `FAMILY_NAME`, whether or not the template lists it). Images must be at least the version that added the one-time sign-in link.
 
 ## How updates reach people who deployed the template
 

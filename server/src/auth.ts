@@ -3,6 +3,7 @@
 import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { username } from "better-auth/plugins";
+import { randomBytes } from "node:crypto";
 import type pg from "pg";
 import type { Config } from "./config.js";
 
@@ -48,26 +49,32 @@ export function hiddenEmail(name: string) {
   return `${name}@familybuddy.local`;
 }
 
-/** Make sure the admin from .env exists, with the password from .env. */
+/** Give an account a new password (it stays signed in elsewhere). */
+export async function setPassword(auth: Auth, pool: pg.Pool, userId: string, password: string) {
+  const ctx = await auth.$context;
+  const hash = await ctx.password.hash(password);
+  await pool.query(`UPDATE account SET password = $1 WHERE "userId" = $2 AND "providerId" = 'credential'`, [hash, userId]);
+}
+
+/**
+ * Make sure the admin from .env exists, with the password from .env. Without ADMIN_PASSWORD (a
+ * one-time sign-in link is used instead, see setup.ts) the admin starts with a long random
+ * password nobody knows, and a password they chose later is left alone.
+ */
 export async function ensureAdmin(auth: Auth, pool: pg.Pool, config: Config) {
   const found = await pool.query(`SELECT id FROM "user" WHERE username = $1`, [config.adminUsername]);
   if (found.rowCount === 0) {
     await auth.api.signUpEmail({
       body: {
         email: hiddenEmail(config.adminUsername),
-        password: config.adminPassword,
+        password: config.adminPassword ?? randomBytes(32).toString("hex"),
         name: config.adminUsername,
         username: config.adminUsername,
       },
     });
-  } else {
+  } else if (config.adminPassword) {
     // .env is the one place the admin password is set, so a change there wins.
-    const ctx = await auth.$context;
-    const hash = await ctx.password.hash(config.adminPassword);
-    await pool.query(`UPDATE account SET password = $1 WHERE "userId" = $2 AND "providerId" = 'credential'`, [
-      hash,
-      found.rows[0].id,
-    ]);
+    await setPassword(auth, pool, found.rows[0].id, config.adminPassword);
   }
   await pool.query(`UPDATE "user" SET role = 'admin' WHERE username = $1`, [config.adminUsername]);
 }

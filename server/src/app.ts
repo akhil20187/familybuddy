@@ -10,7 +10,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createHash, randomBytes } from "node:crypto";
 import { cors } from "hono/cors";
 import pg from "pg";
-import { ensureAdmin, hiddenEmail, makeAuth, migrateAuth, type Auth } from "./auth.js";
+import { ensureAdmin, hiddenEmail, makeAuth, migrateAuth, setPassword, type Auth } from "./auth.js";
 import { aiForScreen, AiSettingsError, saveAi, syncAi, voiceKey } from "./ai.js";
 import { addLogin, changeLogin, LoginError, loginsForScreen, pushLogins, removeLogin, syncLogins } from "./logins.js";
 import { askBot, BotUnreachable, botGet, botPost, outboxIdle, pollOutbox, syncAccounts, syncClock } from "./bot.js";
@@ -21,6 +21,10 @@ import { createTables, moveOldMessagesIntoThreads, wipe } from "./db.js";
 import { calendarLinkRoutes } from "./calendarLinks.js";
 import { familyTimeZone, isTimeZone, makeNotifier, prefsOf, pushKeys, savePrefs, shorten, type Notifier, type PushSender } from "./push.js";
 import { botThread, latestThread, listThreads, nameThreadIfNew, newThread, ownThread, type Thread } from "./threads.js";
+import { claimReset, makeReset, openReset, RESET_GONE } from "./resets.js";
+import { seedFamilyName, tidyFamilyName } from "./familyName.js";
+import { markSetupDone, setupRoutes, upgradeSetupMark } from "./setup.js";
+import { statsRoutes } from "./stats.js";
 import { claim, INVITE_GONE, isOpen, listInvites, makeInvite, tidyCode } from "./invites.js";
 
 export const BOT_DOWN = "Buddy isn't answering right now. Your message is saved; try again in a minute.";
@@ -53,6 +57,8 @@ export async function createServer(
   await createTables(pool);
   if (opts.wipe) await wipe(pool);
   await ensureAdmin(auth, pool, config);
+  await upgradeSetupMark(pool, config.adminSetupCode);
+  await seedFamilyName(pool, config.familyName);
   const notifier = makeNotifier(pool, config, opts.sendPush, opts.now);
   // The family's names last handed to Buddy (see syncAccounts).
   const accountsSent = { sent: "" };
@@ -285,6 +291,47 @@ export async function createServer(
     if (me.role !== "admin") return c.json({ error: "Only the admin can see invites." }, 403);
     return c.json(await listInvites(pool));
   });
+
+  // ---- Password reset links (see resets.ts) ----
+  app.post("/api/family/:id/reset-link", async (c) => {
+    const me = await whoIs(c);
+    if (!me) return c.json({ error: "Please sign in." }, 401);
+    if (me.role !== "admin") return c.json({ error: "Only the admin can make reset links." }, 403);
+    const id = c.req.param("id");
+    if (id === me.id) return c.json({ error: "Change your own password in Me → Password." }, 400);
+    const found = await pool.query(`SELECT 1 FROM "user" WHERE id = $1`, [id]);
+    if (!found.rowCount) return c.json({ error: "There's nobody like that in the family." }, 404);
+    const { code, expiresAt } = await makeReset(pool, id, me.id);
+    return c.json({ link: `${config.appOrigin}/reset/${code}`, expiresAt }, 201);
+  });
+
+  app.get("/api/reset/:code", async (c) => {
+    const who = await openReset(pool, c.req.param("code"));
+    return c.json(who ? { valid: true, name: who.name, username: who.username } : { valid: false });
+  });
+
+  app.post("/api/reset", async (c) => {
+    const body = await c.req.json().catch(() => ({}));
+    const code = String(body.code ?? "");
+    const password = String(body.password ?? "");
+    if (password.length < 8) return c.json({ error: "The password needs at least 8 characters." }, 400);
+    const who = await openReset(pool, code);
+    if (!who) return c.json({ error: RESET_GONE }, 410);
+    // Used up first, so a second click at the same moment is turned away.
+    if (!(await claimReset(pool, code))) return c.json({ error: RESET_GONE }, 410);
+    await setPassword(auth, pool, who.user_id, password);
+    // Signed out everywhere else: whoever knew the old password can't stay in.
+    await pool.query(`DELETE FROM session WHERE "userId" = $1`, [who.user_id]);
+    const signedIn = await auth.api.signInUsername({ body: { username: who.username, password }, returnHeaders: true });
+    for (const cookie of signedIn.headers.getSetCookie()) c.header("set-cookie", cookie, { append: true });
+    const { rows } = await pool.query(`SELECT role FROM "user" WHERE id = $1`, [who.user_id]);
+    return c.json({ me: { id: who.user_id, name: who.name, username: who.username, role: rows[0]?.role ?? "member" } });
+  });
+
+  // ---- The admin's one-time sign-in link (see setup.ts) ----
+  setupRoutes(app, { pool, auth, config });
+  // ---- Counts for the hosted sign-up's operator page (see stats.ts) ----
+  statsRoutes(app, { pool, config });
 
   app.get("/api/join/:code", async (c) => c.json({ valid: await isOpen(pool, c.req.param("code")) }));
 
@@ -1146,7 +1193,7 @@ export async function createServer(
   app.put("/api/family-name", async (c) => {
     if (!(await whoIs(c))) return needSignIn(c);
     const b = await c.req.json().catch(() => ({}));
-    const name = String(b.name ?? "").split(/\s+/).filter(Boolean).join(" ").slice(0, 30);
+    const name = tidyFamilyName(String(b.name ?? ""));
     await pool.query(
       `INSERT INTO settings (key, value) VALUES ('family_name', $1) ON CONFLICT (key) DO UPDATE SET value = $1`,
       [JSON.stringify({ name })],
@@ -1318,7 +1365,7 @@ export async function createServer(
     try {
       await saveAi(pool, config, await c.req.json().catch(() => ({})));
     } catch (problem) {
-      if (problem instanceof AiSettingsError) return c.json({ error: problem.message }, problem.status);
+      if (problem instanceof AiSettingsError) return c.json({ error: problem.message, ...(problem.problem ? { problem: problem.problem } : {}) }, problem.status);
       throw problem;
     }
     return c.json(await aiForScreen(pool, config));
@@ -1473,6 +1520,8 @@ export async function createServer(
   /** After erasing or importing: the admin from this server's settings can always sign in, and Buddy is told the family afresh. */
   async function afterStartingOver() {
     await ensureAdmin(auth, pool, config).catch((problem) => console.error("Couldn't set up the admin:", problem));
+    // The admin is already set up (or came in with the backup), so the one-time link stays closed.
+    await markSetupDone(pool, config.adminSetupCode ?? "").catch(() => {});
     accountsSent.sent = "";
     clockSent.sent = "";
     void collect().catch(() => {});
