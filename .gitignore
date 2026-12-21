@@ -32,3 +32,6 @@ always_allowed.json
 
 # The hosted sign-up's packages
 /signup/node_modules/
+
+# The PDF reader, copied from node_modules when the app is installed (app/package.json → postinstall)
+/app/public/pdfjs/

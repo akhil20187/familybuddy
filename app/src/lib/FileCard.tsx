@@ -1,9 +1,10 @@
 // A file in a chat message: a picture shows as a picture, a video plays, anything else is a
-// card (icon, name, size) that opens or downloads it. A removed Family paper says so.
+// card (icon, name, size) that opens it inside Buddy (PDFs) or saves it. A removed Family paper says so.
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { createElement, useState } from "react";
-import { Image, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { fileUrl, type ChatFile } from "@/lib/api";
+import { openFile } from "@/lib/openFile";
 import { colors, font } from "@/lib/theme";
 
 export function sizeLabel(bytes: number) {
@@ -20,11 +21,6 @@ function iconFor(mime: string): keyof typeof Ionicons.glyphMap {
   if (mime.startsWith("image/")) return "image-outline";
   return "attach-outline";
 }
-
-const open = (url: string) => {
-  if (Platform.OS === "web") window.open(url, "_blank", "noopener");
-  else Linking.openURL(url);
-};
 
 export function FileCard({ file, onDark }: { file: ChatFile; onDark?: boolean }) {
   const [broken, setBroken] = useState(false);
@@ -48,7 +44,7 @@ export function FileCard({ file, onDark }: { file: ChatFile; onDark?: boolean })
   }
   if (file.mime.startsWith("image/") && !broken) {
     return (
-      <Pressable accessibilityRole="imagebutton" aria-label={`Open ${file.name}`} onPress={() => open(url)}>
+      <Pressable accessibilityRole="imagebutton" aria-label={`Open ${file.name}`} onPress={() => openFile(file.url, file.name, file.mime)}>
         <Image source={{ uri: url }} style={s.picture} resizeMode="contain" onError={() => setBroken(true)} accessibilityLabel={file.name} />
       </Pressable>
     );
@@ -57,7 +53,7 @@ export function FileCard({ file, onDark }: { file: ChatFile; onDark?: boolean })
     return createElement("video", { src: url, controls: true, preload: "metadata", style: { width: "100%", maxWidth: 320, borderRadius: 12 } });
   }
   return (
-    <Pressable accessibilityRole="button" aria-label={`Open ${file.name}`} onPress={() => open(url)} style={[s.card, onDark && s.cardOnDark]}>
+    <Pressable accessibilityRole="button" aria-label={`Open ${file.name}`} onPress={() => openFile(file.url, file.name, file.mime)} style={[s.card, onDark && s.cardOnDark]}>
       <Ionicons name={iconFor(file.mime)} size={24} color={onDark ? colors.paper : colors.ink} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[s.name, onDark && { color: colors.paper }]} numberOfLines={2}>{file.name}</Text>
