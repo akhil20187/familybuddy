@@ -14,6 +14,7 @@
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.32",
     "expo-status-bar": "~58.0.5",
+    "pdfjs-dist": "^6.5.438",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
@@ -31,7 +32,8 @@
     "web": "expo start --web",
     "ios": "expo start --ios",
     "build:web": "expo export -p web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "postinstall": "node -e \"const fs=require('fs'),d='node_modules/pdfjs-dist/';fs.rmSync('public/pdfjs',{recursive:true,force:true});fs.mkdirSync('public/pdfjs',{recursive:true});fs.copyFileSync(d+'legacy/build/pdf.min.mjs','public/pdfjs/pdf.js');fs.copyFileSync(d+'legacy/build/pdf.worker.min.mjs','public/pdfjs/pdf.worker.js');for(const f of ['cmaps','standard_fonts','wasm','LICENSE'])fs.cpSync(d+f,'public/pdfjs/'+f,{recursive:true})\""
   },
   "private": true,
   "license": "AGPL-3.0-only"
