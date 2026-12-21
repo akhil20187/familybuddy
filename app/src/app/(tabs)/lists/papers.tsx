@@ -4,13 +4,14 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, type Paper } from "@/lib/api";
 import { BackLink } from "@/lib/BackLink";
 import { DateField } from "@/lib/DateField";
 import { addDays, dayHeading, today } from "@/lib/dates";
 import { useFamily } from "@/lib/family";
 import { formWith, pickPdfOrPhoto, type PickedFile } from "@/lib/pickFile";
+import { openFile } from "@/lib/openFile";
 import { useSession } from "@/lib/session";
 import { colors, font } from "@/lib/theme";
 import { Button, ErrorText, Field, Page, SectionHeading, styles } from "@/lib/ui";
@@ -99,7 +100,7 @@ export default function Papers() {
     if (file && draft) setDraft({ ...draft, file, title: draft.title || file.name.replace(/\.[a-z0-9]+$/i, "") });
   }
 
-  const open = (p: Paper) => Linking.openURL(api.paperUrl(p.id));
+  const open = (p: Paper) => openFile(`/api/papers/${p.id}/file`, p.filename || p.title, p.kind);
 
   const row = (p: Paper) => {
     const expired = p.expires && p.expires < today();

@@ -3,16 +3,12 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { api, fileUrl, type FamilyFile } from "@/lib/api";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { api, type FamilyFile } from "@/lib/api";
 import { sizeLabel } from "@/lib/FileCard";
+import { openFile } from "@/lib/openFile";
 import { colors, font } from "@/lib/theme";
 import { Button, ErrorText, styles } from "@/lib/ui";
-
-const open = (url: string) => {
-  if (Platform.OS === "web") window.open(url, "_blank", "noopener");
-  else Linking.openURL(url);
-};
 
 function iconFor(mime: string): keyof typeof Ionicons.glyphMap {
   if (mime.startsWith("image/")) return "image-outline";
@@ -61,7 +57,7 @@ export function FilesList({ canDelete }: { canDelete: boolean }) {
       {files && !files.length ? <Text style={styles.body}>No files yet. Files Buddy sends, and files you add in a chat, show up here.</Text> : null}
       {files?.map((f) => (
         <View key={f.id} style={s.row}>
-          <Pressable accessibilityRole="link" aria-label={`Open ${f.name}`} onPress={() => open(fileUrl(f.url))} style={s.main}>
+          <Pressable accessibilityRole="link" aria-label={`Open ${f.name}`} onPress={() => openFile(f.url, f.name, f.mime)} style={s.main}>
             <View style={s.icon}><Ionicons name={iconFor(f.mime)} size={20} color={colors.ink} /></View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text style={s.name} numberOfLines={2}>{f.name}</Text>

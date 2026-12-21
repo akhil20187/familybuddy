@@ -29,3 +29,6 @@ always_allowed.json
 # Railway settings kit (root package.json)
 /node_modules/
 /.railway-config-pull-*/
+
+# The PDF reader, copied from node_modules when the app is installed (app/package.json → postinstall)
+/app/public/pdfjs/
