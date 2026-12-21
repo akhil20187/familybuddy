@@ -63,6 +63,7 @@ services:
       # ADMIN_PASSWORD is needed unless ADMIN_SETUP_CODE is set (the server says so if both are missing).
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_SETUP_CODE: ${ADMIN_SETUP_CODE:-}
+      FAMILY_NAME: ${FAMILY_NAME:-}
       AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
       WORKER_SECRET: ${WORKER_SECRET}
       DATA_KEY: ${DATA_KEY:?set DATA_KEY in .env}

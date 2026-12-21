@@ -30,6 +30,8 @@ export default function Today() {
   const [ask, setAsk] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  // Admin only: Buddy can't answer until an AI service has a key, so Today points them to setup.
+  const [needsAi, setNeedsAi] = useState(false);
 
   const day = today();
   const tomorrow = addDays(day, 1);
@@ -46,7 +48,10 @@ export default function Today() {
       })
       .catch(() => {});
     reloadTimetables();
-  }, [day, tomorrow, reloadTimetables]);
+    if (me?.role === "admin") {
+      api.ai().then((ai) => setNeedsAi(!ai.provider || (ai.provider !== "local" && !ai.keys[ai.provider])), () => {});
+    }
+  }, [day, tomorrow, reloadTimetables, me?.role]);
   useFocusEffect(load);
 
   async function sendAsk() {
@@ -100,6 +105,16 @@ export default function Today() {
             <Text style={styles.title}>Today</Text>
             <Text style={s.date}>{fromIso(day).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}</Text>
           </View>
+
+          {needsAi ? (
+            <Pressable accessibilityRole="link" onPress={() => router.push("/welcome")} style={s.setup}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={s.setupTitle}>Finish setting up Buddy</Text>
+                <Text style={styles.rowMeta}>Buddy needs an AI service before it can answer. Connect one, then invite your family.</Text>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
+          ) : null}
 
           {/* Recent chats */}
           <View style={{ gap: 8 }}>
@@ -240,6 +255,8 @@ export default function Today() {
 }
 
 const s = StyleSheet.create({
+  setup: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16, backgroundColor: "#FDECE8", borderRadius: 16, borderWidth: 1, borderColor: "#F4C9BF" },
+  setupTitle: { fontFamily: font.bold, fontSize: 16, color: colors.ink },
   brand: { flexDirection: "row", alignItems: "center", gap: 8 },
   brandName: { fontFamily: font.logo, fontSize: 17, color: colors.ink },
   hiRow: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 8 },

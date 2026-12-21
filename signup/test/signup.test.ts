@@ -208,6 +208,8 @@ test("approving makes the family's Family Buddy and emails the one-time sign-in 
   expect(f.ref).toBe("proj-" + f.slug);
   const code = host.made[0].serverSettings.ADMIN_SETUP_CODE;
   expect(code).toMatch(/^[0-9a-f]{64}$/);
+  // The family's name goes along, so their app says "Raos Buddy" from the start.
+  expect(host.made[0].serverSettings.FAMILY_NAME).toBe("The Raos");
   expect(f.setup_link).toBe(`${f.url}/setup/${code}`);
   expect(mail).toHaveLength(1);
   expect(mail[0].to).toBe("asha@example.com");

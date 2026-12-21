@@ -231,7 +231,7 @@ export async function createSignUp(
       }
       const code = randomBytes(32).toString("hex");
       const made = await deps.host.create(
-        { slug: f.slug, familyName: f.family_name, serverSettings: { ADMIN_SETUP_CODE: code } },
+        { slug: f.slug, familyName: f.family_name, serverSettings: { ADMIN_SETUP_CODE: code, FAMILY_NAME: f.family_name } },
         (ref) => updateFamily(pool, f.id, { ref }),
         (url) => ready(url, code),
       );

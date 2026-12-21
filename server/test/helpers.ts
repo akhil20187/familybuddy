@@ -388,6 +388,8 @@ export function testConfig(botUrl: string): Config {
     appDist: undefined,
     dataKey: "a".repeat(64),
     sarvamUrl: botUrl,
+    familyName: undefined,
+    checkAiKeys: false,
   };
 }
 

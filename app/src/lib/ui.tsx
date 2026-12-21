@@ -136,3 +136,33 @@ export const styles = StyleSheet.create({
   rowMeta: { fontFamily: font.regular, fontSize: 14, color: colors.meta },
   chevron: { fontFamily: font.regular, fontSize: 20, color: colors.faint },
 });
+
+/** A box for when something went wrong: what happened, and what to do about it. */
+export function Problem({ title, children, action }: { title: string; children: ReactNode; action?: { title: string; onPress: () => void } }) {
+  return (
+    <View role="alert" style={p.box}>
+      <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+        <View style={p.mark}><Text style={p.markText}>!</Text></View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={p.title}>{title}</Text>
+          <Text style={p.body}>{children}</Text>
+        </View>
+      </View>
+      {action ? (
+        <Pressable accessibilityRole="button" onPress={action.onPress} style={p.action}>
+          <Text style={p.actionText}>{action.title}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const p = StyleSheet.create({
+  box: { backgroundColor: "#FDECE8", borderWidth: 1, borderColor: "#F4C9BF", borderRadius: 14, padding: 14, gap: 12 },
+  mark: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.redDark, alignItems: "center", justifyContent: "center", marginTop: 1 },
+  markText: { fontFamily: font.bold, fontSize: 14, color: colors.paper },
+  title: { fontFamily: font.bold, fontSize: 16, color: colors.redDark },
+  body: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: colors.ink },
+  action: { alignSelf: "flex-start", backgroundColor: colors.paper, borderWidth: 1, borderColor: "#F4C9BF", borderRadius: 10, paddingHorizontal: 14, paddingVertical: 9 },
+  actionText: { fontFamily: font.semibold, fontSize: 15, color: colors.redText },
+});
