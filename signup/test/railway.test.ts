@@ -27,10 +27,12 @@ let calls: Call[];
 let api: http.Server;
 let url: string;
 let workflow: { status: string; error: string | null };
+let verifyToken: string;
 
 beforeEach(async () => {
   calls = [];
   workflow = { status: "Complete", error: null };
+  verifyToken = "tok123";
   api = http.createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
@@ -52,7 +54,7 @@ beforeEach(async () => {
       }
       if (query.includes("domains(")) return answer({ domains: { serviceDomains: [{ domain: "server-abc.up.railway.app" }] } });
       if (query.includes("customDomainCreate")) {
-        return answer({ customDomainCreate: { status: { verificationToken: "tok123", dnsRecords: [{ hostlabel: "raos-1a2b", requiredValue: "xyz.up.railway.app" }] } } });
+        return answer({ customDomainCreate: { status: { verificationToken: verifyToken, dnsRecords: [{ hostlabel: "raos-1a2b", requiredValue: "xyz.up.railway.app" }] } } });
       }
       if (query.includes("variableUpsert")) return answer({ variableUpsert: true });
       if (query.includes("projectDelete")) return answer({ projectDelete: true });
@@ -136,6 +138,13 @@ test("a family address on fambuddy.app gets its DNS records", async () => {
   expect(calls.find((c) => c.query.includes("customDomainCreate"))!.variables.input).toEqual({
     projectId: "proj-1", environmentId: "env-1", serviceId: "svc-server", domain: "raos-1a2b.fambuddy.app",
   });
+});
+
+test("Railway's token that already starts with railway-verify= isn't doubled", async () => {
+  verifyToken = "railway-verify=tok123";
+  const dns = fakeDns();
+  await railwayHost({ ...opts(), familyDomain: "fambuddy.app", dns }).create(FAMILY, async () => {}, async () => true);
+  expect(dns.records).toContainEqual({ name: "_railway-verify.raos-1a2b", type: "TXT", value: "railway-verify=tok123" });
 });
 
 test("if the family address doesn't come up, Railway's own address is used", async () => {
