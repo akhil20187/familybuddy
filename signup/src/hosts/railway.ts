@@ -158,7 +158,9 @@ export function railwayHost(opts: RailwayOptions): Host & {
     const { verificationToken, dnsRecords } = customDomainCreate.status;
     for (const r of dnsRecords) await opts.dns!.add({ name: r.hostlabel || family.slug, type: "CNAME", value: r.requiredValue });
     if (verificationToken) {
-      await opts.dns!.add({ name: `_railway-verify.${family.slug}`, type: "TXT", value: `railway-verify=${verificationToken}` });
+      // Railway sometimes gives the token with "railway-verify=" already in front.
+      const token = verificationToken.replace(/^railway-verify=/, "");
+      await opts.dns!.add({ name: `_railway-verify.${family.slug}`, type: "TXT", value: `railway-verify=${token}` });
     }
     return `https://${domain}`;
   }
